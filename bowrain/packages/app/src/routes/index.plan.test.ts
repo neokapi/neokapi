@@ -151,23 +151,23 @@ describe("index route: the intended plan survives the identity-provider hop", ()
   });
 
   it("honours a stash carried back from the identity provider", async () => {
-    stashIntendedPlan({ plan: "team" });
+    stashIntendedPlan({ plan: "pro" });
 
     const run = indexBeforeLoad({ user: ONBOARDED });
     const thrown = await thrownBy(run({}));
 
-    expect(thrown, "a returning buyer must land on billing, not the dashboard").toBeDefined();
-    expect(thrown!.options.to).toBe("/$workspace/settings/billing");
+    expect(thrown, "a returning buyer must land on the payment, not the dashboard").toBeDefined();
+    expect(thrown!.options.to).toBe("/$workspace/settings/billing/pay");
     expect(thrown!.options.params).toEqual({ workspace: "acme" });
-    expect(thrown!.options.search).toEqual({ plan: "team" });
+    expect(thrown!.options.search).toEqual({ plan: "pro" });
     expect(readIntendedPlan(), "consumed, so a later plain visit is not hijacked").toBeNull();
   });
 
-  it("routes a signed-in visitor's fresh ?plan straight to billing", async () => {
+  it("routes a signed-in visitor's fresh ?plan straight to its payment", async () => {
     const run = indexBeforeLoad({ user: ONBOARDED });
     const thrown = await thrownBy(run({ plan: "team" }));
 
-    expect(thrown!.options.to).toBe("/$workspace/settings/billing");
+    expect(thrown!.options.to).toBe("/$workspace/settings/billing/pay");
     expect(thrown!.options.search).toEqual({ plan: "team" });
     expect(readIntendedPlan()).toBeNull();
   });

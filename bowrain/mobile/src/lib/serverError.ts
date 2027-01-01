@@ -29,6 +29,7 @@ const OWN: Record<string, (body: { resets_at?: unknown }) => string> = {
       : t("This workspace has no AI credits left.");
   },
   upgrade_required: () => t("This workspace does not include this feature."),
+  member_limit: () => t("Nobody else can join this workspace now."),
 };
 
 /** The app's own sentence for an error, where the server's one leads to a purchase. */

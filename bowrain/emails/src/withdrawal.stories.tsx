@@ -22,6 +22,7 @@ type Story = StoryObj<typeof WithdrawalEmail>;
 const purchase = {
   workspaceName: "Acme Translations",
   boughtOn: "January 11, 2027",
+  plan: "Team",
   credits: "1,000,000",
   withdrawnAt: "January 14, 2027, 09:30 UTC",
 };

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
@@ -456,6 +457,17 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS trial_cards_created ON trial_cards (created_at);
 		`,
 	},
+	{
+		Version:     23,
+		Description: "more than one plan for sale",
+		SQL: `
+			-- The plan from the end of the paid period, or empty without a change.
+			ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS planned_plan TEXT NOT NULL DEFAULT '';
+			-- The plan that was bought. It is empty for a credit pack.
+			ALTER TABLE billing_purchases ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT '';
+			UPDATE billing_purchases SET plan = 'team' WHERE kind IN ('trial', 'plan');
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -497,11 +509,11 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, planned_plan, created_at, updated_at
 		 FROM subscriptions WHERE workspace_id = $1`, workspaceID).
 		Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt)
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.PlannedPlan, &sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get subscription: %w", err)
 	}
@@ -526,8 +538,8 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 		`INSERT INTO subscriptions
 			(id, workspace_id, stripe_customer_id, stripe_subscription_id,
 			 plan, status, current_period_start, current_period_end,
-			 cancel_at, trial_ends_at, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			 cancel_at, trial_ends_at, created_at, updated_at, planned_plan)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		 ON CONFLICT (workspace_id) DO UPDATE SET
 			stripe_customer_id = EXCLUDED.stripe_customer_id,
 			stripe_subscription_id = EXCLUDED.stripe_subscription_id,
@@ -537,11 +549,12 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 			current_period_end = EXCLUDED.current_period_end,
 			cancel_at = EXCLUDED.cancel_at,
 			trial_ends_at = EXCLUDED.trial_ends_at,
+			planned_plan = EXCLUDED.planned_plan,
 			updated_at = EXCLUDED.updated_at`,
 		sub.ID, sub.WorkspaceID, sub.StripeCustomerID, sub.StripeSubscriptionID,
 		string(sub.Plan), sub.Status,
 		sub.CurrentPeriodStart, sub.CurrentPeriodEnd,
-		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt)
+		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt, string(sub.PlannedPlan))
 	if err != nil {
 		return fmt.Errorf("upsert subscription: %w", err)
 	}
@@ -643,7 +656,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, planned_plan, created_at, updated_at
 		 FROM subscriptions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
@@ -656,7 +669,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 		var plan, status string
 		if err := rows.Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.PlannedPlan, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan subscription: %w", err)
 		}
 		sub.Plan = Plan(plan)
@@ -670,6 +683,15 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 // Credits
 // ---------------------------------------------------------------------------
 
+// soldPlans is the list of the self-serve plans for a query.
+var soldPlans = func() string {
+	var ids []string
+	for _, p := range SelfServePlans() {
+		ids = append(ids, "'"+string(p.ID)+"'")
+	}
+	return strings.Join(ids, ", ")
+}()
+
 // currentPlanCredits is the query for the credits of each workspace's plan that apply
 // now, in the month from $1 to $2: those of the latest payment of the present
 // subscription, or those of the month for a plan that was given without a payment
@@ -679,11 +701,11 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 // allocation of the next payment is there, which is about an hour after the end of the
 // period, and later when the payment fails. They end with their subscription, because
 // they are for it and for no other one.
-const currentPlanCredits = `SELECT DISTINCT ON (a.workspace_id)
+var currentPlanCredits = `SELECT DISTINCT ON (a.workspace_id)
 		a.id, a.workspace_id, a.credits_total, a.credits_used, a.week_start, a.week_end, a.source, a.created_at
 	 FROM credit_allocations a
 	 LEFT JOIN subscriptions s ON s.workspace_id = a.workspace_id
-	 WHERE CASE WHEN s.plan = 'team' AND COALESCE(s.stripe_subscription_id, '') <> ''
+	 WHERE CASE WHEN s.plan IN (` + soldPlans + `) AND COALESCE(s.stripe_subscription_id, '') <> ''
 	            THEN a.source = 'payment' AND a.stripe_subscription_id = s.stripe_subscription_id
 	            ELSE a.source = 'plan' AND a.week_start = $1 AND a.week_end = $2 END`
 
@@ -1482,12 +1504,15 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 
 	// The revenue is the price of the paid plans. A plan without a subscription in
 	// Stripe is not paid: an administrator gave it. A test card pays nothing either.
-	err = s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) * $2::numeric / 100 FROM subscriptions
-		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> '' AND NOT stripe_sandbox`,
-		string(PlanTeam), PriceCents[PlanTeam]).Scan(&m.MRR)
-	if err != nil && err != sql.ErrNoRows {
-		return nil, fmt.Errorf("mrr: %w", err)
+	for _, p := range SelfServePlans() {
+		var paying int64
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM subscriptions
+			  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> '' AND NOT stripe_sandbox`,
+			string(p.ID)).Scan(&paying); err != nil {
+			return nil, fmt.Errorf("mrr of the plan %s: %w", p.ID, err)
+		}
+		m.MRR += float64(paying*p.PriceCents) / 100
 	}
 
 	// Credit utilization across the present credits of every plan.

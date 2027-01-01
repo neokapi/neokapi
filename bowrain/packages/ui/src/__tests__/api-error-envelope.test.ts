@@ -99,6 +99,40 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
     expect(parse().title).toBe("This workspace has no subscription");
   });
 
+  it("member_limit is in `code`, and has a text for each reader with the plan and the numbers", () => {
+    const parse = (more: object) =>
+      parseAppError(
+        apiErrorFromResponse(
+          409,
+          JSON.stringify({
+            error: "A sentence of the server.",
+            message: "A sentence of the server.",
+            code: "member_limit",
+            plan: "Pro",
+            max_members: 1,
+            members: 3,
+            ...more,
+          }),
+        ),
+      );
+    const full = parse({});
+    expect(full.code).toBe("member_limit");
+    expect(full.title).toBe("Pro is for one person");
+    expect(full.hint).toBe("The owner can change the plan under Settings, Billing.");
+    expect(full.detail).toBeUndefined();
+    expect(parse({ plan: "Studio", max_members: 5 }).title).toBe("Studio is for up to 5 people");
+    expect(parse({ choosing: true }).title).toBe("Pro is for one person");
+    expect(parse({ choosing: true }).hint).toBe(
+      "This workspace has 3 members. Remove members first.",
+    );
+    expect(parse({ from: "2027-02-01T09:00:00Z" }).hint).toBe(
+      "This workspace changes to it on February 1. The owner can undo that under Settings, Billing.",
+    );
+    const joining = parse({ joining: true });
+    expect(joining.title).toBe("Nobody else can join this workspace now");
+    expect(joining.hint).toBe("Ask its owner about it.");
+  });
+
   it("credits_exhausted and insufficient_credits share the credits copy", () => {
     const title = "This workspace has no AI credits left";
     const resets_at = "2026-07-20T00:00:00Z";

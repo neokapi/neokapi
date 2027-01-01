@@ -112,9 +112,13 @@ func (s *Server) paymentOpen() bool {
 
 // sellsCredits reports whether the owner of the workspace with this billing record can
 // buy a credit pack.
-func (s *Server) sellsCredits(sub *billing.Subscription) bool {
+func (s *Server) sellsCredits(ctx context.Context, sub *billing.Subscription) bool {
 	account := s.accountFor(sub)
-	return s.paymentOpenFor(sub) && account != nil && account.creditPriceID != ""
+	if account == nil || !s.paymentOpenFor(sub) {
+		return false
+	}
+	sold, _ := account.offer(ctx, account.client.CreditPackPrice)
+	return sold
 }
 
 // sellsCreditsHere is sellsCredits for the workspace of a request. A record that cannot
@@ -127,7 +131,7 @@ func (s *Server) sellsCreditsHere(c *echo.Context) bool {
 		slog.WarnContext(ctx, "cannot read how a workspace pays", "workspace", wsID, "error", err)
 		return false
 	}
-	return s.sellsCredits(sub)
+	return s.sellsCredits(ctx, sub)
 }
 
 // writeGate is the check whether a workspace may be changed, and nil on a server

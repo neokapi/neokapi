@@ -41,7 +41,7 @@ export const sampleMetrics: PlatformMetrics = {
     {
       workspace_id: "ws_initech",
       workspace_name: "Initech",
-      plan: "team",
+      plan: "pro",
       credits_used: 210_000,
       credits_total: 500_000,
     },
@@ -94,7 +94,7 @@ export const sampleWorkspaces: AdminWorkspace[] = [
     name: "Initech",
     slug: "initech",
     owner_email: "peter@initech.example",
-    plan: "team",
+    plan: "pro",
     status: "past_due",
     credit_usage_percent: 42,
     credits_used: 210_000,

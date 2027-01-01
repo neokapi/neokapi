@@ -52,8 +52,9 @@ for their own use. The owner is responsible for the subscription.
 
 ## 3. The trial {#trial}
 
-Your first workspace starts with a trial of the Team plan. It lasts {{trial_days}} days and includes
-{{trial_credits}} AI credits. Each person has one trial. A further workspace needs a subscription.
+Your first workspace has a trial of a [plan](#plan) that you choose. It lasts {{trial_days}} days and
+includes {{trial_credits}} AI credits on each plan. Each person has one trial. A further workspace
+needs a subscription.
 The trial credits need a card, and a card gives them once in a year. If yours has started another
 trial in that time, or if you pay without a card, for example with Cash App, you still have the
 {{trial_days}} days, and your first credits come with the first payment.
@@ -64,17 +65,19 @@ trial in that time, or if you pay without a card, for example with Cash App, you
   price and the date of the first payment before you accept. When you cancel before that date, you
   pay nothing.
 
-While payment is closed in Bowrain, nobody can subscribe and no trial ends. When payment opens, each
-trial has at least {{trial_days}} days from that day.
+While payment is closed in Bowrain, nobody can subscribe, each trial is one of Team, and no trial
+ends. When payment opens, each trial has at least {{trial_days}} days from that day.
 
-## 4. The plan and the credits {#plan}
+## 4. The plans and the credits {#plan}
 
-| | |
-| --- | --- |
-| Team | {{team_price}} for each workspace each month, without VAT. All its members are included |
-| AI credits | {{team_credits}} with each monthly payment, for the whole workspace. They end with the next payment |
-| Credit pack | {{pack_credits}} AI credits for {{pack_price}}, without VAT, bought once. They do not expire |
-| Enterprise | By a separate agreement |
+| Plan | Price for each workspace each month, without VAT | AI credits with each monthly payment | Members |
+| --- | --- | --- | --- |
+{{plan_rows}}
+| Enterprise | By a separate agreement | By a separate agreement | By a separate agreement |
+
+The AI credits are for the whole workspace, and they end with the next payment. A **credit pack** has
+{{pack_credits}} AI credits for {{pack_price}}, without VAT. You buy it once, and its credits do not
+expire.
 
 One credit is one token of an AI model. The page
 [Billing and credits](https://bowrain.cloud/docs/server/billing-and-credits) lists what uses
@@ -83,6 +86,21 @@ credits, which credits are used first, and the limits of each plan.
 You can use credits only in the workspace that has them, and only while it accepts changes. Credits
 are not money. You cannot sell them, move them to another workspace or have them paid out. Your
 rights in [section 7](#withdrawal) and [section 8](#refunds) still apply.
+
+### Changing the plan {#change-plan}
+
+The owner can change the plan under **Settings**, then **Billing**. The app shows the amount and the
+date before you accept.
+
+- **A higher plan** starts at once, and a new month starts with it. You pay its price, less the value
+  of the days that are left of the month you have paid for. You get its AI credits for the month, and
+  the credits that are left of the plan before end.
+- **A lower plan** starts when the month you have paid for ends. You keep your plan and its credits
+  until then, and you can undo the change.
+- **During a trial**, a change costs nothing. The first payment is the price of the plan that the
+  workspace has when the trial ends.
+
+A workspace with more members than a plan includes cannot move to that plan.
 
 ## 5. Payment and VAT {#payment}
 
@@ -114,7 +132,7 @@ You can cancel at any time, in any of these ways:
 - By email to [{{email}}](mailto:{{email}}).
 
 The subscription then ends with the month that you have paid for. Until that day you can select
-**Keep Team** to continue. When you [delete the workspace](https://bowrain.cloud/docs/server/workspaces#deleting-a-workspace),
+**Keep** and the name of the plan to continue. When you [delete the workspace](https://bowrain.cloud/docs/server/workspaces#deleting-a-workspace),
 the subscription ends at once.
 
 ### After a subscription or a trial {#read-only}
@@ -139,6 +157,7 @@ customer, also to businesses.
 | Purchase | The 14 days start |
 | --- | --- |
 | A subscription | On the day you subscribe. After a trial with a card, they start again on the day of the first payment |
+| A higher plan | On the day you pay for it |
 | A credit pack | On the day you pay for it |
 
 **Credits that you have used.** The credits of a purchase are there at once, before the 14 days are
@@ -154,7 +173,9 @@ use the [form in Annex A](#withdrawal-form), but you do not have to. You can als
 and give "cooling off period" as the reason.
 
 We confirm by email that your notice has arrived. You get the money back within 14 days after that,
-in the same way as you paid. The subscription ends, and the credits of the purchase end with it.
+in the same way as you paid. The subscription ends, and the credits of the purchase end with it. When
+you withdraw from a higher plan, you also get back what was left of the month before, which was part
+of its price.
 
 ## 8. Other refunds {#refunds}
 

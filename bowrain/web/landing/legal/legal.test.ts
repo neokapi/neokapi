@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import plans from "../src/generated/plans.json" with { type: "json" };
 import { COMPANY } from "./company.ts";
 import { LEGAL_PAGES, fillFacts, legalSource, renderLegalPage } from "./render.ts";
 import { publishingProblem } from "./vite-plugin.ts";
@@ -64,6 +65,13 @@ describe("publishing", () => {
 describe("the terms", () => {
   it("take the prices from the plan data", () => {
     expect(legalSource("terms")).not.toMatch(/\$\d/);
-    expect(html.terms).toContain("$49 for each workspace each month");
+    const sold = plans.plans.filter((plan) => plan.selfServe);
+    expect(sold.length).toBeGreaterThan(1);
+    for (const plan of sold) {
+      const credits = plan.monthlyCredits.toLocaleString("en-US");
+      expect(html.terms).toContain(
+        `<td>${plan.name}</td><td>$${(plan.priceCents ?? 0) / 100}</td><td>${credits}</td>`,
+      );
+    }
   });
 });

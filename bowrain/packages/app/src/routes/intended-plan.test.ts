@@ -16,7 +16,7 @@ function wipeCookies() {
 
 describe("searchPlan", () => {
   it("keeps the known self-serve plans", () => {
-    expect(searchPlan("team")).toBe("team");
+    expect(searchPlan("pro")).toBe("pro");
     expect(searchPlan("team")).toBe("team");
   });
 
@@ -32,7 +32,7 @@ describe("searchPlan", () => {
 
 describe("isIntendedPlan", () => {
   it("is a type guard for the self-serve ids", () => {
-    expect(isIntendedPlan("team")).toBe(true);
+    expect(isIntendedPlan("pro")).toBe(true);
     expect(isIntendedPlan("team")).toBe(true);
     expect(isIntendedPlan("free")).toBe(false);
     expect(isIntendedPlan(123)).toBe(false);
@@ -43,10 +43,10 @@ describe("intended-plan cookie survives the auth round-trip", () => {
   beforeEach(wipeCookies);
 
   it("round-trips the plan (models the OIDC redirect: stash before login, read after return)", () => {
-    stashIntendedPlan({ plan: "team" });
+    stashIntendedPlan({ plan: "pro" });
     // Simulates the app coming back up after the identity-provider redirect,
     // where the query string is gone but the cookie remains.
-    expect(readIntendedPlan()).toEqual({ plan: "team" });
+    expect(readIntendedPlan()).toEqual({ plan: "pro" });
   });
 
   it("ignores everything but the plan in the cookie", () => {

@@ -45,7 +45,15 @@ export function WorkspacePeopleRoute() {
         workspace={activeWorkspace}
         onHandedOver={(role) => void changeRole(role)}
       />
-      <InviteManager workspace={activeWorkspace} sendsEmail={sendsEmail} />
+      <InviteManager
+        workspace={activeWorkspace}
+        sendsEmail={sendsEmail}
+        onOpenBilling={
+          activeWorkspace.role === "owner"
+            ? () => void navigate({ to: "/$workspace/settings/billing", params })
+            : undefined
+        }
+      />
       <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
         {manages && (
           <SettingsLink

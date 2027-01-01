@@ -62,6 +62,10 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 		return err
 	}
 
+	if err := s.requireRoom(c, workspaceID); err != nil {
+		return err
+	}
+
 	maxUses := req.MaxUses
 	if maxUses <= 0 {
 		maxUses = 1
@@ -230,20 +234,24 @@ type AcceptInviteResponse struct {
 }
 
 // admitMember lets a person who accepts an invitation into a workspace. Nobody joins one
-// that is read-only: the error is a *billing.ReadOnlyError.
-func (s *Server) admitMember(ctx context.Context, wsID string) error {
+// that is read-only, or one that is full: the error is a *billing.ReadOnlyError or a
+// *billing.MemberLimitError. It implements service.Admission.
+func (s *Server) admitMember(ctx context.Context, wsID string) (joined func(), err error) {
 	why, err := s.writeGate().Check(ctx, wsID)
 	if err != nil {
-		return fmt.Errorf("read the workspace's plan: %w", err)
+		return nil, fmt.Errorf("read the workspace's plan: %w", err)
 	}
 	if why != nil {
-		return why
+		return nil, why
 	}
-	return nil
+	return s.holdRoom(ctx, wsID)
 }
 
 // joinRefused writes the response for an invitation that admitMember did not let through.
 func joinRefused(c *echo.Context, err *service.NotAdmittedError) error {
+	if limit, full := errors.AsType[*billing.MemberLimitError](err); full {
+		return writeMemberLimit(c, limit, true)
+	}
 	why, readOnly := errors.AsType[*billing.ReadOnlyError](err)
 	if !readOnly {
 		return serverErr(c, err)

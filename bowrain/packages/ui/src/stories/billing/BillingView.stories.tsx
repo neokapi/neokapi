@@ -7,14 +7,14 @@ import {
   type BillingViewProps,
 } from "../../components/billing/BillingView";
 import { BillingUnavailable } from "../../components/billing/BillingUnavailable";
-import { NetworkError } from "../../errors";
+import { ApiError, NetworkError } from "../../errors";
 import {
   PERIOD_END,
   account,
+  changePreview,
   invoices,
   overview,
   paid,
-  planPreview,
   plans,
   purchases,
   offered,
@@ -30,7 +30,8 @@ import { FormOfStripe } from "./FormOfStripe";
 const done = async () => ({ status: "done" as const });
 
 const actions: BillingActions = {
-  preview: planPreview,
+  preview: changePreview,
+  change: fn(done),
   cancel: fn(done),
   keep: fn(done),
   pay: fn(done),
@@ -42,6 +43,7 @@ const actions: BillingActions = {
   refresh: fn(async () => true),
   openStripe: fn(async () => {}),
   openInBrowser: fn(async () => {}),
+  openPeople: fn(),
 };
 
 const meta: Meta<typeof BillingView> = {
@@ -49,7 +51,7 @@ const meta: Meta<typeof BillingView> = {
   component: BillingView,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
-  args: { plans, mode: "page", actions, PaymentForm: FormOfStripe },
+  args: { plans, mode: "page", suggestedPlan: "team", actions, PaymentForm: FormOfStripe },
   decorators: [
     (Story) => (
       <PageContainer width="standard">
@@ -65,15 +67,17 @@ const meta: Meta<typeof BillingView> = {
 export default meta;
 type Story = StoryObj<typeof BillingView>;
 
-/** The page of a workspace that pays for Team. */
+/** The page of a workspace that pays for a plan. */
 function paying(subscription: ReturnType<typeof paid>): Partial<BillingViewProps> {
   return {
-    overview: overview("team", {
+    overview: overview(subscription.plan, {
       status: subscription.status,
       cancelAt: subscription.cancelAt,
     }),
     account: account(subscription),
-    invoices,
+    invoices: invoices.map((invoice) =>
+      invoice.total === 6125 && subscription.plan === "pro" ? { ...invoice, total: 1125 } : invoice,
+    ),
   };
 }
 
@@ -114,7 +118,6 @@ export const StartTheTrial: Story = {
     overview: offered(),
     account: account(),
     invoices: [],
-    actions: { ...actions, preview: trialPreview },
   },
 };
 
@@ -153,7 +156,114 @@ export const TestMode: Story = {
   args: { overview: { ...overview("team", { status: "trialing" }), testMode: true } },
 };
 
+export const Pro: Story = { args: paying(paid({ plan: "pro" })) };
+
 export const Team: Story = { args: paying(paid()) };
+
+/** A higher plan starts today, and its price is less by the rest of the paid month. */
+export const ChangeToAHigherPlan: Story = {
+  ...Pro,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Change plan" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Team" }));
+    await screen.findByTestId("plan-change-facts");
+  },
+};
+
+/** A lower plan starts at the end of the paid month. */
+export const ChangeToALowerPlan: Story = {
+  ...Team,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Change plan" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Pro" }));
+    await screen.findByTestId("plan-change-facts");
+  },
+};
+
+/** In a trial, each change starts at once. */
+export const ChangeDuringTheTrial: Story = {
+  args: { ...trialWithCard(), invoices: [], actions: { ...actions, preview: trialPreview } },
+  play: ChangeToALowerPlan.play,
+};
+
+/** The workspace has more members than the plan is for. */
+export const ChangeWithTooManyMembers: Story = {
+  args: {
+    ...paying(paid()),
+    actions: {
+      ...actions,
+      preview: async () => {
+        const body = {
+          error: "Pro is for one person, and this workspace has 3 members.",
+          code: "member_limit",
+          plan: "Pro",
+          max_members: 1,
+          members: 3,
+          choosing: true,
+        };
+        throw new ApiError({
+          message: body.error,
+          status: 409,
+          body,
+          bodyText: JSON.stringify(body),
+        });
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Change plan" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Pro" }));
+    await screen.findByRole("alert");
+  },
+};
+
+/** The bank declined the card for the higher plan. */
+export const ChangeWithADeclinedCard: Story = {
+  args: {
+    ...paying(paid({ plan: "pro" })),
+    actions: {
+      ...actions,
+      change: async () => {
+        const body = { error: "card_declined", message: "Your card has insufficient funds." };
+        throw new ApiError({
+          message: body.message,
+          status: 402,
+          code: body.error,
+          body,
+          bodyText: JSON.stringify(body),
+        });
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Change plan" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Team" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^Start right away/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Change and pay/ }));
+    await screen.findByRole("alert");
+  },
+};
+
+/** A lower plan starts at the end of the paid month. */
+export const ChangePlanned: Story = {
+  args: paying(
+    paid({
+      scheduled: { plan: "pro", at: PERIOD_END, amount: 900, currency: "usd" },
+      nextPayment: { at: PERIOD_END, amount: 1125 },
+    }),
+  ),
+};
+
+const waiting = { plan: "team", due: 5563, confirm: false, expiresAt: "2027-01-17T08:00:00Z" };
+
+/** A higher plan starts when its payment is complete. */
+export const ChangeWaitsForThePayment: Story = {
+  args: paying(paid({ plan: "pro", waiting })),
+};
+
+export const ChangeWaitsForTheBank: Story = {
+  args: paying(paid({ plan: "pro", waiting: { ...waiting, confirm: true } })),
+};
 
 /** The owner can withdraw from each purchase of the last 14 days. */
 export const NewPurchases: Story = {

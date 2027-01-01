@@ -125,22 +125,22 @@ func (s *Server) canOpenPayment(c *echo.Context) (test bool, err error) {
 // canSell reports whether a person could subscribe in an account of Stripe. The error is
 // a refusal with what is missing. test is true for a key of Stripe's test mode.
 func (s *Server) canSell(c *echo.Context, account *stripeAccount) (test bool, err error) {
-	price := account.priceFor(billing.PlanTeam)
 	switch {
 	case s.Config.WorkspacePlan != "":
 		return false, refusal.New("BOWRAIN_WORKSPACE_PLAN puts every workspace of this server on a plan, so there is nothing to sell")
 	case account == nil:
 		return false, refusal.New("the server has no Stripe key")
-	case price == "":
-		return false, refusal.New("the server has no Stripe price for Team")
 	case account.webhooks == nil || !account.webhooks.Verifies():
 		return false, refusal.New("the server has no webhook secret, so it cannot accept what Stripe reports about a payment")
 	}
 	ctx := c.Request().Context()
-	test, err = account.client.CanSell(ctx, billing.PlanTeam, price)
+	test, missing, err := account.client.CanSell(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "Stripe does not sell the plan with this key", "error", err)
-		return test, refusal.New("the Stripe key cannot sell Team: Stripe does not return an active price for it")
+		slog.WarnContext(ctx, "cannot read the prices with this Stripe key", "error", err)
+		return false, refusal.New("the Stripe key cannot read the prices of the account")
+	}
+	if len(missing) > 0 {
+		return test, refusal.Newf("Stripe has no active price for %s. Run cmd/stripe-provision for the account", missing[0].Spec().Name)
 	}
 	return test, nil
 }

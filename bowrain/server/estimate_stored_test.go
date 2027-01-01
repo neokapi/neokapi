@@ -18,6 +18,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -588,7 +589,11 @@ func TestStoredEstimate_TheAppNeverWaitsForACount(t *testing.T) {
 func TestStoredEstimate_PurchasableFollowsTheServer(t *testing.T) {
 	h := newEstimateHarness(t)
 	h.s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1}
-	h.s.StripeClient, h.s.Config.StripeCreditPriceID = &billing.StripeClient{}, "price_credits"
+	sells, empty := stripetest.New(), stripetest.New()
+	t.Cleanup(sells.Close)
+	t.Cleanup(empty.Close)
+	addPrices(sells)
+	h.s.StripeClient = billing.NewStripeClient("sk_test_1", billing.WithStripeAPI(sells.URL))
 	stored := h.count()
 	purchasable := func() bool {
 		_, view := h.request(http.MethodGet, "wait=false")
@@ -599,8 +604,8 @@ func TestStoredEstimate_PurchasableFollowsTheServer(t *testing.T) {
 	assert.False(t, purchasable(), "payment is closed")
 	h.s.PlatformConfig = openedPayment()
 	assert.True(t, purchasable())
-	h.s.Config.StripeCreditPriceID = ""
-	assert.False(t, purchasable(), "the server has no price for credits")
+	h.s.StripeClient = billing.NewStripeClient("sk_test_1", billing.WithStripeAPI(empty.URL))
+	assert.False(t, purchasable(), "the account has no price for credits")
 }
 
 // A client that knows only the GET, such as an older kapi up after a push, gets

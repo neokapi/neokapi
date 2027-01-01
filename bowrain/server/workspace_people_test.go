@@ -202,7 +202,7 @@ func TestGrantCannotExceedTheGrantorsReach(t *testing.T) {
 // projects in a plan, people would divide their content by it.
 func TestProjectsAreNoPlanLimit(t *testing.T) {
 	srv, jwt, wsSlug, wsID, _ := newProjectMembersTestServer(t)
-	for _, plan := range []billing.Plan{billing.PlanNone, billing.PlanTeam, billing.PlanEnterprise} {
+	for _, plan := range []billing.Plan{billing.PlanNone, billing.PlanPro, billing.PlanTeam, billing.PlanEnterprise} {
 		setPlan(t, srv, wsID, plan)
 		for i := range 4 {
 			rec := membersRequest(t, srv, http.MethodPost, "/api/v1/"+wsSlug+"/projects", jwt, map[string]any{
@@ -210,8 +210,7 @@ func TestProjectsAreNoPlanLimit(t *testing.T) {
 			})
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 		}
-		assert.Equal(t, -1, billing.GetLimit(plan, "max-projects"), "plan %s", plan)
-		assert.NotContains(t, planInfoJSON(t, billing.DescribePlan(plan, false, false)), "project")
+		assert.NotContains(t, planInfoJSON(t, billing.DescribePlan(plan.Spec(), false, false)), "project")
 	}
 }
 

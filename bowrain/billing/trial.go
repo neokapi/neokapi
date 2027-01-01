@@ -30,7 +30,7 @@ type Trial struct {
 // such a value, because a workspace without one is read-only once payment is open.
 func NewTrial(plan string, days int) Trial {
 	trial := Trial{Plan: Plan(plan), Days: days}
-	if !ValidPlans[trial.Plan] || trial.Plan == PlanNone {
+	if !trial.Plan.Known() || trial.Plan == PlanNone {
 		trial.Plan = DefaultTrialPlan
 	}
 	if trial.Days <= 0 {

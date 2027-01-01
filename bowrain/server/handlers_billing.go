@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -302,20 +301,24 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 	account := s.accountFor(sub)
 	open := account != nil && s.paymentOpenFor(sub)
 
-	ctx, cancel := context.WithTimeout(c.Request().Context(), planPriceTimeout)
-	defer cancel()
-	plans := make([]billing.PlanInfo, 0, len(billing.Plans))
-	for _, p := range billing.Plans {
-		purchasable := open && account.priceFor(p) != ""
-		info := billing.DescribePlan(p, purchasable, p == current)
-		if purchasable {
-			info.Price = account.price(ctx, account.priceFor(p))
+	ctx := c.Request().Context()
+	plans := make([]billing.PlanInfo, 0, len(billing.Plans()))
+	for _, p := range billing.Plans() {
+		info := billing.DescribePlan(p, false, p.ID == current)
+		if open {
+			info.Purchasable, info.Price = account.offer(ctx, func(ctx context.Context) (billing.Price, error) {
+				return account.client.PlanPrice(ctx, p.ID)
+			})
 		}
 		plans = append(plans, info)
 	}
 	pack := map[string]any{"credits": billing.CreditPackCredits, "purchasable": false, "price": nil}
-	if open && account.creditPriceID != "" {
-		pack["purchasable"], pack["price"] = true, account.price(ctx, account.creditPriceID)
+	if open {
+		sold, price := account.offer(ctx, account.client.CreditPackPrice)
+		pack["purchasable"] = sold
+		if price != nil {
+			pack["price"] = price
+		}
 	}
 	publishableKey := ""
 	if account != nil && account.webhooks != nil {
@@ -328,20 +331,6 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		"publishable_key": publishableKey,
 		"trial":           map[string]any{"days": s.trial().Days, "credits": billing.FreeTrialGrantCredits},
 	})
-}
-
-// planPriceTimeout is how long the list of plans waits for the amounts. The
-// plans can be bought without them.
-const planPriceTimeout = 3 * time.Second
-
-// price returns the amount of a price, or nil when it cannot be read.
-func (a *stripeAccount) price(ctx context.Context, id string) *billing.Price {
-	price, err := a.client.Price(ctx, id)
-	if err != nil {
-		slog.WarnContext(ctx, "cannot read a price from Stripe", "price", id, "error", err)
-		return nil
-	}
-	return &price
 }
 
 // requireBillingOwner refuses anyone but the owner, who manages billing. An
@@ -388,14 +377,14 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	}
 
 	plan := billing.Plan(req.Plan)
-	if !slices.Contains(billing.SelfServePlans, plan) {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errUnknownPlan})
-	}
-	priceID := account.priceFor(plan)
-	if priceID == "" {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "plan " + req.Plan + " is not purchasable on this deployment"})
+	price, err := purchasablePlan(c, account, plan)
+	if err != nil {
+		return err
 	}
 	if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
+		return err
+	}
+	if err := s.fitsPlan(c, wsID, plan); err != nil {
 		return err
 	}
 	if err := s.startNow(c, billing.PurchasePlan, req.StartNow); err != nil {
@@ -415,7 +404,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	page, err := s.openPlanPage(c, account, sub, billing.PlanRequest{
 		WorkspaceID: wsID,
 		Plan:        plan,
-		PriceID:     priceID,
+		PriceID:     price.ID,
 		TrialDays:   s.trialDays(sub),
 		SuccessURL:  req.SuccessURL,
 		CancelURL:   req.CancelURL,
@@ -614,11 +603,11 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if account.creditPriceID == "" {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
-	}
-
 	if err := s.requireBillingOwner(c); err != nil {
+		return err
+	}
+	price, err := creditPackPrice(c, account)
+	if err != nil {
 		return err
 	}
 
@@ -653,7 +642,7 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 		customerID = sub.StripeCustomerID
 	}
 	url, err := withStripeCustomer(s, c, account, wsID, customerID, func(customerID string) (string, error) {
-		return account.client.CreatePaymentCheckout(ctx, customerID, account.creditPriceID, req.SuccessURL, req.CancelURL, map[string]string{
+		return account.client.CreatePaymentCheckout(ctx, customerID, price.ID, req.SuccessURL, req.CancelURL, map[string]string{
 			"workspace_id": wsID,
 			"type":         "credit_pack",
 		})

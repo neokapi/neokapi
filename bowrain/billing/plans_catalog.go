@@ -16,6 +16,7 @@ type CatalogPlan struct {
 	// plan that is sold by hand.
 	PriceCents     *int64    `json:"priceCents"`
 	MonthlyCredits int64     `json:"monthlyCredits"` // -1 = unlimited, 0 = no recurring allowance
+	MaxMembers     int       `json:"maxMembers"`     // -1 = unlimited
 	MaxMarkets     int       `json:"maxMarkets"`     // -1 = unlimited
 	MaxBrands      int       `json:"maxBrands"`      // -1 = unlimited
 	Features       []Feature `json:"features"`
@@ -50,37 +51,19 @@ const SitePaymentOpen = false
 
 const planCatalogNote = "GENERATED from bowrain/billing/plans.go by `go generate ./billing` in the bowrain module (directives in billing/gen.go). Do not edit by hand: change plans.go and generate the file again."
 
-// features is the order of the features in the catalog.
-var features = []Feature{FeatureConnectorsGit, FeatureConnectorsCustom, FeatureAPIAccess, FeatureSSOSAML}
-
 // BuildPlanCatalog returns the catalog, with the plans from the lowest to the
 // highest.
 func BuildPlanCatalog() PlanCatalog {
-	selfServe := make(map[Plan]bool, len(SelfServePlans))
-	for _, p := range SelfServePlans {
-		selfServe[p] = true
-	}
-	plans := make([]CatalogPlan, 0, len(Plans))
-	for _, p := range Plans {
-		included := make([]Feature, 0, len(features))
-		for _, f := range features {
-			if HasFeature(p, f) {
-				included = append(included, f)
-			}
-		}
+	catalog := make([]CatalogPlan, 0, len(plans))
+	for _, p := range plans {
 		var price *int64
-		if cents, ok := PriceCents[p]; ok {
-			price = &cents
+		if p.SelfServe() {
+			price = &p.PriceCents
 		}
-		plans = append(plans, CatalogPlan{
-			ID:             p,
-			Name:           PlanDisplayNames[p],
-			PriceCents:     price,
-			MonthlyCredits: CreditsForPlan(p),
-			MaxMarkets:     GetLimit(p, LimitMaxMarkets),
-			MaxBrands:      GetLimit(p, LimitMaxBrands),
-			Features:       included,
-			SelfServe:      selfServe[p],
+		catalog = append(catalog, CatalogPlan{
+			ID: p.ID, Name: p.Name, PriceCents: price, MonthlyCredits: p.MonthlyCredits,
+			MaxMembers: p.MaxMembers, MaxMarkets: p.MaxMarkets, MaxBrands: p.MaxBrands,
+			Features: p.Features, SelfServe: p.SelfServe(),
 		})
 	}
 	return PlanCatalog{
@@ -90,7 +73,7 @@ func BuildPlanCatalog() PlanCatalog {
 		TrialGrantCredits: FreeTrialGrantCredits,
 		PaymentOpen:       SitePaymentOpen,
 		CreditPack:        CatalogPack{Credits: CreditPackCredits, PriceCents: CreditPackPriceCents},
-		Plans:             plans,
+		Plans:             catalog,
 	}
 }
 

@@ -1,28 +1,42 @@
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button, Card, CardContent, PageContainer } from "@neokapi/ui-primitives";
-import type { BillingPlansResponse } from "../../types/api";
+import type { BillingPlan, BillingPlansResponse } from "../../types/api";
 import { formatCredits, formatDay, formatMoney } from "./format";
+import { membersText, soldPlans, suggestedPlan } from "./plans";
 import { SellerNote } from "./SellerNote";
 
 export interface TrialOfferProps {
   plans: BillingPlansResponse;
-  /** Opens the page where the owner enters a card. */
-  onStart: () => void;
+  /** The plan to suggest. */
+  suggested?: BillingPlan;
+  /** Opens the page where the owner enters a card, for this plan. */
+  onStart: (plan: BillingPlan) => void;
+  /** Opens the list of the plans. */
+  onOtherPlan: () => void;
   /** The time the trial would start. The present one, except in a story or a test. */
   now?: Date;
 }
 
+const pricedPlans = (plans: BillingPlansResponse) => soldPlans(plans).filter((p) => p.price);
+
 /** Whether the plans have what TrialOffer shows. */
 export function hasTrialOffer(plans: BillingPlansResponse): boolean {
-  return Boolean(plans.trial && plans.plans.some((p) => p.purchasable && p.price));
+  return Boolean(plans.trial && pricedPlans(plans).length > 0);
 }
 
 /**
  * The trial of a new workspace, for its owner: what it has, when the first payment is,
  * and how much. The workspace is read-only until the owner starts it.
  */
-export function TrialOffer({ plans, onStart, now = new Date() }: TrialOfferProps) {
-  const plan = plans.plans.find((p) => p.purchasable && p.price);
+export function TrialOffer({
+  plans,
+  suggested,
+  onStart,
+  onOtherPlan,
+  now = new Date(),
+}: TrialOfferProps) {
+  const sold = pricedPlans(plans);
+  const plan = suggestedPlan(sold, suggested);
   if (!plan?.price || !plans.trial) return null;
   const { days, credits } = plans.trial;
   const { amount, currency } = plan.price;
@@ -44,7 +58,7 @@ export function TrialOffer({ plans, onStart, now = new Date() }: TrialOfferProps
                 })}
               </Fact>
               <Fact label={t("From {day}", { day })} value={formatMoney(amount, currency, true)}>
-                {t("a month for the whole workspace, plus VAT where it applies")}
+                {`${t("a month plus VAT")} · ${membersText(plan.max_members)}`}
               </Fact>
             </dl>
             <p className="text-sm text-muted-foreground">
@@ -60,7 +74,14 @@ export function TrialOffer({ plans, onStart, now = new Date() }: TrialOfferProps
             </p>
             <SellerNote />
           </div>
-          <Button onClick={onStart}>{t("Start your trial")}</Button>
+          <div className="flex flex-wrap gap-3">
+            {sold.length > 1 && (
+              <Button variant="outline" onClick={onOtherPlan}>
+                {t("Choose another plan")}
+              </Button>
+            )}
+            <Button onClick={() => onStart(plan.id)}>{t("Start your trial")}</Button>
+          </div>
         </CardContent>
       </Card>
     </PageContainer>

@@ -1,6 +1,6 @@
 import { isUnlimited, SubscriptionBadge } from "@neokapi/ui";
-import type { BillingPlan } from "@neokapi/ui";
 import type { PlatformMetrics } from "../types";
+import { planName } from "../plans";
 import { MetricsShape } from "./shapes";
 
 function formatCurrency(amount: number): string {
@@ -72,7 +72,7 @@ export function MetricsCards({ metrics, loading }: MetricsCardsProps) {
                 <tr key={ws.workspace_id} className="hover:bg-muted/30">
                   <td className="px-4 py-2">{ws.workspace_name}</td>
                   <td className="px-4 py-2">
-                    <SubscriptionBadge plan={ws.plan as BillingPlan} status="active" />
+                    <SubscriptionBadge plan={ws.plan} name={planName(ws.plan)} status="active" />
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">
                     {ws.credits_used.toLocaleString()}

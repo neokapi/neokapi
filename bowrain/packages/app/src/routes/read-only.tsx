@@ -7,10 +7,13 @@ import {
   TrialOffer,
   hasTrialOffer,
   readOnlyPhrase,
+  soldPlans,
+  suggestedPlan,
   useApi,
   workspacePermissionsQueryOptions,
   type Workspace,
 } from "@neokapi/ui";
+import catalog from "../generated/plans.json";
 import { usePlatform } from "../platform";
 import { billingPlansQueryOptions } from "../queries";
 
@@ -48,22 +51,26 @@ export function ReadOnlyStrip({ workspace }: { workspace: Workspace }) {
   const openBilling = () => void navigate({ to: "/$workspace/settings/billing", params });
   // The offer has the price and the dates, so the owner goes on to the card.
   const pays = web && plans.data?.publishable_key;
-  const subscribe = pays
-    ? () =>
-        void navigate({
-          to: "/$workspace/settings/billing/pay",
-          params,
-          search: { plan: "team" },
-        })
-    : openBilling;
+  const subscribe = (plan?: string) =>
+    plan !== undefined && pays
+      ? void navigate({ to: "/$workspace/settings/billing/pay", params, search: { plan } })
+      : openBilling();
   if (offered && plans.data && hasTrialOffer(plans.data)) {
-    return <TrialOffer plans={plans.data} onStart={subscribe} />;
+    return (
+      <TrialOffer
+        plans={plans.data}
+        suggested={catalog.trialPlan}
+        onStart={subscribe}
+        onOtherPlan={openBilling}
+      />
+    );
   }
+  const suggested = suggestedPlan(soldPlans(plans.data), catalog.trialPlan)?.id;
   return (
     <ReadOnlyNotice
       reason={why.reason}
       owner={owner}
-      onSubscribe={pathname === billing ? undefined : subscribe}
+      onSubscribe={pathname === billing ? undefined : () => subscribe(suggested)}
     />
   );
 }

@@ -14,6 +14,7 @@ import { ReadOnlyStrip } from "./read-only";
 
 const plans = {
   plans: [
+    { id: "pro", name: "Pro", purchasable: true, price: { amount: 900, currency: "usd" } },
     { id: "team", name: "Team", purchasable: true, price: { amount: 4900, currency: "usd" } },
   ],
   credit_pack: { credits: 1, purchasable: false },
@@ -92,6 +93,21 @@ describe("a new workspace whose trial has not started", () => {
       expect(router.state.location.pathname).toBe("/acme/settings/billing/pay");
     });
     expect(router.state.location.searchStr).toBe("?plan=team");
+  });
+
+  it("leads to the plan on sale when the suggested one is not", async () => {
+    const sells = { ...plans, plans: [plans.plans[0]], publishable_key: "pk_test_1" };
+    const router = await show("/acme", { sells });
+    expect(screen.getByTestId("trial-offer").textContent).toContain("14 days of Pro");
+    await userEvent.click(screen.getByRole("button", { name: "Start your trial" }));
+    await waitFor(() => expect(router.state.location.searchStr).toBe("?plan=pro"));
+  });
+
+  it("leads to the cards of the plans from the offer", async () => {
+    const router = await show("/acme", { sells: { ...plans, publishable_key: "pk_test_1" } });
+    expect(screen.getByTestId("trial-offer").textContent).toContain("14 days of Team");
+    await userEvent.click(screen.getByRole("button", { name: "Choose another plan" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/acme/settings/billing"));
   });
 
   it.each([

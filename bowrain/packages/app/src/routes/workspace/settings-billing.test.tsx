@@ -56,9 +56,21 @@ const overviewOf = (plan: string, bought: boolean) => ({
 const plansOf = (more: object = {}, purchasable = true) => ({
   plans: [
     {
+      id: "pro",
+      name: "Pro",
+      monthly_credits: 1,
+      max_members: 1,
+      max_markets: 1,
+      max_brands: 1,
+      current: false,
+      purchasable,
+      price: { amount: 900, currency: "usd" },
+    },
+    {
       id: "team",
       name: "Team",
       monthly_credits: 1,
+      max_members: -1,
       max_markets: 1,
       max_brands: 1,
       current: false,
@@ -126,7 +138,7 @@ describe("the plan on the billing page", () => {
   it("has the price for the whole workspace", async () => {
     open(true);
     expect(await screen.findByText("$49 a month plus VAT")).toBeTruthy();
-    expect(screen.getByText("Everyone in the workspace is included.")).toBeTruthy();
+    expect(screen.getByText("Everyone included")).toBeTruthy();
   });
 
   it("has no price on Team that was given", async () => {
@@ -201,12 +213,12 @@ describe("a payment on the billing page", () => {
   });
 
   it("removes the payment from the address", async () => {
-    search = { payment: "cs_1", plan: "team" };
+    search = { payment: "cs_1", project: "p1" };
     openPage({});
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
     const [{ search: next, replace }] = navigate.mock.calls[0];
     expect(replace).toBe(true);
-    expect(next({ plan: "team", payment: "cs_1" })).toEqual({ plan: "team", payment: undefined });
+    expect(next({ project: "p1", payment: "cs_1" })).toEqual({ project: "p1", payment: undefined });
   });
 
   it("uses the pages of Stripe on a server without the key of the form", async () => {
@@ -222,9 +234,9 @@ describe("a payment on the billing page", () => {
       billingBuyCredits: buy,
     });
     await user.click(await screen.findByRole("button", { name: "Buy credits" }));
-    // The first checkbox is that of the plan.
+    // The first checkbox is that of the plans.
     await user.click(screen.getAllByRole("checkbox")[1]);
-    await user.click(screen.getAllByRole("button", { name: "Pay at Stripe" })[1]);
+    await user.click(screen.getByRole("button", { name: "Pay at Stripe" }));
     expect(buy).toHaveBeenCalledWith(
       "acme",
       `${window.location.origin}/acme/settings/billing?credits=purchased`,
@@ -232,6 +244,111 @@ describe("a payment on the billing page", () => {
       true,
     );
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("another plan", () => {
+  const overview = async () => overviewOf("pro", true);
+  const onPro = (more: Partial<PaidSubscription> = {}) =>
+    accountOf(paid({ plan: "pro", amount: 900, ...more }));
+
+  it("is bought from its card, and the plan of the trial is the suggested one", async () => {
+    const user = userEvent.setup();
+    openPage({
+      billingGetOverview: async () => overviewOf("free", false),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => accountOf(),
+      billingGetInvoices: async () => [],
+    });
+    await user.click(await screen.findByRole("button", { name: "Choose Pro" }));
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/$workspace/settings/billing/pay",
+      params: { workspace: "acme" },
+      search: { plan: "pro" },
+    });
+    expect(screen.getByText("Recommended").closest("[data-testid=plan-card]")).toHaveTextContent(
+      "Team",
+    );
+  });
+
+  it("is sold on the page of Stripe by a server without the key of the form", async () => {
+    const user = userEvent.setup();
+    const checkout = vi.fn(async () => {
+      throw new Error("Stripe is not available");
+    });
+    openPage({
+      billingGetOverview: async () => overviewOf("free", false),
+      billingGetPlans: async () => plansOf(),
+      billingGetAccount: async () => accountOf(),
+      billingGetInvoices: async () => [],
+      billingCreateCheckout: checkout,
+    });
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Choose Pro" }));
+    expect(checkout).toHaveBeenCalledWith(
+      "acme",
+      "pro",
+      `${window.location.origin}/acme/settings/billing?success=true`,
+      `${window.location.origin}/acme/settings/billing`,
+      true,
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("is changed to as the owner confirmed it, and the page waits for the payment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const preview = {
+      plan: "team",
+      atOnce: true,
+      startsAt: "2027-01-28T09:00:00Z",
+      dueNow: 5563,
+      vatIncluded: true,
+      credit: 562,
+      amount: 4900,
+      currency: "usd",
+      creditsNow: 2_000_000,
+      monthlyCredits: 2_000_000,
+    };
+    const change = vi.fn(async () => ({ status: "processing" as const }));
+    const waiting = onPro({
+      waiting: { plan: "team", due: 5563, confirm: false, expiresAt: "2027-01-29T08:00:00Z" },
+    });
+    // The page reads the account, and then after the change until nothing waits.
+    const accounts = [onPro(), waiting, waiting, accountOf(paid())];
+    let plan = "pro";
+    openPage({
+      billingGetOverview: async () => overviewOf(plan, true),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetInvoices: async () => [],
+      billingGetAccount: async () => {
+        const got = accounts.length > 1 ? accounts.shift()! : accounts[0];
+        plan = got.subscription!.plan;
+        return got;
+      },
+      billingPreviewPlan: async () => preview,
+      billingChangePlan: change,
+    });
+    await user.click(await screen.findByRole("button", { name: "Change plan" }));
+    await user.click(await screen.findByRole("radio", { name: "Team" }));
+    await user.click(await screen.findByRole("checkbox", { name: /^Start right away/ }));
+    await user.click(screen.getByRole("button", { name: "Change and pay $55.63" }));
+    expect(change).toHaveBeenCalledExactlyOnceWith("acme", preview, true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await screen.findByText("Paid. You are on Team")).toBeTruthy();
+    expect(screen.getByTestId("plan-summary")).toHaveTextContent("Team");
+    expect(screen.queryByText("Change to Team")).toBeNull();
+  });
+
+  it("is read again when the workspace's own record has the one before", async () => {
+    const calls = openPage({
+      billingGetOverview: overview,
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => accountOf(paid()),
+      billingGetInvoices: async () => [],
+    });
+    await screen.findByText("$49 a month plus VAT");
+    await waitFor(() => expect(calls.filter((c) => c === "billingGetOverview")).toHaveLength(2));
   });
 });
 
@@ -308,7 +425,7 @@ describe("a withdrawal", () => {
     await screen.findByText(/You have withdrawn\. You get an email/);
     expect(withdraw).toHaveBeenCalledWith("acme", "in_1");
     expect(screen.queryByText("Withdraw from a purchase")).toBeNull();
-    expect(screen.getByText("Subscribe to Team")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Subscribe" })).toBeTruthy();
   });
 });
 

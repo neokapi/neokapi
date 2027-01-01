@@ -27,9 +27,11 @@ var errNoPurchase = refusal.New("you can no longer withdraw from this purchase h
 
 // openPurchase is a purchase from which the customer can withdraw.
 type openPurchase struct {
-	ID       string               `json:"id"`
-	Kind     billing.PurchaseKind `json:"kind"`
-	BoughtAt time.Time            `json:"bought_at"`
+	ID   string               `json:"id"`
+	Kind billing.PurchaseKind `json:"kind"`
+	// Plan is the plan that was bought. A credit pack has none.
+	Plan     billing.Plan `json:"plan,omitempty"`
+	BoughtAt time.Time    `json:"bought_at"`
 	// WithdrawUntil is the last day, as a date.
 	WithdrawUntil string `json:"withdraw_until"`
 	Credits       int64  `json:"credits,omitempty"`
@@ -69,7 +71,7 @@ func (s *Server) HandleListPurchases(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 		open := openPurchase{
-			ID: p.ID, Kind: p.Kind, BoughtAt: p.BoughtAt, WithdrawUntil: p.WithdrawUntil().Format(time.DateOnly),
+			ID: p.ID, Kind: p.Kind, Plan: p.Plan, BoughtAt: p.BoughtAt, WithdrawUntil: p.WithdrawUntil().Format(time.DateOnly),
 			Paid: w.Paid, Amount: w.Amount, Currency: w.Currency, UsedCredits: w.UsedCredits,
 		}
 		if p.Kind == billing.PurchaseCredits {

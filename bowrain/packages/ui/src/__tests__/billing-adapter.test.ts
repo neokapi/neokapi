@@ -296,8 +296,11 @@ describe("the paid plan in the page", () => {
   it("reads what the first payment of a plan costs", async () => {
     const preview = mockFetch({
       plan: "team",
+      at_once: true,
       starts_at: "2027-01-16T10:00:00Z",
       due_now: 0,
+      vat_included: false,
+      credit: 0,
       credits_now: 200_000,
       monthly_credits: 2_000_000,
       amount: 4900,
@@ -306,8 +309,11 @@ describe("the paid plan in the page", () => {
     });
     expect(await adapter().billingPreviewPlan("acme", "team")).toEqual({
       plan: "team",
+      atOnce: true,
       startsAt: "2027-01-16T10:00:00Z",
       dueNow: 0,
+      vatIncluded: false,
+      credit: 0,
       creditsNow: 200_000,
       monthlyCredits: 2_000_000,
       amount: 4900,
@@ -318,6 +324,31 @@ describe("the paid plan in the page", () => {
       url: "http://server/api/v1/acme/billing/preview",
       method: "POST",
       body: { plan: "team" },
+    });
+  });
+
+  it("changes the plan as the owner confirmed it", async () => {
+    const change = mockFetch({ status: "confirm", client_secret: "pi_1_secret" });
+    const confirmed = {
+      plan: "team",
+      atOnce: true,
+      startsAt: "2027-01-16T10:00:00Z",
+      dueNow: 5563,
+      vatIncluded: true,
+      credit: 562,
+      creditsNow: 2_000_000,
+      monthlyCredits: 2_000_000,
+      amount: 4900,
+      currency: "usd",
+    };
+    expect(await adapter().billingChangePlan("acme", confirmed, true)).toEqual({
+      status: "confirm",
+      clientSecret: "pi_1_secret",
+    });
+    expect(sent(change)).toEqual({
+      url: "http://server/api/v1/acme/billing/change",
+      method: "POST",
+      body: { plan: "team", due_now: 5563, start_now: true },
     });
   });
 

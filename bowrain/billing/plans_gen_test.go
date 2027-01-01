@@ -18,6 +18,7 @@ func TestPlanCatalogNoDrift(t *testing.T) {
 	for _, path := range []string{
 		"../web/landing/src/generated/plans.json",
 		"../packages/app/src/generated/plans.json",
+		"../apps/ctrl/src/generated/plans.json",
 	} {
 		got, err := os.ReadFile(path)
 		require.NoError(t, err, "run `go generate ./billing` in the bowrain module")
@@ -39,6 +40,6 @@ func TestPlanCatalog_Prices(t *testing.T) {
 	for _, p := range catalog.Plans {
 		prices[p.ID] = p.PriceCents
 	}
-	assert.Equal(t, map[Plan]*int64{PlanTeam: new(int64(4900)), PlanEnterprise: nil}, prices)
+	assert.Equal(t, map[Plan]*int64{PlanPro: new(int64(900)), PlanTeam: new(int64(4900)), PlanEnterprise: nil}, prices)
 	assert.InDelta(t, 15.0, CreditPackDollars(1_000_000), 0.0001)
 }

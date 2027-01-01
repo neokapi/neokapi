@@ -329,7 +329,7 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 	}
 
 	plan := billing.Plan(req.Plan)
-	if !billing.ValidPlans[plan] {
+	if !plan.Known() {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid plan: " + req.Plan})
 	}
 

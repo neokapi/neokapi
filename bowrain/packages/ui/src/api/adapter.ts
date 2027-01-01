@@ -5,7 +5,6 @@ import type {
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
-  PaidPlan,
   PaymentForm,
   FormLook,
   PaymentFormRequest,
@@ -1585,13 +1584,22 @@ export interface ApiAdapter {
   billingGetPurchases(workspaceSlug: string): Promise<Purchase[]>;
   /** Withdraws from a purchase: it ends, and the customer gets its `amount` back. */
   billingWithdraw(workspaceSlug: string, purchaseId: string): Promise<WithdrawalStatus>;
-  /** What the first payment of a plan costs, for a workspace that pays for none. Nothing changes. */
-  billingPreviewPlan(workspaceSlug: string, plan: PaidPlan): Promise<PlanPreview>;
+  /** What a plan costs, for a workspace with another plan or with none. Nothing changes. */
+  billingPreviewPlan(workspaceSlug: string, plan: BillingPlan): Promise<PlanPreview>;
+  /**
+   * Moves a workspace with a paid plan to another one, as the owner confirmed it. A change
+   * that costs more by now fails with `preview_outdated`.
+   */
+  billingChangePlan(
+    workspaceSlug: string,
+    confirmed: PlanPreview,
+    startNow: boolean,
+  ): Promise<PaymentOutcome>;
   /** Ends the plan at the end of the paid period. */
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome>;
-  /** Undoes a cancellation. */
+  /** Undoes a cancellation, a planned change, and a change that waits for its payment. */
   billingKeepPlan(workspaceSlug: string): Promise<PaymentOutcome>;
-  /** Pays the open invoice with the workspace's card. */
+  /** Pays the open invoice, or the one of a waiting change, with the workspace's card. */
   billingPayInvoice(workspaceSlug: string): Promise<PaymentOutcome>;
   /** Opens a payment form of Stripe for the page. */
   billingOpenPayment(

@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// This file has what Stripe does with a subscription and its payments, and with a
-// payment form. The amounts follow Stripe's rules for a monthly price without discounts.
+// This file has what Stripe does with a subscription and its payments: another price, a
+// change that waits for its payment, a schedule, and a payment form. The amounts follow
+// Stripe's rules for a monthly price without discounts.
 
 // CardResult is what a payment with a card does.
 type CardResult string
@@ -23,14 +24,21 @@ const (
 	CardConfirm CardResult = "confirm"
 )
 
-// AddPrice creates a monthly price of a plan, or with an empty plan a one-time
-// price, and its product.
+// AddPrice creates a monthly price of a plan, or with an empty plan the one-time price of
+// a credit pack, and its product. They have the lookup keys of cmd/stripe-provision, and
+// as at Stripe, a new price takes the key over from the one before.
 func (s *Server) AddPrice(id, plan string, amount int) {
 	product := s.Create("products", Object{"object": "product", "active": true, "tax_code": "txcd_10103001"})
-	price := Object{"id": id, "object": "price", "active": true, "unit_amount": amount, "currency": "usd", "type": "one_time", "tax_behavior": "exclusive", "product": product}
+	price := Object{"id": id, "object": "price", "active": true, "unit_amount": amount, "currency": "usd", "type": "one_time", "tax_behavior": "exclusive", "product": product, "lookup_key": "bowrain_credits_1m"}
 	if plan != "" {
+		price["lookup_key"] = "bowrain_" + plan + "_monthly"
 		price["metadata"] = Object{"bowrain_plan": plan}
 		price["type"], price["recurring"] = "recurring", Object{"interval": "month", "interval_count": 1}
+	}
+	for _, before := range s.All("prices") {
+		if before["lookup_key"] == price["lookup_key"] {
+			s.Update(before["id"].(string), Object{"lookup_key": nil})
+		}
 	}
 	s.Create("prices", price)
 }
@@ -158,8 +166,8 @@ func (s *Server) Confirm(clientSecret string, accepted bool) {
 	s.paid(s.objects[str(intent["invoice"])])
 }
 
-// Renew ends the period of a subscription, or its trial: a cancellation ends the
-// subscription, and otherwise the next period is billed.
+// Renew ends the period of a subscription, or its trial: a schedule starts its next phase,
+// a cancellation ends the subscription, and otherwise the next period is billed.
 func (s *Server) Renew(subscriptionID string, result CardResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,6 +185,9 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 	if sub["status"] == "trialing" {
 		sub["status"] = "active"
 	}
+	if sched := s.objects[str(sub["schedule"])]; sched != nil {
+		s.nextPhase(sub, sched, start)
+	}
 	item["current_period_start"], item["current_period_end"] = start.Unix(), MonthAfter(start, anchor).Unix()
 	inv := s.invoice(sub, s.monthly(sub), "subscription_cycle", s.fullLines(sub))
 	if card := s.objects[s.cardOf(sub)]; card != nil {
@@ -184,6 +195,24 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 	}
 	if s.attempt(sub, inv) != nil || inv["status"] != "paid" {
 		sub["status"] = "past_due"
+	}
+}
+
+func (s *Server) nextPhase(sub, sched Object, start time.Time) {
+	phases := sched["phases"].([]any)
+	for _, p := range phases {
+		phase := p.(Object)
+		if whole(phase["start_date"]) != start.Unix() {
+			continue
+		}
+		want := phase["items"].([]any)[0].(Object)
+		item := firstItem(sub)
+		item["price"], item["quantity"] = Object{"id": want["price"], "object": "price"}, whole(want["quantity"])
+		sched["current_phase"] = Object{"start_date": phase["start_date"], "end_date": phase["end_date"]}
+		return
+	}
+	if len(phases) > 0 {
+		sched["status"], sub["schedule"] = "released", nil
 	}
 }
 
@@ -384,7 +413,8 @@ func subscriptionOf(inv Object) any {
 	return details["subscription"]
 }
 
-// paid marks an invoice as paid, and ends the failure of its subscription.
+// paid marks an invoice as paid, applies the change that waited for it, and ends the
+// failure of its subscription.
 func (s *Server) paid(inv Object) {
 	inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
 	inv["status_transitions"] = Object{"paid_at": s.now().Unix()}
@@ -396,9 +426,35 @@ func (s *Server) paid(inv Object) {
 	if sub == nil || sub["latest_invoice"] != inv["id"] {
 		return
 	}
+	if pending, ok := sub["pending_update"].(Object); ok {
+		s.startPlan(sub, pending["subscription_items"].([]any)[0].(Object)["price"], whole(pending["billing_cycle_anchor"]))
+		sub["pending_update"] = nil
+	}
 	if sub["status"] == "past_due" || sub["status"] == "unpaid" {
 		sub["status"] = "active"
 	}
+}
+
+// startPlan gives a subscription another price, and a new month that starts at a time.
+func (s *Server) startPlan(sub Object, price any, at int64) {
+	item, now := firstItem(sub), time.Unix(at, 0)
+	item["price"] = Object{"id": priceID(price), "object": "price"}
+	item["current_period_start"], item["current_period_end"] = at, MonthAfter(now, now).Unix()
+	sub["billing_cycle_anchor"] = at
+}
+
+// changeLines returns the amount without VAT, and the lines, of the invoice for another
+// price that starts a new month: the unused time of the present period, and the month.
+func (s *Server) changeLines(sub Object, price any, at int64) (int64, []any) {
+	item := firstItem(sub)
+	start, end := whole(item["current_period_start"]), whole(item["current_period_end"])
+	unused := share(s.amount(item["price"]), end-at, end-start)
+	back := line(sub, -unused, 1, at, end)
+	back["parent"].(Object)["subscription_item_details"].(Object)["proration"] = true
+	back["taxes"] = []any{Object{"amount": -share(unused, vatOf(sub), 100), "tax_behavior": "exclusive"}}
+	now := time.Unix(at, 0)
+	month := s.amount(price)
+	return month - unused, []any{back, line(sub, month, 1, at, MonthAfter(now, now).Unix())}
 }
 
 // preview serves invoices/create_preview.
@@ -406,17 +462,48 @@ func (s *Server) preview(form Object) (Object, *Failure) {
 	if f := managedOnly(form); f != nil {
 		return nil, f
 	}
-	sub := s.objects[str(form["subscription"])]
+	sub, total, lines := s.objects[str(form["subscription"])], int64(0), []any{}
+	sched := s.objects[str(form["schedule"])]
+	if sched != nil {
+		sub = s.objects[str(sched["subscription"])]
+	}
 	if sub == nil {
 		return nil, missing("subscriptions", str(form["subscription"]))
 	}
-	if sub["cancel_at_period_end"] == true {
+	details, _ := form["subscription_details"].(Object)
+	switch {
+	case details != nil:
+		if details["proration_date"] != nil {
+			return nil, invalid("You cannot specify `proration_date` when `billing_cycle_anchor=now`")
+		}
+		if details["proration_behavior"] != "always_invoice" || fieldOf(details, "billing_cycle_anchor[type]") != "now" {
+			return nil, invalid("only a preview of a change that starts a new month has an answer here")
+		}
+		total, lines = s.changeLines(sub, details["items"].([]any)[0].(Object)["price"], s.now().Unix())
+	case sub["cancel_at_period_end"] == true:
 		return nil, &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "invoice_upcoming_none", Message: "No upcoming invoices for customer"}
+	default:
+		total = s.monthly(sub)
+		if phase := phaseAt(sched, whole(firstItem(sub)["current_period_end"])); phase != nil {
+			total = s.amount(phase["items"].([]any)[0].(Object)["price"])
+		}
 	}
-	inv := withVAT(s.monthly(sub), vatOf(sub))
+	inv := withVAT(total, vatOf(sub))
 	balance := whole(s.objects[str(sub["customer"])]["balance"])
 	inv["object"], inv["currency"], inv["amount_due"] = "invoice", "usd", max(whole(inv["total"])+balance, 0)
+	inv["lines"] = Object{"object": "list", "data": lines}
 	return inv, nil
+}
+
+// phaseAt returns the phase of a schedule that starts at a time, or nil.
+func phaseAt(sched Object, start int64) Object {
+	phases, _ := sched["phases"].([]any)
+	for _, p := range phases {
+		if phase := p.(Object); whole(phase["start_date"]) == start {
+			return phase
+		}
+	}
+	return nil
 }
 
 // changeSubscription serves POST subscriptions/{id}.
@@ -425,10 +512,35 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 	if f := managedOnly(form); f != nil {
 		return nil, f
 	}
-	if form["items"] != nil {
-		return nil, invalid("a change of the price or the quantity has no answer here")
+	items, _ := form["items"].([]any)
+	behavior, payment, anchor := form["proration_behavior"], form["payment_behavior"], form["billing_cycle_anchor"]
+	for _, field := range []string{"items", "expand", "proration_behavior", "payment_behavior", "billing_cycle_anchor"} {
+		delete(form, field)
 	}
-	delete(form, "expand")
+	if len(items) == 0 {
+		return s.setFields(sub, form), nil
+	}
+	item, want := firstItem(sub), items[0].(Object)
+	switch {
+	case want["id"] != item["id"]:
+		return nil, invalid("the subscription has no item " + str(want["id"]))
+	case sub["status"] == "trialing" && behavior == "none" && anchor == nil:
+		item["price"] = Object{"id": want["price"], "object": "price"}
+		return s.setFields(sub, form), nil
+	case behavior != "always_invoice" || payment != "pending_if_incomplete" || anchor != "now":
+		return nil, invalid("only a change that starts a new month with its payment, or a change in a trial, has an answer here")
+	}
+	at := s.now().Unix()
+	total, lines := s.changeLines(sub, want["price"], at)
+	sub["pending_update"] = Object{
+		"expires_at": s.now().Add(23 * time.Hour).Unix(), "billing_cycle_anchor": at,
+		"subscription_items": []any{Object{"id": item["id"], "object": "subscription_item", "price": Object{"id": want["price"], "object": "price"}, "quantity": 1}},
+	}
+	inv := s.invoice(sub, total, "subscription_update", lines)
+	if f := s.attempt(sub, inv); f != nil && f.Code == "" {
+		sub["pending_update"] = nil
+		return nil, f
+	}
 	return s.setFields(sub, form), nil
 }
 
@@ -469,6 +581,16 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 		sub := s.objects[str(o["parent"].(Object)["subscription_details"].(Object)["subscription"])]
 		if f := s.attempt(sub, o); f != nil {
 			return nil, f
+		}
+		return o, nil
+	case "invoices/void":
+		if o["status"] != "open" {
+			return nil, invalid("You can only pass in open invoices. This invoice isn't open.")
+		}
+		o["status"] = "void"
+		sub := s.objects[str(o["parent"].(Object)["subscription_details"].(Object)["subscription"])]
+		if sub != nil && sub["latest_invoice"] == o["id"] {
+			sub["pending_update"] = nil
 		}
 		return o, nil
 	case "payment_methods/detach":
@@ -552,4 +674,64 @@ func eachString(list []any) func(yield func(string) bool) {
 			}
 		}
 	}
+}
+
+// createSchedule serves POST subscription_schedules with from_subscription.
+func (s *Server) createSchedule(form Object) (Object, *Failure) {
+	sub := s.objects[str(form["from_subscription"])]
+	if sub == nil {
+		return nil, missing("subscriptions", str(form["from_subscription"]))
+	}
+	if s.objects[str(sub["schedule"])] != nil {
+		return nil, invalid("You cannot migrate a subscription that is already attached to a schedule: `" + str(sub["schedule"]) + "`.")
+	}
+	item := firstItem(sub)
+	sched := s.create("subscription_schedules", Object{
+		"object": "subscription_schedule", "customer": sub["customer"], "subscription": sub["id"], "status": "active", "end_behavior": "release",
+		"current_phase":    Object{"start_date": item["current_period_start"], "end_date": item["current_period_end"]},
+		"default_settings": Object{"default_payment_method": sub["default_payment_method"], "automatic_tax": sub["automatic_tax"]},
+		"phases": []any{Object{
+			"start_date": item["current_period_start"], "end_date": item["current_period_end"],
+			"items": []any{Object{"price": priceID(item["price"]), "quantity": item["quantity"]}},
+		}},
+	})
+	sub["schedule"] = sched["id"]
+	return sched, nil
+}
+
+// changeSchedule serves POST subscription_schedules/{id}.
+func (s *Server) changeSchedule(sched, form Object) (Object, *Failure) {
+	if settings, ok := form["default_settings"].(Object); ok {
+		if f := managedOnly(settings); f != nil {
+			return nil, f
+		}
+		maps.Copy(sched["default_settings"].(Object), settings)
+	}
+	phases, _ := form["phases"].([]any)
+	if len(phases) == 0 {
+		return sched, nil
+	}
+	at := int64(0)
+	for _, p := range phases {
+		phase := p.(Object)
+		if f := managedOnly(phase); f != nil {
+			return nil, f
+		}
+		if phase["start_date"] == nil {
+			phase["start_date"] = at
+		}
+		if d, ok := phase["duration"].(Object); ok {
+			phase["end_date"] = time.Unix(whole(phase["start_date"]), 0).AddDate(0, int(whole(d["interval_count"])), 0).Unix()
+			delete(phase, "duration")
+		}
+		if phase["end_date"] == nil {
+			return nil, invalid("a phase needs an end_date or a duration")
+		}
+		at = whole(phase["end_date"])
+	}
+	sched["phases"], sched["end_behavior"] = phases, form["end_behavior"]
+	if metadata, ok := form["metadata"].(Object); ok {
+		sched["metadata"] = metadata
+	}
+	return sched, nil
 }

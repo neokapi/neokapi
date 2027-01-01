@@ -168,10 +168,11 @@ starts a read, and the plan follows the state that the provider returns for
 the current subscription. An event for another subscription changes nothing.
 When the current one has ended, a subscription that has started takes its place.
 
-The server returns what the plan costs today and each month, and the owner pays in the form
-of the provider, which shows the total first. The page reads prices, the card and the
-invoices from the provider when it opens, and the server stores none of them. Address, VAT
-number and card data go from the browser to the provider.
+The server returns what the plan costs today and each month. The owner pays the first time
+in the form of the provider, which shows the total. A later change is charged to the card of
+the subscription. The page reads prices, the card and the invoices from the provider when it
+opens, and the server stores none of them. Address, VAT number and card data go from the
+browser to the provider.
 
 A customer can withdraw from a purchase within 14 days. The server records each
 purchase with its payment, and only for these the owner can withdraw. A
@@ -180,6 +181,8 @@ from that moment even when a later step fails. The server repeats the steps
 until they are complete, and each step has the same result when it runs twice:
 the subscription ends, what is left of the credits is removed, and the customer
 gets the payment back. The refund is never more than what is left of that payment. A read-only workspace accepts a withdrawal.
+After a change to a higher plan, the customer withdraws from that plan. The refund then
+covers the earlier payment too, as far as the change took its money over.
 
 Money can also go back outside the server: the provider refunds a customer itself, or
 the customer wins a dispute. The server then removes the credits for that part of the
@@ -199,11 +202,11 @@ when the provider has returned it.
 
 ### Trial and read-only workspaces {#read-only}
 
-The first workspace of an account can start a trial of Team, with credits. The trial
-is a subscription at the provider: it starts when the owner enters a card, and its
-first payment is on the day it ends. An account has one, which stays with it until
-a workspace starts it. A card gives the credits of a trial once in a year, whichever
-account it is used in. A later trial with it, or a trial with a payment method that is
+The first workspace of an account can start a trial of a plan that is for sale, with the
+same credits on each. The trial is a subscription at the provider: it starts when the
+owner enters a card, and its first payment is on the day it ends. An account has one,
+which stays with it until a workspace starts it. A card gives the credits of a trial once
+in a year, whichever account it is used in. A later trial with it, or a trial with a payment method that is
 not a card, has all its days, and a balance of zero until the first payment. Every other
 workspace needs a subscription before its first change. A workspace is read-only before
 its trial starts, when its trial or its subscription has ended, or when it never had one.
@@ -243,11 +246,20 @@ move to the test account.
 A server can put all its workspaces on one plan instead. It then sells nothing, and
 nothing of this section applies.
 
-### The price of a workspace {#plan-price}
+### Plans and prices {#plan-price}
 
-A plan has one price for a workspace, and it includes everybody in it. A role, a team or an
-invitation never depends on the plan, and no part of the payment counts people or machine
-tokens. The plan limits the AI credits, the markets and the brands.
+The plans are one list, from the lowest to the highest. An entry has everything that differs
+between two plans: the price, the monthly credits, the features, and the limits on members,
+markets and brands. A plan has one price for a workspace, and no part of the payment counts
+people, roles or machine tokens.
+
+- The customer pays the price that the provider has. A plan without a price there is not for
+  sale, and payment opens only when each plan for sale has one.
+- A subscription keeps its price when the plan gets another one. The credits and the limits
+  of a plan are the same for all its customers.
+- The limit on members is checked when somebody is invited, is added or accepts an
+  invitation. Nobody loses access because of it, so an owner cannot move to a plan that has
+  room for fewer people than the workspace has.
 
 - An owner can hand the workspace over in one transaction, on every plan and in a
   read-only workspace. A member becomes the owner, and the former owner loses each
@@ -259,6 +271,22 @@ tokens. The plan limits the AI credits, the markets and the brands.
   trial and of a pack stay.
 - A plan that an operator sets has no payment. Its credits come with each calendar
   month.
+
+### A change of the plan {#plan-change}
+
+| The change | Starts | The payment |
+| --- | --- | --- |
+| To a higher plan | When its payment succeeds. A new paid month starts then, with its credits | The price of a month, less the money for the rest of the month before |
+| To a lower plan | At the end of the paid month | The next monthly one |
+| In a trial | At once | None. The trial ends on the same day as before |
+
+- The owner confirms an amount, and the server never charges more. When the change costs more
+  by then, the server rejects it and the owner confirms the new amount.
+- After a declined payment, the plan is as it was. The same change sent twice is paid once.
+- Until a change starts, the owner can undo it. A lower plan that is planned already limits
+  who can join.
+- A change is rejected while a payment is open, while the plan is cancelled, and while
+  another change waits.
 
 ## Implementation pages {#implementation-pages}
 

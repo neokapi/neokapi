@@ -8,7 +8,23 @@ export { PlanCard } from "./PlanCard";
 export type { PlanCardProps, PlanFeature } from "./PlanCard";
 
 export { PlanComparisonTable } from "./PlanComparisonTable";
-export type { PlanComparisonTableProps, ComparisonFeature } from "./PlanComparisonTable";
+export type {
+  PlanComparisonTableProps,
+  ComparedPlan,
+  ComparisonFeature,
+} from "./PlanComparisonTable";
+
+export {
+  limitTexts,
+  membersText,
+  monthlyCreditsText,
+  planName,
+  soldPlans,
+  suggestedPlan,
+} from "./plans";
+
+export { PlanTooSmall, isPlanTooSmall } from "./PlanTooSmall";
+export type { PlanTooSmallProps } from "./PlanTooSmall";
 
 export { CreditLedger, ALL_OPERATIONS, operationLabel } from "./CreditLedger";
 export type { CreditLedgerProps } from "./CreditLedger";
@@ -18,7 +34,7 @@ export type { ModelUsageTableProps } from "./ModelUsageTable";
 
 export { BillingView } from "./BillingView";
 export { BillingUnavailable } from "./BillingUnavailable";
-export type { BillingViewProps, BillingActions, BillingMode } from "./BillingView";
+export type { BillingViewProps, BillingActions, BillingMode, StripePage } from "./BillingView";
 
 export { PaymentPage, boughtWith, orderTitle } from "./PaymentPage";
 export type { Bought, Order, PaymentPageProps } from "./PaymentPage";

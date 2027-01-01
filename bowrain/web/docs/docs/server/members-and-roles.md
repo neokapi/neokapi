@@ -15,7 +15,8 @@ in the workspace, and more exactly in one project.
 ## Invite somebody {#inviting-members}
 
 Pick **All projects**, open **People** in **Settings** and choose **Invite**. Enter the
-email address and pick a role.
+email address and pick a role. The plan Pro is for one person: the owner
+[changes to Team](/server/billing-and-credits#change-plan) first.
 
 <ThemedImage
   alt="Workspace members and their roles"
@@ -49,8 +50,8 @@ same, so the roles and deny rules of a team apply again when they come back.
 
 You can make another member the owner in your place. Only an owner can do this.
 
-- **In the trial, on Team and on Enterprise**, choose **Owner** as their role, and then change
-  your own.
+- **On Team and on Enterprise, also in the trial**, choose **Owner** as their role, and then
+  change your own.
 - **In a [read-only workspace](/server/billing-and-credits#read-only) without a plan**, choose
   **Owner** as their role. A dialog shows the roles that both of you get. Select **Hand over**, and both
   change at the same time: they become the owner, and you become a **Member**. In a project
@@ -76,8 +77,8 @@ A role in a project is more exact than the one in the workspace. Pick the projec
 | **Developer** | Write translations, edit the original, and manage files, runs, connectors and automation |
 | **Project Admin** | Everything in the project |
 
-You can give any role to any number of people. [Everyone is included](/server/billing-and-credits#team-price)
-in the price of the workspace.
+You can give any role to any number of people. The [price](/server/billing-and-credits#price)
+of the workspace stays the same.
 
 Then limit it, if you want:
 

@@ -14,10 +14,26 @@ export type LegalPage = (typeof LEGAL_PAGES)[number];
 const number = (n: number) => n.toLocaleString("en-US");
 const dollars = (cents: number) => `$${number(cents / 100)}`;
 
+/** The rows of the table of the plans that a customer can buy. */
+function planRows(): string {
+  const rows = plans.plans.flatMap((plan) => {
+    if (!plan.selfServe || !plan.priceCents) return [];
+    const members =
+      plan.maxMembers < 0
+        ? "All included"
+        : plan.maxMembers === 1
+          ? "One person"
+          : `Up to ${number(plan.maxMembers)}`;
+    return [
+      `| ${plan.name} | ${dollars(plan.priceCents)} | ${number(plan.monthlyCredits)} | ${members} |`,
+    ];
+  });
+  if (rows.length === 0) throw new Error("plans.json has no plan with a price");
+  return rows.join("\n");
+}
+
 /** The values for the {{…}} in the texts. Prices come from the generated plan data. */
 export function legalFacts(company = COMPANY): Record<string, string> {
-  const team = plans.plans.find((p) => p.id === "team");
-  if (!team?.priceCents) throw new Error("plans.json has no price for Team");
   return {
     company: company.name,
     address: company.address,
@@ -27,8 +43,7 @@ export function legalFacts(company = COMPANY): Record<string, string> {
     liability_floor: LIABILITY_FLOOR,
     trial_days: number(plans.trialDays),
     trial_credits: number(plans.trialGrantCredits),
-    team_price: dollars(team.priceCents),
-    team_credits: number(team.monthlyCredits),
+    plan_rows: planRows(),
     pack_credits: number(plans.creditPack.credits),
     pack_price: dollars(plans.creditPack.priceCents),
   };

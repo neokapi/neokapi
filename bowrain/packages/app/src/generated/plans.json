@@ -10,10 +10,22 @@
   },
   "plans": [
     {
+      "id": "pro",
+      "name": "Pro",
+      "priceCents": 900,
+      "monthlyCredits": 300000,
+      "maxMembers": 1,
+      "maxMarkets": 25,
+      "maxBrands": 3,
+      "features": ["connectors-git", "connectors-custom", "api-access"],
+      "selfServe": true
+    },
+    {
       "id": "team",
       "name": "Team",
       "priceCents": 4900,
       "monthlyCredits": 2000000,
+      "maxMembers": -1,
       "maxMarkets": 25,
       "maxBrands": 3,
       "features": ["connectors-git", "connectors-custom", "api-access"],
@@ -24,6 +36,7 @@
       "name": "Enterprise",
       "priceCents": null,
       "monthlyCredits": -1,
+      "maxMembers": -1,
       "maxMarkets": -1,
       "maxBrands": -1,
       "features": ["connectors-git", "connectors-custom", "api-access", "sso-saml"],

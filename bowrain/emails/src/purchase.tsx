@@ -46,6 +46,8 @@ export interface PurchaseEmailProps {
   credits: string;
   /** What was paid, with VAT and the currency. */
   amount: string;
+  /** The name of the plan. */
+  plan: string;
   /** The price of the plan for a month without VAT. */
   price: string;
   /** The day of the first payment after a trial. */
@@ -57,26 +59,27 @@ export interface PurchaseEmailProps {
 }
 
 /** What was bought, in a row of the table and in the withdrawal form. */
-export const Bought = ({ kind }: { kind: PurchaseKind }) => {
+export const Bought = ({ kind, plan }: { kind: PurchaseKind; plan: string }) => {
   switch (kind) {
     case "credit_pack":
       return <>Bowrain, AI credits</>;
     default:
-      return <>Bowrain Team, a monthly subscription</>;
+      return <>Bowrain {plan}, a monthly subscription</>;
   }
 };
 
 /** What was bought, and the workspace, as rows of the table. */
 export const BoughtRows = ({
   kind,
+  plan,
   workspaceName,
   credits,
-}: Pick<PurchaseEmailProps, "kind" | "workspaceName" | "credits">) => (
+}: Pick<PurchaseEmailProps, "kind" | "plan" | "workspaceName" | "credits">) => (
   <>
     <Row>
       <Column style={factLabel}>Purchase</Column>
       <Column style={factValue}>
-        <Bought kind={kind} />
+        <Bought kind={kind} plan={plan} />
       </Column>
     </Row>
     {kind === "credit_pack" && (
@@ -108,6 +111,7 @@ export const PurchaseEmail = ({
   boughtOn,
   credits,
   amount,
+  plan,
   price,
   trialEnds,
   withdrawUntil,
@@ -128,12 +132,12 @@ export const PurchaseEmail = ({
         <Section style={card}>
           {kind === "trial" && (
             <Heading as="h1" style={h1}>
-              Your Team trial has started
+              Your {plan} trial has started
             </Heading>
           )}
           {kind === "plan" && (
             <Heading as="h1" style={h1}>
-              Your Team subscription has started
+              Your {plan} subscription has started
             </Heading>
           )}
           {kind === "credit_pack" && (
@@ -143,7 +147,7 @@ export const PurchaseEmail = ({
           )}
 
           <Section style={facts}>
-            <BoughtRows kind={kind} workspaceName={workspaceName} credits={credits} />
+            <BoughtRows kind={kind} plan={plan} workspaceName={workspaceName} credits={credits} />
             <Row>
               <Column style={factLabel}>Date</Column>
               <Column style={factValue}>{boughtOn}</Column>
@@ -171,7 +175,7 @@ export const PurchaseEmail = ({
             <Text style={paragraph}>This is a single payment. The credits do not expire.</Text>
           ) : (
             <Text style={paragraph}>
-              Team costs <strong>{price}</strong> per month for the workspace, plus VAT where it
+              {plan} costs <strong>{price}</strong> per month for the workspace, plus VAT where it
               applies. The subscription renews each month until you cancel it. You can cancel at any
               time under Billing.
             </Text>
@@ -217,7 +221,7 @@ export const PurchaseEmail = ({
             </Text>
             <Text style={small}>I hereby withdraw from my contract for the following service:</Text>
             <Text style={small}>
-              <Bought kind={kind} />
+              <Bought kind={kind} plan={plan} />
             </Text>
             <Text style={small}>Ordered on: {boughtOn}</Text>
             <Text style={small}>Name and address of the customer:</Text>

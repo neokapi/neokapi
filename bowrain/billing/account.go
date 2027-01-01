@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/stripe/stripe-go/v87"
@@ -36,6 +35,30 @@ type AccountSubscription struct {
 	CancelAt *time.Time `json:"cancel_at"`
 	// OpenInvoice is an invoice whose payment failed or waits for a confirmation.
 	OpenInvoice *OpenInvoice `json:"open_invoice"`
+	// Scheduled is another plan from the end of the paid period.
+	Scheduled *ScheduledPlan `json:"scheduled"`
+	// Waiting is a higher plan whose payment is not complete. Its payment is in neither
+	// NextPayment nor OpenInvoice.
+	Waiting *WaitingPlan `json:"waiting"`
+}
+
+// ScheduledPlan is a change of the plan with a date.
+type ScheduledPlan struct {
+	Plan Plan      `json:"plan"`
+	At   time.Time `json:"at"`
+	// Amount is the price per month, without VAT.
+	Amount   int64  `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+// WaitingPlan is a change of the plan that starts with its payment.
+type WaitingPlan struct {
+	Plan Plan `json:"plan"`
+	// Due is what is to pay, with its VAT.
+	Due int64 `json:"due"`
+	// Confirm is true when the bank wants a confirmation of the payment.
+	Confirm   bool      `json:"confirm"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // NextPayment is the payment at the end of the paid period.
@@ -60,73 +83,6 @@ type PaymentCard struct {
 	Last4    string `json:"last4,omitempty"`
 	ExpMonth int64  `json:"exp_month,omitempty"`
 	ExpYear  int64  `json:"exp_year,omitempty"`
-}
-
-// Price is a price in Stripe.
-type Price struct {
-	ID       string `json:"-"`
-	Plan     Plan   `json:"-"`
-	Amount   int64  `json:"amount"`
-	Currency string `json:"currency"`
-}
-
-// priceTTL is how long a price that was read stays in memory. The amount of a
-// Stripe price never changes, so only its metadata can be older than Stripe's.
-const priceTTL = 10 * time.Minute
-
-// prices has the prices read from Stripe.
-type prices struct {
-	mu   sync.Mutex
-	byID map[string]cachedPrice
-}
-
-type cachedPrice struct {
-	Price
-	readAt time.Time
-}
-
-// Price returns a price of the Stripe account.
-func (c *StripeClient) Price(ctx context.Context, id string) (Price, error) {
-	c.prices.mu.Lock()
-	cached, ok := c.prices.byID[id]
-	c.prices.mu.Unlock()
-	if ok && time.Since(cached.readAt) < priceTTL {
-		return cached.Price, nil
-	}
-	p, err := c.sc.V1Prices.Retrieve(ctx, id, nil)
-	if err != nil {
-		return Price{}, fmt.Errorf("read price %s: %w", id, err)
-	}
-	price := priceOf(p)
-	c.prices.mu.Lock()
-	defer c.prices.mu.Unlock()
-	if c.prices.byID == nil {
-		c.prices.byID = map[string]cachedPrice{}
-	}
-	c.prices.byID[id] = cachedPrice{Price: price, readAt: time.Now()}
-	return price, nil
-}
-
-// CanSell reports whether a plan can be sold: the key reads the price, and the price
-// is in use and belongs to the plan. test is true for a key of Stripe's test mode,
-// where no payment is real. It always asks Stripe.
-func (c *StripeClient) CanSell(ctx context.Context, plan Plan, priceID string) (test bool, err error) {
-	p, err := c.sc.V1Prices.Retrieve(ctx, priceID, nil)
-	if err != nil {
-		return false, fmt.Errorf("read price %s: %w", priceID, err)
-	}
-	if !p.Active || priceOf(p).Plan != plan {
-		return !p.Livemode, fmt.Errorf("price %s is not in use for the plan %s", priceID, plan)
-	}
-	return !p.Livemode, nil
-}
-
-func priceOf(p *stripe.Price) Price {
-	price := Price{ID: p.ID, Amount: p.UnitAmount, Currency: string(p.Currency)}
-	if plan := Plan(p.Metadata["bowrain_plan"]); ValidPlans[plan] {
-		price.Plan = plan
-	}
-	return price
 }
 
 // AccountOf returns the paid plan and the card of a customer. currentID is the
@@ -157,12 +113,23 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 		price := priceOf(sub.Items.Data[0].Price)
 		out.Amount, out.Currency = price.Amount, price.Currency
 	}
+	if state.PlannedPlan != "" {
+		price, err := c.PlanPrice(ctx, state.PlannedPlan)
+		if err != nil {
+			return Account{}, StripeSubscription{}, err
+		}
+		out.Scheduled = &ScheduledPlan{Plan: state.PlannedPlan, At: state.PeriodEnd, Amount: price.Amount, Currency: price.Currency}
+	}
 	if inv := sub.LatestInvoice; inv != nil && inv.Status == stripe.InvoiceStatusOpen {
 		confirm, err := c.NeedsConfirmation(ctx, inv.ID)
 		if err != nil {
 			return Account{}, StripeSubscription{}, err
 		}
-		out.OpenInvoice = &OpenInvoice{Amount: inv.AmountRemaining, Confirm: confirm}
+		if out.Waiting = waitingPlan(sub, state.Plan); out.Waiting != nil {
+			out.Waiting.Due, out.Waiting.Confirm = inv.AmountRemaining, confirm
+		} else {
+			out.OpenInvoice = &OpenInvoice{Amount: inv.AmountRemaining, Confirm: confirm}
+		}
 	}
 	if state.CancelAt == nil && out.OpenInvoice == nil && state.GivesPlan() {
 		out.NextPayment = c.nextPayment(ctx, state)
@@ -257,10 +224,31 @@ func cardOf(pm *stripe.PaymentMethod) *PaymentCard {
 	}
 }
 
+// waitingPlan returns the change of a subscription that waits for its payment, or nil.
+func waitingPlan(sub *stripe.Subscription, now Plan) *WaitingPlan {
+	update := sub.PendingUpdate
+	if update == nil || len(update.SubscriptionItems) == 0 {
+		return nil
+	}
+	waiting := &WaitingPlan{Plan: now, ExpiresAt: time.Unix(update.ExpiresAt, 0).UTC()}
+	if price := update.SubscriptionItems[0].Price; price != nil {
+		if plan := priceOf(price).Plan; plan != "" {
+			waiting.Plan = plan
+		}
+	}
+	return waiting
+}
+
 // nextPayment returns the payment at the end of the paid period. The page is
 // complete without it, so a failure is logged.
 func (c *StripeClient) nextPayment(ctx context.Context, sub StripeSubscription) *NextPayment {
-	inv, err := c.sc.V1Invoices.CreatePreview(ctx, &stripe.InvoiceCreatePreviewParams{Subscription: stripe.String(sub.ID)})
+	params := &stripe.InvoiceCreatePreviewParams{}
+	if sub.ScheduleID != "" {
+		params.Schedule = stripe.String(sub.ScheduleID)
+	} else {
+		params.Subscription = stripe.String(sub.ID)
+	}
+	inv, err := c.sc.V1Invoices.CreatePreview(ctx, params)
 	if err != nil {
 		slog.WarnContext(ctx, "cannot preview the next invoice", "subscription", sub.ID, "error", err)
 		return nil

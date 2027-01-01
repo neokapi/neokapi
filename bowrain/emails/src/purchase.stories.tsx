@@ -24,6 +24,7 @@ const purchase = {
   boughtOn: "January 11, 2027",
   credits: "1,000,000",
   price: "$49",
+  plan: "Team",
   trialEnds: "January 25, 2027",
   withdrawUntil: "January 25, 2027",
   billingURL: "https://app.bowrain.cloud/acme/settings/billing",

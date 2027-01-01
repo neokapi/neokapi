@@ -15,18 +15,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// checkoutServer builds a Server whose Stripe client exists but whose price
-// configuration is under the test's control. Its Stripe account is empty, so an
-// assertion about a rejected request is reached before the handler talks to
-// Stripe: validation happens server-side, not at Stripe.
-func checkoutServer(t *testing.T, cfg Config) *Server {
+// checkoutServer builds a Server whose Stripe account has the prices of these plans.
+func checkoutServer(t *testing.T, sold ...billing.Plan) *Server {
 	t.Helper()
 	account := stripetest.New()
 	t.Cleanup(account.Close)
+	for _, plan := range sold {
+		account.AddPrice("price_"+string(plan), string(plan), int(plan.Spec().PriceCents))
+	}
 	authStore := newMockAuthStoreForBilling()
 	authStore.workspaces["ws-1"] = &platauth.Workspace{ID: "ws-1", Plan: "free"}
 	return &Server{
-		Config:         cfg,
 		BillingStore:   &mockBillingStore{},
 		StripeClient:   billing.NewStripeClient("sk_test_fake", billing.WithStripeAPI(account.URL)),
 		PlatformConfig: openedPayment(),
@@ -49,7 +48,9 @@ func checkoutRequestIn(t *testing.T, s *Server, wsID, body string) *httptest.Res
 	c.Set("workspace_id", wsID)
 	c.Set("workspace_role", platauth.RoleOwner)
 	setCallerPermissions(c, platauth.PermAll)
-	require.NoError(t, s.HandleCreateCheckout(c))
+	if err := s.HandleCreateCheckout(c); err != nil {
+		require.ErrorIs(t, err, errAnswered)
+	}
 	return rec
 }
 
@@ -59,7 +60,7 @@ func checkoutRequestIn(t *testing.T, s *Server, wsID, body string) *httptest.Res
 // no longer exists — a body carrying only price_id names no plan and is rejected
 // without Stripe ever being called.
 func TestCreateCheckout_ClientSuppliedPriceIDIsRejected(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
+	s := checkoutServer(t, billing.PlanTeam)
 
 	rec := checkoutRequest(t, s, `{"price_id":"price_attacker_chose_this","success_url":"https://x/ok"}`)
 
@@ -68,27 +69,26 @@ func TestCreateCheckout_ClientSuppliedPriceIDIsRejected(t *testing.T) {
 }
 
 func TestCreateCheckout_UnknownPlanIsRejected(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
+	s := checkoutServer(t, billing.PlanTeam)
 
-	for _, plan := range []string{"", "free", "enterprise", "pro", "TEAM"} {
+	for _, plan := range []string{"", "free", "enterprise", "starter", "TEAM"} {
 		rec := checkoutRequest(t, s, `{"plan":"`+plan+`","success_url":"https://x/ok"}`)
 		assert.Equal(t, http.StatusBadRequest, rec.Code, "plan %q must not be self-serve purchasable", plan)
 	}
 }
 
-// A plan whose price this deployment has not configured is not purchasable. It
-// must say so rather than send an empty price to Stripe.
+// A plan without a price in the Stripe account is not purchasable.
 func TestCreateCheckout_UnconfiguredPlanIsNotPurchasable(t *testing.T) {
-	s := checkoutServer(t, Config{}) // no team price
+	s := checkoutServer(t, billing.PlanTeam)
 
-	rec := checkoutRequest(t, s, `{"plan":"team","success_url":"https://x/ok"}`)
+	rec := checkoutRequest(t, s, `{"plan":"pro","success_url":"https://x/ok"}`)
 
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Contains(t, rec.Body.String(), "not purchasable")
 }
 
 func TestCreateCheckout_SuccessURLRequired(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
+	s := checkoutServer(t, billing.PlanTeam)
 
 	rec := checkoutRequest(t, s, `{"plan":"team"}`)
 
@@ -98,7 +98,7 @@ func TestCreateCheckout_SuccessURLRequired(t *testing.T) {
 
 // Only an owner may spend the workspace's money.
 func TestCreateCheckout_RequiresOwner(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
+	s := checkoutServer(t, billing.PlanTeam)
 
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodPost, "/billing/checkout",
@@ -144,25 +144,27 @@ func listPlans(t *testing.T, s *Server) *httptest.ResponseRecorder {
 }
 
 // The client renders upgrade buttons from this endpoint, so "purchasable" must
-// mean the price actually exists in this deployment's configuration.
-func TestListPlans_PurchasableFollowsConfiguredPrices(t *testing.T) {
-	unsold := decodePlans(t, listPlans(t, checkoutServer(t, Config{})))
-	assert.False(t, unsold[billing.PlanTeam].Purchasable, "no team price configured")
+// mean that the Stripe account has the price.
+func TestListPlans_PurchasableFollowsThePrices(t *testing.T) {
+	unsold := decodePlans(t, listPlans(t, checkoutServer(t)))
+	assert.False(t, unsold[billing.PlanTeam].Purchasable, "the account has no price")
 
-	plans := decodePlans(t, listPlans(t, checkoutServer(t, Config{StripeTeamPriceID: "price_team"})))
+	plans := decodePlans(t, listPlans(t, checkoutServer(t, billing.PlanTeam)))
 
-	assert.Len(t, plans, 2, "no plan is not on the list")
+	assert.Len(t, plans, 3, "no plan is not on the list")
 	assert.True(t, plans[billing.PlanTeam].Purchasable)
+	assert.False(t, plans[billing.PlanPro].Purchasable, "the account has no price for Pro")
 	assert.False(t, plans[billing.PlanEnterprise].Purchasable, "enterprise is sold by hand")
 
 	assert.Equal(t, int64(billing.TeamMonthlyCredits), plans[billing.PlanTeam].MonthlyCredits)
+	assert.Equal(t, billing.Unlimited, plans[billing.PlanTeam].MaxMembers)
+	assert.Equal(t, 1, plans[billing.PlanPro].MaxMembers)
 }
 
 // With no Stripe at all (self-hosted, or prod before provisioning) nothing is
 // purchasable — the UI shows no upgrade buttons rather than buttons that 503.
 func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 	s := &Server{
-		Config:         Config{StripeTeamPriceID: "price_team"},
 		BillingStore:   &mockBillingStore{},
 		PlatformConfig: openedPayment(),
 	}
@@ -175,7 +177,7 @@ func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 }
 
 func TestListPlans_MarksCurrentPlan(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
+	s := checkoutServer(t, billing.PlanTeam)
 	s.BillingStore = &mockBillingStore{
 		sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "active"},
 	}

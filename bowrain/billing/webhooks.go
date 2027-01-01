@@ -350,7 +350,7 @@ func (h *WebhookHandler) startsTrial(ctx context.Context, sub *Subscription) err
 	}
 	return h.purchases.RecordPurchase(ctx, Purchase{
 		WorkspaceID: sub.WorkspaceID, ID: sub.StripeSubscriptionID, Kind: PurchaseTrial,
-		SubscriptionID: sub.StripeSubscriptionID, BoughtAt: sub.CurrentPeriodStart,
+		SubscriptionID: sub.StripeSubscriptionID, BoughtAt: sub.CurrentPeriodStart, Plan: sub.Plan,
 	})
 }
 
@@ -780,6 +780,7 @@ func recordOf(workspaceID string, s StripeSubscription) *Subscription {
 		CurrentPeriodEnd:     s.PeriodEnd,
 		CancelAt:             s.CancelAt,
 		TrialEndsAt:          s.TrialEnd,
+		PlannedPlan:          s.PlannedPlan,
 	}
 }
 
@@ -801,12 +802,11 @@ func (h *WebhookHandler) noteOtherSubscription(ctx context.Context, stored Subsc
 }
 
 // planFromMetadata reads the plan the checkout handler stamped on the session.
-// An absent or unrecognized value is Team, the only plan that is sold through
-// Stripe. The subscription event that follows has the plan from the price's
-// metadata.
+// The subscription event that follows has the plan from the price's metadata, so an
+// absent or unrecognized value is Team only until then.
 func planFromMetadata(md map[string]string) Plan {
 	plan := Plan(md["plan"])
-	if ValidPlans[plan] && plan != PlanNone {
+	if plan.Known() && plan != PlanNone {
 		return plan
 	}
 	return PlanTeam
@@ -929,7 +929,7 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 	if h.subs != nil {
 		paid, err = h.subs.PaidCredits(ctx, inv.ID)
 	} else {
-		paid, err = paidCreditsOf(&inv)
+		paid, err = h.paidInEvent(ctx, workspaceID, &inv)
 	}
 	if err != nil {
 		return err
@@ -948,6 +948,22 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 		EventType:   "invoice_paid",
 		Detail:      fmt.Sprintf("Amount=%d %s", inv.AmountPaid, inv.Currency),
 	})
+}
+
+// paidInEvent returns the credits of an invoice for a server without access to Stripe's
+// API. The event has no plan, so the plan is the stored one, which comes with the events of
+// the subscription. Before them it is an error, and Stripe sends the event again.
+func (h *WebhookHandler) paidInEvent(ctx context.Context, workspaceID string, inv *stripe.Invoice) (PaidCredits, error) {
+	sub := stripeSubscriptionOf(inv)
+	stored, err := h.store.GetSubscription(ctx, workspaceID)
+	if err != nil {
+		return PaidCredits{}, fmt.Errorf("read the plan of an invoice: %w", err)
+	}
+	if stored.StripeSubscriptionID != sub.ID {
+		return PaidCredits{}, fmt.Errorf("the plan of the subscription %s is not stored yet", sub.ID)
+	}
+	sub.Plan = stored.Plan
+	return paidCreditsOf(inv, sub)
 }
 
 func (h *WebhookHandler) handlePaymentFailed(ctx context.Context, event stripe.Event) error {
@@ -1062,22 +1078,19 @@ func (h *WebhookHandler) applyPaymentFailure(ctx context.Context, workspaceID st
 	return true, nil
 }
 
-// planFromSubscription determines the plan from the metadata of the price of a
-// Stripe subscription. A price without a known plan is Team, the only plan that is
-// sold through Stripe.
+// planFromSubscription returns the plan in the metadata of the price of a subscription. A
+// price without one is not from cmd/stripe-provision. The customer pays for something, so
+// the workspace gets Team, and the log has the price.
 func planFromSubscription(sub *stripe.Subscription) Plan {
 	if sub.Items == nil || len(sub.Items.Data) == 0 {
 		return PlanNone
 	}
-
-	item := sub.Items.Data[0]
-	if item.Price != nil && item.Price.Metadata != nil {
-		if p, ok := item.Price.Metadata["bowrain_plan"]; ok {
-			plan := Plan(p)
-			if ValidPlans[plan] {
-				return plan
-			}
+	price := sub.Items.Data[0].Price
+	if price != nil {
+		if plan := Plan(price.Metadata[planKey]); plan.Known() {
+			return plan
 		}
+		slog.Error("the price of a subscription has no plan in its metadata", "subscription", sub.ID, "price", price.ID)
 	}
 	return PlanTeam
 }

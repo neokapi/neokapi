@@ -90,6 +90,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       boughtOn: "{{.BoughtOn}}",
       credits: "{{.Credits}}",
       amount: "{{.Amount}}",
+      plan: "{{.Plan}}",
     };
     out[`purchase-${name}`] = await render(
       PurchaseEmail({
@@ -210,6 +211,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       workspaceName: "{{.WorkspaceName}}",
       endDate: "{{.EndDate}}",
       price: "{{.Price}}",
+      plan: "{{.Plan}}",
       billingURL: "{{.BillingURL}}",
     }),
     { pretty: false },

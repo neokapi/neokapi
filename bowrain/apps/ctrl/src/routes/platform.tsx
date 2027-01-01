@@ -35,10 +35,8 @@ import {
   type PlatformConfigUpdate,
 } from "../api";
 import { PaymentCard } from "../components/PaymentCard";
+import { PLANS } from "../plans";
 import { PlatformShape } from "../components/shapes";
-
-// The plans that a trial can have.
-const PLANS = ["team", "enterprise"] as const;
 
 // Known gated features (mirrors billing.Feature). An instance-wide flag layers
 // OVER the plan matrix but UNDER per-workspace overrides.
@@ -623,8 +621,8 @@ function WorkspaceDefaultsCard({
             </SelectTrigger>
             <SelectContent>
               {PLANS.map((p) => (
-                <SelectItem key={p} value={p} className="capitalize">
-                  {p}
+                <SelectItem key={p.value} value={p.value}>
+                  {p.label}
                 </SelectItem>
               ))}
             </SelectContent>

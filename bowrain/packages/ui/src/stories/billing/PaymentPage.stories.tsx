@@ -2,12 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { PaymentPage, type Order } from "../../components/billing/PaymentPage";
 import { NetworkError } from "../../errors";
-import { planPreview, plans, trialPreview } from "./billingFixtures";
+import { planPreview, plans, pro, team, trialPreview } from "./billingFixtures";
 import { FormOfStripe } from "./FormOfStripe";
 
 const trial: Order = {
   kind: "plan",
-  name: "Team",
+  plan: team,
   preview: await trialPreview("team"),
 };
 
@@ -23,6 +23,7 @@ const meta: Meta<typeof PaymentPage> = {
     finish: fn(async () => ({ status: "done" as const })),
     onFinished: fn(),
     onBack: fn(),
+    onOtherPlan: fn(),
     Form: FormOfStripe,
   },
 };
@@ -44,14 +45,18 @@ export const SubscribeToTeam: Story = {
   args: {
     order: {
       kind: "plan",
-      name: "Team",
+      plan: team,
       preview: await planPreview("team"),
     },
   },
 };
 
+export const SubscribeToPro: Story = {
+  args: { order: { kind: "plan", plan: pro, preview: await planPreview("pro") } },
+};
+
 export const CreditPack: Story = {
-  args: { order: { kind: "credit_pack", pack: plans.credit_pack } },
+  args: { onOtherPlan: undefined, order: { kind: "credit_pack", pack: plans.credit_pack } },
 };
 
 /** A workspace that an administrator put into the sandbox of Stripe. */

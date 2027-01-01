@@ -145,7 +145,7 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 	view := &convergenceCreditsView{
 		EstimatedCredits: credits,
 		EstimatedUSD:     billing.CreditPackDollars(credits),
-		Purchasable:      err == nil && s.sellsCredits(sub),
+		Purchasable:      err == nil && s.sellsCredits(ctx, sub),
 	}
 	balance, err := s.BillingStore.CheckCredits(ctx, proj.WorkspaceID)
 	if err != nil {

@@ -17,6 +17,7 @@ const trialReminderBatch = 100
 // EndingTrial is a trial whose owner gets the email before its end.
 type EndingTrial struct {
 	WorkspaceID string
+	Plan        Plan
 	EndsAt      time.Time
 }
 
@@ -29,7 +30,7 @@ func (t EndingTrial) occasion() string { return t.EndsAt.UTC().Format(time.RFC33
 func (s *PgBillingStore) ClaimEndingTrials(ctx context.Context, now, before time.Time, limit int) ([]EndingTrial, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`WITH due AS (
-			SELECT s.workspace_id, s.trial_ends_at,
+			SELECT s.workspace_id, s.plan, s.trial_ends_at,
 			       to_char(s.trial_ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS occasion
 			  FROM subscriptions s
 			 WHERE s.status = 'trialing' AND COALESCE(s.stripe_subscription_id, '') = ''
@@ -45,7 +46,7 @@ func (s *PgBillingStore) ClaimEndingTrials(ctx context.Context, now, before time
 			ON CONFLICT DO NOTHING
 			RETURNING workspace_id
 		 )
-		 SELECT d.workspace_id, d.trial_ends_at FROM due d JOIN claimed c USING (workspace_id) ORDER BY d.trial_ends_at`,
+		 SELECT d.workspace_id, d.plan, d.trial_ends_at FROM due d JOIN claimed c USING (workspace_id) ORDER BY d.trial_ends_at`,
 		now.UTC(), before.UTC(), platformconfig.KeyPaymentOpen, string(NoticeTrialEnds), limit)
 	if err != nil {
 		return nil, fmt.Errorf("claim the trials that end soon: %w", err)
@@ -54,7 +55,7 @@ func (s *PgBillingStore) ClaimEndingTrials(ctx context.Context, now, before time
 	var ending []EndingTrial
 	for rows.Next() {
 		var t EndingTrial
-		if err := rows.Scan(&t.WorkspaceID, &t.EndsAt); err != nil {
+		if err := rows.Scan(&t.WorkspaceID, &t.Plan, &t.EndsAt); err != nil {
 			return nil, fmt.Errorf("scan a trial that ends soon: %w", err)
 		}
 		ending = append(ending, t)

@@ -18,13 +18,13 @@ export function WelcomeRoute() {
     <WelcomePage
       onComplete={(slug) => {
         // Plan passthrough (brand-new user): a plan stashed before OIDC survived
-        // onboarding — now that the workspace exists, land on billing with the
-        // plan pre-selected instead of the dashboard.
+        // onboarding: the workspace exists now, so land on the payment page of
+        // that plan instead of the dashboard.
         const intended = readIntendedPlan();
         if (intended) {
           clearIntendedPlan();
           void navigate({
-            to: "/$workspace/settings/billing",
+            to: "/$workspace/settings/billing/pay",
             params: { workspace: slug },
             search: { plan: intended.plan },
             replace: true,

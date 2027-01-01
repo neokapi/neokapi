@@ -73,28 +73,30 @@ func TestPaidCredits_WithAFullDiscount(t *testing.T) {
 		ID: "in_1", Status: stripe.InvoiceStatusPaid, Subtotal: 4900, Total: 0, AmountPaid: 0,
 		Lines: &stripe.InvoiceLineItemList{Data: []*stripe.InvoiceLineItem{invoiceLine(4900, from, to, false)}},
 	}
-	paid, err := paidCreditsOf(inv)
+	team := StripeSubscription{ID: "sub_1", Plan: PlanTeam}
+	paid, err := paidCreditsOf(inv, team)
 	require.NoError(t, err)
-	assert.Equal(t, PaidCredits{InvoiceID: "in_1", From: from, Until: to, Credits: month}, paid)
+	assert.Equal(t, PaidCredits{InvoiceID: "in_1", SubscriptionID: "sub_1", Plan: PlanTeam, From: from, Until: to, Credits: month}, paid)
 	inv.Status = stripe.InvoiceStatusOpen
-	paid, err = paidCreditsOf(inv)
+	paid, err = paidCreditsOf(inv, team)
 	require.NoError(t, err)
-	assert.Equal(t, PaidCredits{InvoiceID: "in_1"}, paid)
+	assert.Equal(t, PaidCredits{InvoiceID: "in_1", SubscriptionID: "sub_1", Plan: PlanTeam}, paid)
 }
 
 // The first payment after a trial starts the days for a withdrawal again, also when
 // somebody ends the trial early in Stripe. Its period then starts a second after the trial.
+// The payment for a higher plan starts them again too.
 func TestPaidCredits_FirstAfterATrial(t *testing.T) {
 	trialEnd := time.Date(2027, 1, 14, 9, 0, 0, 0, time.UTC)
 	for name, tc := range map[string]struct {
-		from   time.Time
-		reason stripe.InvoiceBillingReason
-		first  bool
+		from              time.Time
+		reason            stripe.InvoiceBillingReason
+		afterTrial, first bool
 	}{
-		"the trial ends by itself": {trialEnd, stripe.InvoiceBillingReasonSubscriptionCycle, true},
-		"somebody ends it early":   {trialEnd.Add(time.Second), stripe.InvoiceBillingReasonSubscriptionUpdate, true},
-		"the renewal after it":     {trialEnd.AddDate(0, 1, 0), stripe.InvoiceBillingReasonSubscriptionCycle, false},
-		"a payment before its end": {trialEnd.Add(-time.Hour), stripe.InvoiceBillingReasonSubscriptionUpdate, false},
+		"the trial ends by itself": {trialEnd, stripe.InvoiceBillingReasonSubscriptionCycle, true, true},
+		"somebody ends it early":   {trialEnd.Add(time.Second), stripe.InvoiceBillingReasonSubscriptionUpdate, true, true},
+		"the renewal after it":     {trialEnd.AddDate(0, 1, 0), stripe.InvoiceBillingReasonSubscriptionCycle, false, false},
+		"a higher plan":            {trialEnd.AddDate(0, 0, 9), stripe.InvoiceBillingReasonSubscriptionUpdate, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			line := invoiceLine(4900, tc.from, tc.from.AddDate(0, 1, 0), false)
@@ -104,10 +106,10 @@ func TestPaidCredits_FirstAfterATrial(t *testing.T) {
 				Parent: &stripe.InvoiceParent{SubscriptionDetails: &stripe.InvoiceParentSubscriptionDetails{
 					Subscription: &stripe.Subscription{ID: "sub_1", TrialEnd: trialEnd.Unix()},
 				}},
-			})
+			}, StripeSubscription{ID: "sub_1", Plan: PlanTeam})
 			require.NoError(t, err)
 			assert.Equal(t, month, paid.Credits)
-			assert.Equal(t, tc.first, paid.AfterTrial)
+			assert.Equal(t, tc.afterTrial, paid.AfterTrial)
 			assert.Equal(t, tc.first, paid.First)
 		})
 	}
@@ -134,7 +136,7 @@ func TestPaidCredits_OfAnInvoiceWithManyLines(t *testing.T) {
 	require.ErrorContains(t, err, "read the lines of an invoice")
 	require.Error(t, p.handler.dispatch(t.Context(), p.first))
 
-	_, err = paidCreditsOf(&stripe.Invoice{ID: "in_1", Lines: &stripe.InvoiceLineItemList{HasMore: true}})
+	_, err = paidCreditsOf(&stripe.Invoice{ID: "in_1", Lines: &stripe.InvoiceLineItemList{HasMore: true}}, StripeSubscription{})
 	require.ErrorContains(t, err, "invoice in_1 has more lines")
 }
 

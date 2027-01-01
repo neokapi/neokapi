@@ -116,9 +116,13 @@ for (const { place, timezoneId, vat } of [
   {
     place: "Norway",
     timezoneId: "Europe/Oslo",
-    vat: "without VAT, $61.25 with 25% VAT (Norway)",
+    vat: ["without VAT, $11.25 with 25% VAT (Norway)", "without VAT, $61.25 with 25% VAT (Norway)"],
   },
-  { place: "New York", timezoneId: "America/New_York", vat: "plus VAT where it applies" },
+  {
+    place: "New York",
+    timezoneId: "America/New_York",
+    vat: Array(2).fill("plus VAT where it applies"),
+  },
 ]) {
   test.describe(`the price in ${place}`, () => {
     test.use({ locale: "en-GB", timezoneId });
@@ -126,9 +130,10 @@ for (const { place, timezoneId, vat } of [
     test("is the same for everybody, with a line about VAT", async ({ page }) => {
       await page.goto("/");
       const pricing = page.locator("#pricing");
+      await expect(pricing.getByText("$9", { exact: true })).toBeVisible();
       await expect(pricing.getByText("$49", { exact: true })).toBeVisible();
-      await expect(pricing.getByText("a month for each workspace", { exact: true })).toBeVisible();
-      await expect(pricing.getByText(vat, { exact: true })).toBeVisible();
+      await expect(pricing.getByText("a month for each workspace", { exact: true })).toHaveCount(2);
+      await expect(pricing.getByText(/VAT (where it applies|\(.+\))$/)).toHaveText(vat);
       await expect(pricing.getByRole("radio")).toHaveCount(0);
       await expect(pricing.getByRole("combobox")).toHaveCount(0);
     });

@@ -2,9 +2,9 @@
 // and feature gating for the Bowrain platform.
 package billing
 
-import "cmp"
+import "slices"
 
-// Plan represents a subscription tier.
+// Plan is the id of a plan. Its PlanSpec is in plans.
 type Plan string
 
 const (
@@ -13,16 +13,10 @@ const (
 	// a workspace is read-only (ReadOnlyGuard). While payment is closed, the server
 	// puts it into a trial (OpenTrials). No page shows the stored value "free".
 	PlanNone       Plan = "free"
+	PlanPro        Plan = "pro"
 	PlanTeam       Plan = "team"
 	PlanEnterprise Plan = "enterprise"
 )
-
-// ValidPlans is the set of valid Plan values, with the one for no plan.
-var ValidPlans = map[Plan]bool{
-	PlanNone:       true,
-	PlanTeam:       true,
-	PlanEnterprise: true,
-}
 
 // Feature represents a gated platform capability.
 type Feature string
@@ -34,45 +28,69 @@ const (
 	FeatureSSOSAML          Feature = "sso-saml"
 )
 
-// PlanFeatures defines which features are available on each plan.
-// This is the source of truth for feature gating.
-var PlanFeatures = map[Plan]map[Feature]bool{
-	// A workspace without a plan can be read with an API token, and kapi pull works.
-	PlanNone: {
-		FeatureAPIAccess: true,
+// Unlimited is the value of an allowance or a limit that has no end.
+const Unlimited = -1
+
+// PlanSpec is everything that differs between two plans. A plan is for the whole
+// workspace, and its price does not depend on the number of members.
+type PlanSpec struct {
+	ID   Plan
+	Name string
+	// PriceCents is the price for one month in US cents, without VAT. A plan with 0 is
+	// sold by hand, and nobody can buy it in the app.
+	PriceCents int64
+	// MonthlyCredits is the AI credits that each paid month adds, for the whole
+	// workspace.
+	MonthlyCredits int64
+	// MaxMembers is how many people can be in the workspace (Server.roomFor). Nobody
+	// loses access when a workspace already has more.
+	MaxMembers int
+	MaxMarkets int
+	MaxBrands  int
+	Features   []Feature
+}
+
+// SelfServe reports whether an owner can buy the plan in the app.
+func (p PlanSpec) SelfServe() bool { return p.PriceCents > 0 }
+
+// plans has the plans, from the lowest to the highest. The order determines which change
+// of a plan starts at once (StripeSubscription.startsAtOnce).
+//
+// To add a plan, add an entry here, run `go generate ./billing`, give the plan a text on
+// the two pricing pages, and run cmd/stripe-provision for both accounts of Stripe.
+// Everything else reads the entry: the limits, the credits of a payment, the pages, the
+// terms of service, and the price in Stripe, which has the key LookupKey.
+//
+// The prices here and CreditPackPriceCents are the only ones in the code.
+// cmd/stripe-provision puts them into Stripe, and plans.json has them for the pricing
+// pages. A buyer pays the amount in Stripe (DECISIONS L4), and the Billing page reads it
+// there.
+var plans = []PlanSpec{
+	{
+		ID: PlanPro, Name: "Pro", PriceCents: 900, MonthlyCredits: 300_000,
+		MaxMembers: 1, MaxMarkets: 25, MaxBrands: 3,
+		Features: []Feature{FeatureConnectorsGit, FeatureConnectorsCustom, FeatureAPIAccess},
 	},
-	PlanTeam: {
-		FeatureConnectorsGit:    true,
-		FeatureConnectorsCustom: true,
-		FeatureAPIAccess:        true,
-		FeatureSSOSAML:          false,
+	{
+		ID: PlanTeam, Name: "Team", PriceCents: 4900, MonthlyCredits: TeamMonthlyCredits,
+		MaxMembers: Unlimited, MaxMarkets: 25, MaxBrands: 3,
+		Features: []Feature{FeatureConnectorsGit, FeatureConnectorsCustom, FeatureAPIAccess},
 	},
-	PlanEnterprise: {
-		FeatureConnectorsGit:    true,
-		FeatureConnectorsCustom: true,
-		FeatureAPIAccess:        true,
-		FeatureSSOSAML:          true,
+	{
+		ID: PlanEnterprise, Name: "Enterprise", MonthlyCredits: Unlimited,
+		MaxMembers: Unlimited, MaxMarkets: Unlimited, MaxBrands: Unlimited,
+		Features: []Feature{FeatureConnectorsGit, FeatureConnectorsCustom, FeatureAPIAccess, FeatureSSOSAML},
 	},
 }
 
-// The names of the limits in PlanLimits, so that the compiler finds a misspelled one.
-const (
-	LimitMaxMarkets = "max-markets"
-	LimitMaxBrands  = "max-brands"
-)
-
-// PlanLimits defines numeric plan limits; -1 means unlimited.
-//
-// A plan is for the whole workspace, so the number of its members is no limit.
-//
-// The prices are PriceCents and CreditPackPriceCents.
-var PlanLimits = map[Plan]map[string]int{
-	PlanTeam:       {LimitMaxMarkets: 25, LimitMaxBrands: 3},
-	PlanEnterprise: {LimitMaxMarkets: -1, LimitMaxBrands: -1},
+// noPlan is the PlanSpec of a workspace without a plan. Its content can be read with an
+// API token, and kapi pull works. Its limits do not matter, because it is read-only.
+var noPlan = PlanSpec{
+	ID: PlanNone, Name: "No plan",
+	MaxMembers: Unlimited, MaxMarkets: Unlimited, MaxBrands: Unlimited,
+	Features: []Feature{FeatureAPIAccess},
 }
 
-// The credit allowances. Every surface (the allocations, the plans response, the
-// pricing pages) derives its numbers from them.
 const (
 	// TeamMonthlyCredits is the monthly allowance of a workspace on Team.
 	TeamMonthlyCredits = 2_000_000
@@ -81,26 +99,6 @@ const (
 	// no monthly allowance, so an account that pays nothing costs at most one grant.
 	FreeTrialGrantCredits = 200_000
 )
-
-// MonthlyCredits defines the monthly AI credit allowance of a workspace per plan. A
-// value of -1 means unlimited (Enterprise); 0 means no recurring allowance, which a
-// workspace without a plan has.
-var MonthlyCredits = map[Plan]int64{
-	PlanNone:       0,
-	PlanTeam:       TeamMonthlyCredits,
-	PlanEnterprise: -1,
-}
-
-// PriceCents is the price of a plan for one workspace and one month in US cents,
-// without VAT. Enterprise has no price here, because it is sold by hand.
-//
-// These amounts and CreditPackPriceCents are the only place in the code with a
-// price. cmd/stripe-provision puts them into Stripe, and plans.json has them for
-// the pricing pages. A buyer pays the amount in Stripe (DECISIONS L4), and the
-// Billing page reads it there.
-var PriceCents = map[Plan]int64{
-	PlanTeam: 4900,
-}
 
 // One purchase of a credit pack adds CreditPackCredits for CreditPackPriceCents.
 // The credits do not expire. The workspace uses them after the monthly allowance
@@ -116,16 +114,50 @@ func CreditPackDollars(credits int64) float64 {
 	return float64(credits) / CreditPackCredits * CreditPackPriceCents / 100
 }
 
-// SelfServePlans are the plans a workspace owner can buy in the app. Enterprise is
-// sold by hand.
-var SelfServePlans = []Plan{PlanTeam}
+// Plans returns the plans, from the lowest to the highest.
+func Plans() []PlanSpec { return slices.Clone(plans) }
 
-// PlanDisplayNames are the human-readable plan names shown in the UI.
-var PlanDisplayNames = map[Plan]string{
-	PlanNone:       "No plan",
-	PlanTeam:       "Team",
-	PlanEnterprise: "Enterprise",
+// SelfServePlans returns the plans that an owner can buy in the app, from the lowest.
+func SelfServePlans() []PlanSpec {
+	return slices.DeleteFunc(Plans(), func(p PlanSpec) bool { return !p.SelfServe() })
 }
+
+// Known reports whether the value is a plan, or the one for no plan.
+func (p Plan) Known() bool { return p == PlanNone || p.Spec().ID == p }
+
+// Spec returns the PlanSpec of a plan. A row can have a plan that is no longer in plans:
+// it has no features and sets no limit, and its name is its id.
+func (p Plan) Spec() PlanSpec {
+	if i := p.rank(); i >= 0 {
+		return plans[i]
+	}
+	spec := noPlan
+	if p != PlanNone && p != "" {
+		spec.Name, spec.Features = string(p), nil
+	}
+	return spec
+}
+
+// rank is the place of a plan among the plans, and -1 without one.
+func (p Plan) rank() int {
+	return slices.IndexFunc(plans, func(s PlanSpec) bool { return s.ID == p })
+}
+
+// next is the plan above this one. Without a plan it is the one of a trial, and above the
+// highest there is none, so it is the plan itself.
+func (p Plan) next() Plan {
+	if p.rank() < 0 {
+		return DefaultTrialPlan
+	}
+	return plans[min(p.rank()+1, len(plans)-1)].ID
+}
+
+// LookupKey is the key of the plan's price in Stripe. A key belongs to one price of an
+// account, so a new price takes it over from the one before.
+func (p Plan) LookupKey() string { return "bowrain_" + string(p) + "_monthly" }
+
+// CreditPackLookupKey is the key of the price of a credit pack in Stripe.
+const CreditPackLookupKey = "bowrain_credits_1m"
 
 // PlanInfo describes a plan to the client. Its price comes from Stripe.
 type PlanInfo struct {
@@ -134,10 +166,9 @@ type PlanInfo struct {
 	// MonthlyCredits is the monthly allowance. -1 = unlimited, 0 = no recurring
 	// allowance.
 	MonthlyCredits int64 `json:"monthly_credits"`
-	// MaxMarkets is the headline number: how much of the world this plan
-	// covers. -1 = unlimited.
-	MaxMarkets int `json:"max_markets"`
-	// MaxBrands is the coarser boundary. -1 = unlimited.
+	// MaxMembers, MaxMarkets and MaxBrands are limits. -1 = unlimited.
+	MaxMembers  int  `json:"max_members"`
+	MaxMarkets  int  `json:"max_markets"`
 	MaxBrands   int  `json:"max_brands"`
 	Purchasable bool `json:"purchasable"`
 	Current     bool `json:"current"`
@@ -146,49 +177,33 @@ type PlanInfo struct {
 	Price *Price `json:"price"`
 }
 
-// DescribePlan builds the client-facing description of a plan. purchasable is
-// decided by the caller, which knows whether the plan's Stripe price is
-// configured in this deployment.
-func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
+// DescribePlan builds the client-facing description of a plan. The caller knows whether
+// this deployment sells it.
+func DescribePlan(p PlanSpec, purchasable, current bool) PlanInfo {
 	return PlanInfo{
-		ID:             plan,
-		Name:           cmp.Or(PlanDisplayNames[plan], string(plan)),
-		MonthlyCredits: CreditsForPlan(plan),
-		MaxMarkets:     GetLimit(plan, LimitMaxMarkets),
-		MaxBrands:      GetLimit(plan, LimitMaxBrands),
-		Purchasable:    purchasable,
-		Current:        current,
+		ID: p.ID, Name: p.Name, MonthlyCredits: p.MonthlyCredits,
+		MaxMembers: p.MaxMembers, MaxMarkets: p.MaxMarkets, MaxBrands: p.MaxBrands,
+		Purchasable: purchasable, Current: current,
 	}
 }
 
-// Plans are the plans, from the lowest to the highest.
-var Plans = []Plan{PlanTeam, PlanEnterprise}
-
 // HasFeature checks whether a plan grants access to a feature,
-// considering optional per-workspace overrides. Overrides take
-// precedence over the plan matrix.
+// considering optional per-workspace overrides, which take precedence over the plan.
 func HasFeature(plan Plan, feature Feature, overrides ...map[Feature]bool) bool {
-	// Check per-workspace override first.
 	if len(overrides) > 0 && overrides[0] != nil {
 		if enabled, ok := overrides[0][feature]; ok {
 			return enabled
 		}
 	}
-	// Fall back to plan matrix.
-	if features, ok := PlanFeatures[plan]; ok {
-		return features[feature]
-	}
-	return false
+	return slices.Contains(plan.Spec().Features, feature)
 }
 
 // MinimumPlanFor returns the lowest plan that includes the given feature.
 // Returns an empty string if no plan includes it.
 func MinimumPlanFor(feature Feature) Plan {
-	for _, p := range Plans {
-		if features, ok := PlanFeatures[p]; ok {
-			if features[feature] {
-				return p
-			}
+	for _, p := range plans {
+		if slices.Contains(p.Features, feature) {
+			return p.ID
 		}
 	}
 	return ""
@@ -197,15 +212,4 @@ func MinimumPlanFor(feature Feature) Plan {
 // CreditsForPlan returns the monthly credit allowance of a workspace on a plan. It
 // returns -1 for unlimited (Enterprise) and 0 for no recurring allowance, which a
 // workspace without a plan has.
-func CreditsForPlan(plan Plan) int64 { return MonthlyCredits[plan] }
-
-// GetLimit returns a numeric limit for a plan. Returns -1 if the limit
-// is not defined (treated as unlimited).
-func GetLimit(plan Plan, limitName string) int {
-	if limits, ok := PlanLimits[plan]; ok {
-		if v, ok := limits[limitName]; ok {
-			return v
-		}
-	}
-	return -1
-}
+func CreditsForPlan(plan Plan) int64 { return plan.Spec().MonthlyCredits }

@@ -7,17 +7,14 @@ import type { FilterField, FilterPreset } from "@neokapi/ui";
 import { listWorkspaces } from "../api";
 import { WorkspaceTable } from "../components/WorkspaceTable";
 import { useUrlFilters } from "../hooks/useUrlFilters";
+import { NO_PLAN, PLANS } from "../plans";
 
 const WORKSPACE_FIELDS: FilterField[] = [
   {
     key: "plan",
     label: "Plan",
     hint: "filter by subscription plan",
-    values: [
-      { value: "free", label: "No plan" },
-      { value: "team", label: "Team" },
-      { value: "enterprise", label: "Enterprise" },
-    ],
+    values: [{ value: NO_PLAN, label: "No plan" }, ...PLANS],
   },
   {
     key: "status",

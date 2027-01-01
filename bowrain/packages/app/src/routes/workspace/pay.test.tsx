@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiProvider, WorkspaceProvider, type ApiAdapter, type Workspace } from "@neokapi/ui";
+import {
+  ApiError,
+  ApiProvider,
+  WorkspaceProvider,
+  type ApiAdapter,
+  type Workspace,
+} from "@neokapi/ui";
 import { PlatformProvider, webPlatform, type PlatformAdapter } from "../../platform";
 import { paySearch, searchBought } from "../pay-search";
 import { PayRoute } from "./pay";
@@ -25,7 +31,11 @@ beforeEach(() => {
 });
 
 const plans = {
-  plans: [{ id: "team", name: "Team", purchasable: true, features: [] }],
+  plans: [
+    { id: "pro", name: "Pro", purchasable: true, max_members: 1 },
+    { id: "team", name: "Team", purchasable: true, max_members: -1 },
+    { id: "enterprise", name: "Enterprise", purchasable: false, max_members: -1 },
+  ],
   credit_pack: { credits: 1_000_000, purchasable: true, price: { amount: 1500, currency: "usd" } },
   publishable_key: "pk_test_1",
 };
@@ -101,6 +111,54 @@ describe("the route of the payment page", () => {
     );
   });
 
+  it("shows the plan that was chosen, and leads to the others on Billing", async () => {
+    search = { plan: "pro" };
+    const { user, billingPreviewPlan } = show({
+      billingPreviewPlan: vi.fn(async () => ({ ...preview, plan: "pro", amount: 900 })),
+    });
+    expect(await screen.findByTestId("order-summary")).toHaveTextContent("Pro1 person");
+    expect(billingPreviewPlan).toHaveBeenCalledWith("acme", "pro");
+    await user.click(screen.getByRole("button", { name: "Choose another plan" }));
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/$workspace/settings/billing",
+      params: { workspace: "acme" },
+    });
+  });
+
+  it("shows that the plan is for fewer people than the workspace has", async () => {
+    search = { plan: "pro" };
+    const sentence = "Pro is for one person, and this workspace has 3 members.";
+    const body = {
+      error: sentence,
+      message: sentence,
+      code: "member_limit",
+      plan: "Pro",
+      max_members: 1,
+      members: 3,
+      choosing: true,
+    };
+    const { user } = show({
+      billingPreviewPlan: vi.fn(async () => {
+        throw new ApiError({
+          message: sentence,
+          status: 409,
+          body,
+          bodyText: JSON.stringify(body),
+        });
+      }),
+    });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Pro is for one person");
+    expect(alert).toHaveTextContent("This workspace has 3 members. Remove members first.");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Choose another plan" }));
+    await user.click(screen.getByRole("button", { name: "Open People" }));
+    expect(navigate.mock.calls.map(([{ to }]) => to)).toEqual([
+      "/$workspace/settings/billing",
+      "/$workspace/settings/people",
+    ]);
+  });
+
   it("sells a credit pack without a preview", async () => {
     search = {};
     const { billingPreviewPlan } = show();
@@ -147,7 +205,7 @@ describe("the route of the payment page", () => {
     ["the server has no form", { billingGetPlans: { ...plans, publishable_key: undefined } }],
     [
       "the plan is not sold",
-      { billingGetPlans: { ...plans, plans: [{ ...plans.plans[0], purchasable: false }] } },
+      { billingGetPlans: { ...plans, plans: [{ ...plans.plans[1], purchasable: false }] } },
     ],
   ])("leads to Billing when %s", async (_case, answers) => {
     const asked = Object.fromEntries(
@@ -166,12 +224,20 @@ describe("the route of the payment page", () => {
 });
 
 describe("the address", () => {
-  it("has only a plan that is sold here", () => {
+  it("has the plan, and none for a credit pack", () => {
     expect(paySearch({ plan: "team" })).toEqual({ plan: "team" });
-    for (const plan of ["enterprise", "free", 1, "", undefined]) {
-      expect(paySearch({ plan })).toEqual({ plan: undefined });
-    }
+    expect(paySearch({})).toEqual({});
   });
+
+  // The server has the list, which can be newer than this page.
+  it.each(["enterprise", "free", 1, ""])(
+    "leads to Billing for a plan not sold here: %s",
+    async (plan) => {
+      search = { ...paySearch({ plan }) };
+      show();
+      await ledToBilling();
+    },
+  );
 
   it("has only a purchase that Billing can confirm", () => {
     expect(searchBought("trial")).toBe("trial");

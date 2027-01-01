@@ -1,6 +1,6 @@
 ---
 title: Billing and credits
-description: What each plan includes, what uses AI credits, what happens when they run out, and how to cancel.
+description: What each plan includes, what uses AI credits, what happens when they run out, and how to change or cancel the plan.
 sidebar_position: 13
 keywords: [billing, plan, price, credits, trial, read-only, workspace, markets, brands, credit pack, top-up, invoice, payment, bowrain]
 ---
@@ -22,8 +22,8 @@ payment opens, each trial has at least 14 days from that day.
 </BeforePayment>
 
 <!--
-Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
-FreeTrialGrantCredits, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
+Plan facts come from bowrain/billing/plans.go (plans, FreeTrialGrantCredits,
+CreditPackCredits, CreditPackPriceCents) and trial.go (DefaultTrialDays). The
 landing renders the same facts from the generated
 bowrain/web/landing/src/generated/plans.json. When plans.go changes, update
 this page in the same change.
@@ -31,26 +31,27 @@ this page in the same change.
 
 ## Plans {#plans}
 
-| | **Team** | **Enterprise** |
-| --- | --- | --- |
-| Price | $49 per workspace per month, plus VAT | Custom |
-| AI credits | 2M each month, shared by the workspace | Agreed with you |
-| Members | Everyone, in any role | Everyone, in any role |
-| Markets | 25 | Unlimited |
-| Brands | 3 | Unlimited |
-| Projects | Unlimited | Unlimited |
-| Git connectors | Yes | Yes |
-| Custom connectors | Yes | Yes |
-| API access | Yes | Yes |
-| SSO / SAML | No | Yes |
-| Bring your own AI key | Yes | Yes |
+| | **Pro** | **Team** | **Enterprise** |
+| --- | --- | --- | --- |
+| Price for a month, plus VAT | $9 | $49 | Custom |
+| AI credits each month | 300K | 2M | Agreed with you |
+| [Members](#members) | One person | Everyone, in any role | Everyone, in any role |
+| Markets | 25 | 25 | Unlimited |
+| Brands | 3 | 3 | Unlimited |
+| Projects | Unlimited | Unlimited | Unlimited |
+| Git connectors | Yes | Yes | Yes |
+| Custom connectors | Yes | Yes | Yes |
+| API access | Yes | Yes | Yes |
+| SSO / SAML | No | No | Yes |
+| Bring your own AI key | Yes | Yes | Yes |
 
-The owner subscribes to Team in the app. Enterprise is arranged
-directly and adds more AI credits, dedicated support, custom agreements and SLA terms.
+The owner subscribes to Pro or Team in the app, and can [change the plan](#change-plan)
+later. Enterprise is arranged directly and adds more AI credits, dedicated support, custom
+agreements and SLA terms.
 
 Three things are never metered, on any plan:
 
-- **Members.** Everyone in the workspace is included, in any role, and so are machine tokens.
+- **Roles and machine tokens.** Another role or token costs nothing.
 - **Checks.** Every check runs without limit.
 - **Where rules apply.** You can write different rules for as many products, channels and
   kinds of page as you need.
@@ -60,13 +61,17 @@ Three things are never metered, on any plan:
 A **market** is a name for a [group of languages](/server/terminology#markets). A **brand**
 has products, and a product has channels.
 
-## What you pay on Team {#team-price}
+## What you pay {#price}
 
-You pay $49 a month for each workspace, plus VAT. Everyone in the workspace is included, so
-an invitation or another role costs nothing.
+You pay for each workspace, and not for each person in it. Each monthly payment adds the AI
+credits of the plan, shared by the workspace. They last until the next payment. If you need
+more before that, buy a [credit pack](#top-up-packs).
 
-Each monthly payment adds 2M AI credits, shared by the workspace. They last until the next
-payment. If you need more before that, buy a [credit pack](#top-up-packs).
+### How many people can join {#members}
+
+On Team and Enterprise, you invite as many people as you want. Pro is for one person: you can
+subscribe to it when you are the only member. To invite somebody, [change to Team](#change-plan)
+first.
 
 ## AI credits {#ai-credits}
 
@@ -95,7 +100,7 @@ Under **Billing**, **Show usage** lists each use, with its date and the credits 
 
 | Order | Credits | When they end |
 | --- | --- | --- |
-| 1 | The monthly credits of your plan | On Team with the next payment, which adds new ones. On Enterprise on the 1st of each month at 00:00 UTC. Unused credits expire |
+| 1 | The monthly credits of your plan | On Pro and Team with the next payment, which adds new ones. On Enterprise on the 1st of each month at 00:00 UTC. Unused credits expire |
 | 2 | The 200K trial credits of your account, in the first workspace that you create | They do not expire, and they do not renew |
 | 3 | Credit packs: 1M credits for $15 plus VAT, a one-time purchase | They do not expire |
 
@@ -145,7 +150,8 @@ by itself when you add credits. The rule starts it the next time, for the files 
 
 | Your plan | How AI work starts again |
 | --- | --- |
-| The trial | Buy a pack, subscribe to Team, or add your own AI key |
+| The trial | Buy a pack, subscribe, or add your own AI key |
+| Pro | Wait for the next payment, [change to Team](#change-plan), buy a pack, or add your own AI key |
 | Team | Wait for the next payment, buy a pack, or add your own AI key |
 | Enterprise | Wait for the 1st of the month, ask us for more credits, or add your own AI key |
 
@@ -153,25 +159,26 @@ The owner of a paid workspace also gets an email when 80% of the monthly credits
 
 ## The trial {#trials}
 
-Your first workspace has a trial: 14 days of Team with 200K AI credits. It has the markets,
-the brands and the connectors of Team.
+Your first workspace has a trial: 14 days of Pro or Team, with 200K AI credits on either. It
+has the limits and the connectors of that plan.
 
 <BeforePayment>
 
-While payment is not open, the trial starts with the workspace, needs no card and has no
-end. A further workspace is in such a trial too, without credits. For AI work there, add
-your own AI key. The rest of this section is for the time when payment is open.
+While payment is not open, the trial is one of Team. It starts with the workspace, needs no
+card and has no end. A further workspace is in such a trial too, without credits. For AI
+work there, add your own AI key. The rest of this section is for the time when payment is
+open.
 
 </BeforePayment>
 
 | In the trial | What happens |
 | --- | --- |
-| Start | You select **Start your trial** on **Home** or under **Billing**, and enter a card. Until then, the workspace is read-only |
+| Start | You select **Start your trial** on **Home** or under **Billing**, choose the plan, and enter a card. Until then, the workspace is read-only |
 | Price | You pay nothing on that day |
 | First payment | It is on the day the trial ends. **Billing** shows the day and the amount before you enter the card. Link sends you an email when the trial starts and one before the payment |
-| AI credits | You have the 200K credits. The monthly credits of Team start with the first payment |
+| AI credits | You have the 200K credits. The monthly credits of the plan start with the first payment |
 | Days left | The owner sees them at the top of every page. Select them to open **Billing** |
-| Cancel | You select **Cancel trial** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team** undoes it. To end the trial at once, choose **Now** |
+| Cancel | You select **Cancel trial** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team**, or **Keep Pro**, undoes it. To end the trial at once, choose **Now** |
 
 Each account has one trial, and gets the 200K credits once. If you only accept an
 invitation, you need no trial, and it stays for the first workspace that you create. When
@@ -209,7 +216,7 @@ subscribes. Changes in a connected system during the read-only time start no wor
 later. After the owner has subscribed, push to the branch again, or select **Fetch now** on
 the [connector](/server/connectors).
 
-## Subscribe or cancel {#managing-your-subscription}
+## Subscribe, change or cancel {#managing-your-subscription}
 
 Only the owner can do this, in the web app. In the desktop app, select **Change in the
 browser**.
@@ -217,10 +224,11 @@ browser**.
 | To | Under **Billing** | It takes effect |
 | --- | --- | --- |
 | Subscribe | **Continue to payment** | When the payment is complete |
+| Change the plan | **Change plan** | It [depends on the plan](#change-plan) |
 | Change the card | **Change card**, and enter the new one | At once. The old card stays until you complete the form |
 | Cancel | **Cancel plan**, or **Cancel trial** | At the end of the month you have paid for, or of the trial. The workspace is then [read-only](#read-only) |
 | Cancel with your money back | **Cancel plan**, then **Now** | At once, for 14 days after the purchase. This is a [withdrawal](#withdraw) |
-| Stay on Team after you cancelled it | **Keep Team** | At once |
+| Stay on the plan after you cancelled it | **Keep Team**, or **Keep Pro** | At once |
 
 When you [delete the workspace](/server/workspaces#deleting-a-workspace), the subscription
 ends at once, and the rest of the month is not paid back.
@@ -229,7 +237,23 @@ Before you subscribe, the page shows the amount to pay today and each month. If 
 needs a confirmation, its window opens above the page.
 
 A workspace has one subscription. To subscribe again after you cancelled the plan, select
-**Keep Team** before its last day.
+**Keep Team**, or **Keep Pro**, before its last day.
+
+### Change the plan {#change-plan}
+
+Select **Change plan** under **Billing**. Before you confirm, you see when the other plan
+starts, what you pay today and what you pay each month.
+
+| You change | The plan starts | You pay | AI credits |
+| --- | --- | --- | --- |
+| From Pro to Team | When you have paid. A whole new month starts on that day | The price of Team, less the money for the rest of the month on Pro | The 2M credits of Team are there at once. They replace what is left of the monthly credits of Pro |
+| From Team to Pro | At the end of the month you have paid for | The price of Pro, from that day | You keep the credits of Team until then |
+| In the trial | At once | Nothing. The first payment stays on its day and has the price of the new plan | You keep the trial credits |
+
+- Until Pro starts, **Keep Team** undoes the change.
+- Before you change to Pro, [remove the other members](/server/members-and-roles#workspace-roles).
+  From then on, nobody else can join.
+- If you have cancelled the plan, undo that first. If a payment is open, pay it first.
 
 ### Withdraw from a purchase {#withdraw}
 
@@ -247,11 +271,16 @@ Select **Confirm withdrawal** to complete it.
 | You withdraw from | The button | What happens at once |
 | --- | --- | --- |
 | The trial | **Withdraw from contract**, in **Your plan** | The trial ends, and no payment follows. The workspace is [read-only](#read-only) |
-| The subscription | **Withdraw from contract**, in **Your plan** | It ends with its credits. The workspace is read-only until you subscribe again |
+| The subscription, also after a change to Team | **Withdraw from contract**, in **Your plan** | It ends with its credits. The workspace is read-only until you subscribe again |
 | AI credits | **Withdraw from purchase**, in **AI credits** | What is left of the credits is removed. The plan stays as it is |
 
-The 14 days start again with the first payment after a trial. A monthly renewal does not
-start them again.
+The 14 days start again with the first payment after a trial, and with a change from Pro to
+Team. A monthly renewal and a change to Pro do not start them again.
+
+After a change to Team, you withdraw from Team and do not return to Pro. You get back what
+you paid for Team and the money for the rest of the month on Pro, less the price of the used
+credits. If you bought Pro in the 14 days before the change, you get that payment back the
+same way.
 
 You get an email for each purchase, with the last day and a form that you can use instead of
 the button. Another email confirms the withdrawal. The money goes back to the card or the
@@ -294,7 +323,7 @@ For some payments your bank needs a confirmation from you. The email and **Billi
 show it. Select **Confirm the payment**, and confirm it in the window of your bank. Stripe
 does not try such a payment again by itself.
 
-In the meantime, the workspace stays on Team, and you can use the credits you still have. New
+In the meantime, the workspace keeps its plan, and you can use the credits you still have. New
 credits come with the payment. If nobody pays or confirms the payment for about two weeks, the
 subscription ends. The workspace is then [read-only](#read-only) until the owner subscribes
 again.

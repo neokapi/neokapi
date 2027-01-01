@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { Purchase } from "@neokapi/bowrain-client";
+import type { PlanId, Purchase } from "@neokapi/bowrain-client";
 import {
   Button,
   Dialog,
@@ -17,6 +17,9 @@ export interface Withdrawer {
   name?: string;
   email: string;
 }
+
+/** The name of a plan, given by its id. */
+export type PlanNames = (plan: PlanId) => string;
 
 /** The purchases of a plan, the newest first, from which the owner can withdraw. */
 export function planPurchases(purchases: Purchase[]): Purchase[] {
@@ -38,11 +41,19 @@ export function withdrawText(purchase: Purchase): string {
 }
 
 /** The statement of a withdrawal, which the person reads before they confirm it. */
-export function WithdrawalFacts({ purchase, user }: { purchase: Purchase; user?: Withdrawer }) {
+export function WithdrawalFacts({
+  purchase,
+  nameOf,
+  user,
+}: {
+  purchase: Purchase;
+  nameOf: PlanNames;
+  user?: Withdrawer;
+}) {
   const money = (amount: number) => formatMoney(amount, purchase.currency);
   return (
     <dl className="divide-y divide-border text-sm">
-      <Line label={t("Purchase")}>{purchaseText(purchase)}</Line>
+      <Line label={t("Purchase")}>{purchaseText(purchase, nameOf)}</Line>
       <Line label={t("Bought on")}>{formatDay(purchase.boughtAt)}</Line>
       {purchase.amount < purchase.paid && (
         <>
@@ -85,6 +96,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 export interface WithdrawRowsProps {
   /** Purchases of credits. EndPlanDialog has the one of the plan. */
   purchases: Purchase[];
+  nameOf: PlanNames;
   user?: Withdrawer;
   busy: boolean;
   onWithdraw: (purchase: Purchase) => void;
@@ -95,7 +107,7 @@ export interface WithdrawRowsProps {
  * law gives a consumer 14 days for it, with a button that is easy to find all that time
  * and a second one that confirms.
  */
-export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRowsProps) {
+export function WithdrawRows({ purchases, nameOf, user, busy, onWithdraw }: WithdrawRowsProps) {
   const [open, setOpen] = useState(false);
   // It stays while the dialog closes.
   const [chosen, setChosen] = useState<Purchase | null>(null);
@@ -107,7 +119,7 @@ export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRows
           <li key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0 text-sm">
               {t("{purchase}, bought on {day}", {
-                purchase: purchaseText(purchase),
+                purchase: purchaseText(purchase, nameOf),
                 day: formatDay(purchase.boughtAt),
               })}
               <span className="block text-[11px] text-muted-foreground">
@@ -119,7 +131,7 @@ export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRows
               size="sm"
               disabled={busy}
               aria-label={t("Withdraw from purchase: {purchase}", {
-                purchase: purchaseText(purchase),
+                purchase: purchaseText(purchase, nameOf),
               })}
               onClick={() => {
                 setChosen(purchase);
@@ -140,7 +152,7 @@ export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRows
                 {t("What is left of the credits is removed now. Your plan stays as it is.")}
               </DialogDescription>
             </DialogHeader>
-            <WithdrawalFacts purchase={chosen} user={user} />
+            <WithdrawalFacts purchase={chosen} nameOf={nameOf} user={user} />
             <DialogFooter className="gap-4">
               <Button variant="outline" onClick={() => setOpen(false)}>
                 {t("Keep the purchase")}
@@ -163,14 +175,11 @@ export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRows
 }
 
 /** What was bought. */
-export function purchaseText(purchase: Purchase): string {
-  switch (purchase.kind) {
-    case "trial":
-      // After its first payment, a trial is a plan like any other.
-      return purchase.paid === 0 ? t("Trial of Team") : "Team";
-    case "plan":
-      return "Team";
-    case "credit_pack":
-      return t("{credits} credits", { credits: formatCredits(purchase.credits) });
+export function purchaseText(purchase: Purchase, nameOf: PlanNames): string {
+  if (purchase.kind === "credit_pack") {
+    return t("{credits} credits", { credits: formatCredits(purchase.credits) });
   }
+  const plan = purchase.plan === undefined ? t("Plan") : nameOf(purchase.plan);
+  // After its first payment, a trial is a plan like any other.
+  return purchase.kind === "trial" && purchase.paid === 0 ? t("Trial of {plan}", { plan }) : plan;
 }

@@ -146,7 +146,6 @@ func TestIsStripeIdentifier(t *testing.T) {
 	// configuration: it is what makes an unprovisioned prod advertise billing.
 	assert.False(t, IsStripeSecretKey("CHANGEME"))
 	assert.False(t, IsStripeWebhookSecret("CHANGEME"))
-	assert.False(t, IsStripePriceID("CHANGEME"))
 	assert.True(t, IsPlaceholder("CHANGEME"))
 
 	assert.True(t, IsStripeSecretKey("sk_test_123"))
@@ -156,21 +155,20 @@ func TestIsStripeIdentifier(t *testing.T) {
 	assert.False(t, IsStripeSecretKey("pk_live_123"), "a publishable key is not a secret key")
 
 	assert.True(t, IsStripeWebhookSecret("whsec_123"))
-	assert.True(t, IsStripePriceID("price_123"))
-	assert.False(t, IsStripePriceID("prod_123"), "a product is not a price")
 }
 
 func TestDescribePlan(t *testing.T) {
-	team := DescribePlan(PlanTeam, true, false)
+	team := DescribePlan(PlanTeam.Spec(), true, false)
 	assert.Equal(t, PlanTeam, team.ID)
 	assert.Equal(t, "Team", team.Name)
 	assert.Equal(t, int64(TeamMonthlyCredits), team.MonthlyCredits)
+	assert.Equal(t, Unlimited, team.MaxMembers)
 	assert.True(t, team.Purchasable)
 
-	unsold := DescribePlan(PlanTeam, false, true)
+	unsold := DescribePlan(PlanTeam.Spec(), false, true)
 	assert.False(t, unsold.Purchasable, "an unconfigured price means not purchasable")
 	assert.True(t, unsold.Current)
 
-	ent := DescribePlan(PlanEnterprise, false, false)
+	ent := DescribePlan(PlanEnterprise.Spec(), false, false)
 	assert.Equal(t, int64(-1), ent.MonthlyCredits, "Enterprise credits are unlimited")
 }

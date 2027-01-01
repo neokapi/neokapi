@@ -1,17 +1,19 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { PlanPreview, PurchaseRequest } from "@neokapi/bowrain-client";
 import { Button, PageContainer, PageHeader } from "@neokapi/ui-primitives";
-import type { BillingPlansResponse } from "../../types/api";
+import type { BillingPlanInfo, BillingPlansResponse } from "../../types/api";
 import { formatCredits, formatDay, formatMoney, monthText } from "./format";
+import { OrderRow } from "./OrderRow";
 import { PaymentSteps, usePayment, type PaymentCalls, type PaymentFormProps } from "./PaymentSteps";
+import { membersText } from "./plans";
 import { StartNow } from "./StartNow";
 import { TestModeNotice } from "./TestModeNotice";
 
 /** What a person can buy on the payment page. */
 export type Order =
-  | { kind: "plan"; name: string; preview: PlanPreview }
+  | { kind: "plan"; plan: BillingPlanInfo; preview: PlanPreview }
   | { kind: "credit_pack"; pack: BillingPlansResponse["credit_pack"] };
 
 /** What the person has bought. The Billing page confirms it. */
@@ -26,7 +28,7 @@ export function orderTitle(order: Order): string {
   if (order.kind === "credit_pack") return t("Buy credits");
   return order.preview.trialEndsAt
     ? t("Start your trial")
-    : t("Subscribe to {plan}", { plan: order.name });
+    : t("Subscribe to {plan}", { plan: order.plan.name });
 }
 
 export interface PaymentPageProps extends PaymentCalls {
@@ -34,6 +36,8 @@ export interface PaymentPageProps extends PaymentCalls {
   publishableKey: string;
   testMode?: boolean;
   onBack: () => void;
+  /** Opens the list of the plans. Absent when this one is the only one. */
+  onOtherPlan?: () => void;
   /** The form in place of Stripe's, for a story or a test. */
   Form?: React.ComponentType<PaymentFormProps>;
 }
@@ -47,6 +51,7 @@ export function PaymentPage({
   publishableKey,
   testMode = false,
   onBack,
+  onOtherPlan,
   Form,
   ...calls
 }: PaymentPageProps) {
@@ -73,7 +78,7 @@ export function PaymentPage({
       )}
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         <div className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-          <OrderSummary order={order} />
+          <OrderSummary order={order} onOtherPlan={payment.paid ? undefined : onOtherPlan} />
           {!payment.paid && <StartNow checked={startNow} onChange={setStartNow} />}
         </div>
         <section aria-labelledby={formId}>
@@ -98,41 +103,63 @@ export function PaymentPage({
 }
 
 /** What the person buys, what it costs today, and what it costs later. */
-function OrderSummary({ order }: { order: Order }) {
+function OrderSummary({ order, onOtherPlan }: Pick<PaymentPageProps, "order" | "onOtherPlan">) {
   return (
     <dl className="divide-y divide-border border-y border-border" data-testid="order-summary">
       {order.kind === "plan" ? (
-        <PlanRows name={order.name} preview={order.preview} />
+        <PlanRows plan={order.plan} preview={order.preview} onOtherPlan={onOtherPlan} />
       ) : (
         <CreditPackRows pack={order.pack} />
       )}
-      <Row label={t("Payment and receipt")}>{t("Link, a company of Stripe")}</Row>
+      <OrderRow label={t("Payment and receipt")}>{t("Link, a company of Stripe")}</OrderRow>
     </dl>
   );
 }
 
-function PlanRows({ name, preview }: { name: string; preview: PlanPreview }) {
+function PlanRows({
+  plan,
+  preview,
+  onOtherPlan,
+}: {
+  plan: BillingPlanInfo;
+  preview: PlanPreview;
+  onOtherPlan?: () => void;
+}) {
   const { trialEndsAt, currency } = preview;
   const today = formatMoney(preview.dueNow, currency);
   const monthly = formatMoney(preview.amount, currency);
   return (
     <>
-      <Row label={name}>{t("The whole workspace, everyone included")}</Row>
-      <Row label={t("Today")} strong>
+      <OrderRow label={plan.name}>
+        {membersText(plan.max_members)}
+        {onOtherPlan && (
+          <Button
+            variant="link"
+            size="sm"
+            className="ml-3 h-auto p-0 text-sm"
+            onClick={onOtherPlan}
+          >
+            {t("Choose another plan")}
+          </Button>
+        )}
+      </OrderRow>
+      <OrderRow label={t("Today")} strong>
         {trialEndsAt ? today : plusVat(today)}
-      </Row>
+      </OrderRow>
       {trialEndsAt ? (
-        <Row
+        <OrderRow
           label={t("From {day}", { day: formatDay(trialEndsAt) })}
           hint={t("Cancel before then and pay nothing")}
         >
           {monthText(monthly)}
-        </Row>
+        </OrderRow>
       ) : (
-        <Row label={t("Each month")}>{plusVat(monthly)}</Row>
+        <OrderRow label={t("Each month")}>{plusVat(monthly)}</OrderRow>
       )}
-      <Row label={t("AI credits today")}>{formatCredits(preview.creditsNow)}</Row>
-      <Row label={t("AI credits each month")}>{formatCredits(preview.monthlyCredits)}</Row>
+      <OrderRow label={t("AI credits today")}>{formatCredits(preview.creditsNow)}</OrderRow>
+      <OrderRow label={t("AI credits each month")}>
+        {formatCredits(preview.monthlyCredits)}
+      </OrderRow>
     </>
   );
 }
@@ -141,38 +168,15 @@ function CreditPackRows({ pack }: { pack: BillingPlansResponse["credit_pack"] })
   const { credits, price } = pack;
   return (
     <>
-      <Row label={t("AI credits")}>{formatCredits(credits)}</Row>
+      <OrderRow label={t("AI credits")}>{formatCredits(credits)}</OrderRow>
       {price && (
-        <Row label={t("Today")} strong hint={t("One payment")}>
+        <OrderRow label={t("Today")} strong hint={t("One payment")}>
           {plusVat(formatMoney(price.amount, price.currency))}
-        </Row>
+        </OrderRow>
       )}
-      <Row label={t("Expiry")}>{t("Never")}</Row>
+      <OrderRow label={t("Expiry")}>{t("Never")}</OrderRow>
     </>
   );
 }
 
 const plusVat = (amount: string) => t("{amount} plus VAT", { amount });
-
-function Row({
-  label,
-  hint,
-  strong = false,
-  children,
-}: {
-  label: string;
-  /** A few words under the row. */
-  hint?: string;
-  strong?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-6 py-3 text-sm">
-      <dt className={strong ? "font-medium" : "text-muted-foreground"}>{label}</dt>
-      <dd className={strong ? "text-xl font-semibold tabular-nums" : "text-right tabular-nums"}>
-        {children}
-      </dd>
-      {hint && <dd className="basis-full text-right text-xs text-muted-foreground">{hint}</dd>}
-    </div>
-  );
-}

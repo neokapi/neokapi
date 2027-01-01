@@ -94,7 +94,7 @@ func TestUpsellOpportunity_SuggestedPlanUpgrade(t *testing.T) {
 				SuggestedPlan: tt.suggestedPlan,
 			}
 			// Verify suggested plan is valid.
-			assert.True(t, ValidPlans[opp.SuggestedPlan])
+			assert.True(t, opp.SuggestedPlan.Known())
 		})
 	}
 }

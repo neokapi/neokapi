@@ -59,10 +59,16 @@ func (s *Server) sendTrialEnding(ctx context.Context, t billing.EndingTrial) err
 	if err != nil || to == nil {
 		return err
 	}
+	// A plan that is sold by hand has no price to subscribe for.
+	plan := t.Plan.Spec()
+	if !plan.SelfServe() {
+		plan = billing.DefaultTrialPlan.Spec()
+	}
 	return s.Mailer.SendTrialEnding(ctx, to.email, to.locale, mailer.TrialEndingData{
 		WorkspaceName: to.workspace,
 		EndDate:       mailDate(to.locale, t.EndsAt),
-		Price:         dollars(billing.PriceCents[billing.PlanTeam]),
+		Plan:          plan.Name,
+		Price:         dollars(plan.PriceCents),
 		BillingURL:    to.billingURL,
 	})
 }
@@ -144,7 +150,8 @@ func (m billingMailer) SendPurchase(ctx context.Context, p billing.Purchase) err
 		BoughtOn:      mailDate(to.locale, p.BoughtAt),
 		Credits:       digits(billing.CreditPackCredits),
 		Amount:        money(w.Paid, w.Currency),
-		Price:         dollars(billing.PriceCents[billing.PlanTeam]),
+		Plan:          p.Plan.Spec().Name,
+		Price:         dollars(p.Plan.Spec().PriceCents),
 		WithdrawUntil: mailDate(to.locale, p.WithdrawUntil()),
 		BillingURL:    to.billingURL,
 	}

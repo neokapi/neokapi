@@ -7,6 +7,7 @@ import { CreditLedger } from "../components/billing/CreditLedger";
 import { ModelUsageTable } from "../components/billing/ModelUsageTable";
 import { PlanComparisonTable } from "../components/billing/PlanComparisonTable";
 import { PlanCard } from "../components/billing/PlanCard";
+import { plans } from "../stories/billing/billingFixtures";
 import type { CreditLedgerEntry, BillingPlan, BillingStatus } from "../types/api";
 import type { ComparisonFeature } from "../components/billing/PlanComparisonTable";
 import type { PlanFeature } from "../components/billing/PlanCard";
@@ -69,11 +70,17 @@ describe("UsageBar", () => {
 describe("SubscriptionBadge", () => {
   it.each<[BillingPlan, string]>([
     ["free", "No plan"],
+    ["pro", "Pro"],
     ["team", "Team"],
     ["enterprise", "Enterprise"],
   ])("renders plan label for %s", (plan, label) => {
     render(<SubscriptionBadge plan={plan} />);
     expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("has the name from the list of the plans, where the page has it", () => {
+    render(<SubscriptionBadge plan="team" name="Team 2027" />);
+    expect(screen.getByText("Team 2027")).toBeInTheDocument();
   });
 
   it.each<[BillingStatus, string]>([
@@ -347,39 +354,45 @@ describe("PlanComparisonTable", () => {
   const features: ComparisonFeature[] = [
     {
       label: "Weekly credits",
-      values: { team: "2M", enterprise: "Custom" },
+      values: { pro: "300K", team: "2M", enterprise: "Custom" },
     },
     {
       label: "Git connectors",
-      values: { team: true, enterprise: true },
+      values: { pro: true, team: true, enterprise: true },
     },
   ];
+  const columns = plans.plans;
 
   it("renders all plan columns", () => {
-    render(<PlanComparisonTable features={features} />);
-    expect(screen.getAllByRole("columnheader")).toHaveLength(3);
-    expect(screen.getByText("Team")).toBeInTheDocument();
-    expect(screen.getByText("Enterprise")).toBeInTheDocument();
+    render(<PlanComparisonTable plans={columns} features={features} />);
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
+      "Feature",
+      "Pro",
+      "Team",
+      "Enterprise",
+    ]);
   });
 
   it("marks recommended plan", () => {
-    render(<PlanComparisonTable features={features} recommendedPlan="enterprise" />);
+    render(
+      <PlanComparisonTable plans={columns} features={features} recommendedPlan="enterprise" />,
+    );
     expect(screen.getByText("Recommended").closest("th")).toHaveTextContent("Enterprise");
   });
 
-  it("recommends Team by default", () => {
-    render(<PlanComparisonTable features={features} />);
-    expect(screen.getByText("Recommended").closest("th")).toHaveTextContent("Team");
+  it("marks none when no plan is recommended", () => {
+    render(<PlanComparisonTable plans={columns} features={features} />);
+    expect(screen.queryByText("Recommended")).not.toBeInTheDocument();
   });
 
   it("renders string values as text", () => {
-    render(<PlanComparisonTable features={features} />);
+    render(<PlanComparisonTable plans={columns} features={features} />);
     expect(screen.getByText("2M")).toBeInTheDocument();
     expect(screen.getByText("Custom")).toBeInTheDocument();
   });
 
   it("renders feature labels", () => {
-    render(<PlanComparisonTable features={features} />);
+    render(<PlanComparisonTable plans={columns} features={features} />);
     expect(screen.getByText("Weekly credits")).toBeInTheDocument();
     expect(screen.getByText("Git connectors")).toBeInTheDocument();
   });
@@ -397,7 +410,6 @@ describe("PlanCard", () => {
   it("renders plan name, price, and credits", () => {
     render(
       <PlanCard
-        plan="team"
         name="Team"
         price="$49"
         period="a month for each workspace"
@@ -412,61 +424,38 @@ describe("PlanCard", () => {
   });
 
   it("renders feature list", () => {
-    render(
-      <PlanCard plan="team" name="Team" price="$49" credits="500K" features={defaultFeatures} />,
-    );
+    render(<PlanCard name="Team" price="$49" credits="500K" features={defaultFeatures} />);
     expect(screen.getByText("API access")).toBeInTheDocument();
     expect(screen.getByText("SSO")).toBeInTheDocument();
   });
 
   it("shows Recommended badge when recommended=true", () => {
     render(
-      <PlanCard
-        plan="team"
-        name="Team"
-        price="$49"
-        credits="500K"
-        features={defaultFeatures}
-        recommended
-      />,
+      <PlanCard name="Team" price="$49" credits="500K" features={defaultFeatures} recommended />,
     );
     expect(screen.getByText("Recommended")).toBeInTheDocument();
   });
 
   it("does not show Recommended badge when recommended=false", () => {
-    render(
-      <PlanCard plan="team" name="Team" price="$49" credits="500K" features={defaultFeatures} />,
-    );
+    render(<PlanCard name="Team" price="$49" credits="500K" features={defaultFeatures} />);
     expect(screen.queryByText("Recommended")).not.toBeInTheDocument();
   });
 
   it("button shows 'Current plan' and is disabled when current=true", () => {
-    render(
-      <PlanCard
-        plan="team"
-        name="Team"
-        price="$49"
-        credits="500K"
-        features={defaultFeatures}
-        current
-      />,
-    );
+    render(<PlanCard name="Team" price="$49" credits="500K" features={defaultFeatures} current />);
     const button = screen.getByRole("button", { name: "Current plan" });
     expect(button).toBeInTheDocument();
     expect(button).toBeDisabled();
   });
 
   it("button shows default 'Select' label when not current", () => {
-    render(
-      <PlanCard plan="team" name="Team" price="$49" credits="500K" features={defaultFeatures} />,
-    );
+    render(<PlanCard name="Team" price="$49" credits="500K" features={defaultFeatures} />);
     expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
   });
 
   it("button shows custom ctaLabel", () => {
     render(
       <PlanCard
-        plan="team"
         name="Team"
         price="$49"
         credits="500K"
@@ -482,7 +471,6 @@ describe("PlanCard", () => {
     const handleSelect = vi.fn();
     render(
       <PlanCard
-        plan="team"
         name="Team"
         price="$49"
         credits="500K"
@@ -499,7 +487,6 @@ describe("PlanCard", () => {
     const handleSelect = vi.fn();
     render(
       <PlanCard
-        plan="team"
         name="Team"
         price="$49"
         credits="500K"
@@ -515,7 +502,6 @@ describe("PlanCard", () => {
   it("renders description when provided", () => {
     render(
       <PlanCard
-        plan="team"
         name="Team"
         price="$49"
         credits="500K"
