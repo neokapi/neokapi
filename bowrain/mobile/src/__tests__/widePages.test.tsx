@@ -208,7 +208,7 @@ it("keeps the page on view while its decisions change the list", async () => {
   const qc = await openPages(IPAD);
   await fireEvent.press(row("docs/tides.md#0"));
   await fireEvent.press(await page().findByTestId("context-approve"));
-  expect(page().getByText("Decided")).toBeTruthy();
+  expect(await page().findByText("Decided")).toBeTruthy();
   await act(async () => void releaseDue(qc, Date.now(), true));
   await waitFor(() => expect(list().queryByTestId("page-docs/tides.md#0")).toBeNull());
   expect(page().getByText("Tidevann")).toBeTruthy();
