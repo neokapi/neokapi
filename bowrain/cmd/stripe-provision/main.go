@@ -57,8 +57,8 @@ import (
 // account, so "create if absent" is a single list call, and they survive a price
 // being renamed in the dashboard.
 const (
-	teamLookupKey       = "bowrain_team_monthly_seat"
-	creditPackLookupKey = "bowrain_credit_pack"
+	teamLookupKey       = "bowrain_team_monthly"
+	creditPackLookupKey = "bowrain_credits_1m"
 
 	meterEventName = "ai_token_usage"
 
@@ -147,7 +147,7 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	if err != nil {
 		return err
 	}
-	packProduct, err := ensureProduct(ctx, sc, fmt.Sprintf("Bowrain Credits %dK", billing.CreditPackCredits/1000), "credit_pack")
+	packProduct, err := ensureProduct(ctx, sc, fmt.Sprintf("Bowrain Credits %dM", billing.CreditPackCredits/1_000_000), "credit_pack")
 	if err != nil {
 		return err
 	}
@@ -295,9 +295,9 @@ type priceSpec struct {
 //
 // The amount of an existing price stays: Stripe prices are immutable in amount,
 // and silently creating a second one because the amount changed would leave
-// existing subscribers on the old price with no signal. If the amount ever needs
-// to change, that is a deliberate migration: create the new price, move
-// subscribers, and retire the old lookup_key.
+// existing subscribers on the old price with no signal. A new amount is a
+// deliberate migration: give the price another lookup_key here, move the
+// subscribers, and archive the old price.
 func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string, error) {
 	for p, err := range sc.V1Prices.List(ctx, &stripe.PriceListParams{
 		LookupKeys: []*string{stripe.String(spec.lookupKey)},
@@ -327,9 +327,8 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 		TaxBehavior: stripe.String(string(stripe.PriceTaxBehaviorExclusive)),
 	}
 	if spec.recurring {
-		// `licensed` (the default) bills the quantity set on the subscription — for
-		// Team that quantity is the seat count. `metered` would bill reported usage
-		// instead, which is not how seats work.
+		// `licensed` (the default) bills the quantity set on the subscription, which is
+		// one workspace. `metered` would bill reported usage instead.
 		params.Recurring = &stripe.PriceCreateRecurringParams{
 			Interval:  stripe.String(string(stripe.PriceRecurringIntervalMonth)),
 			UsageType: stripe.String(string(stripe.PriceRecurringUsageTypeLicensed)),

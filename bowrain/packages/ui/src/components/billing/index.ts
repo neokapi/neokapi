@@ -24,6 +24,4 @@ export { PaymentPage, boughtWith, orderTitle } from "./PaymentPage";
 export type { Bought, Order, PaymentPageProps } from "./PaymentPage";
 export type { PaymentFormProps } from "./PaymentSteps";
 
-export { editorSeatsKey, useSeatPrice } from "./seatPrice";
-
 export { formatCredits, formatDay, formatMoney, isUnlimited } from "./format";

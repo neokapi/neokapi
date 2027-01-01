@@ -39,13 +39,13 @@ func TestTrialLimit(t *testing.T) {
 		{name: "past the limit", status: "trialing", usage: usedTokens{tokens: TrialMonthlyTokens + 5_000}, want: -5_000},
 		{name: "bought credits come on top", status: "trialing", usage: usedTokens{tokens: TrialMonthlyTokens}, bought: bought, want: bought},
 		{name: "a limit of its own", status: "trialing", usage: usedTokens{tokens: 9_000_000, ownLimit: true}, want: FreeTrialGrantCredits},
-		{name: "a paid plan", status: "active", usage: usedTokens{tokens: 9_000_000}, want: TeamCreditsPerEditor + FreeTrialGrantCredits},
+		{name: "a paid plan", status: "active", usage: usedTokens{tokens: 9_000_000}, want: TeamMonthlyCredits + FreeTrialGrantCredits},
 		{name: "usage that cannot be read", status: "trialing", usage: usedTokens{err: errors.New("no connection")}, want: FreeTrialGrantCredits},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := reservationStore(t, "ws", FreeTrialGrantCredits)
 			store.LimitTrials(tc.usage)
-			require.NoError(t, store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: tc.status, SeatCount: 1}))
+			require.NoError(t, store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: tc.status}))
 			if tc.bought > 0 {
 				grant(t, store, "ws", tc.bought, SourcePurchased)
 			}
@@ -70,7 +70,7 @@ func TestTrialLimit(t *testing.T) {
 func TestTrialLimit_JobsAtOnce(t *testing.T) {
 	store := reservationStore(t, "ws", FreeTrialGrantCredits)
 	store.LimitTrials(usedTokens{tokens: TrialMonthlyTokens - 1_000})
-	require.NoError(t, store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: "trialing", SeatCount: 1}))
+	require.NoError(t, store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: "trialing"}))
 
 	_, outcome, err := store.ReserveCredits(t.Context(), "ws", "job-1", 3_000)
 	require.NoError(t, err)
@@ -84,7 +84,7 @@ func TestTrialLimit_JobsAtOnce(t *testing.T) {
 func TestTrialLimit_WithoutAnAllocation(t *testing.T) {
 	store, err := NewPgBillingStore(pgtest.NewTestDB(t))
 	require.NoError(t, err)
-	require.NoError(t, store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: "trialing", SeatCount: 1}))
+	require.NoError(t, store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: "trialing"}))
 	_, err = store.CheckCredits(t.Context(), "ws")
 	require.ErrorIs(t, err, errNoAllocation)
 
@@ -103,7 +103,7 @@ func TestLimitedByCredits(t *testing.T) {
 	store, err := NewPgBillingStore(pgtest.NewTestDB(t))
 	require.NoError(t, err)
 	store.LimitTrials(usedTokens{})
-	team := func(status string) *Subscription { return &Subscription{Plan: PlanTeam, Status: status, SeatCount: 1} }
+	team := func(status string) *Subscription { return &Subscription{Plan: PlanTeam, Status: status} }
 	for _, tc := range []struct {
 		name    string
 		sub     *Subscription
@@ -114,7 +114,7 @@ func TestLimitedByCredits(t *testing.T) {
 		{name: "a trial", sub: team("trialing"), credits: 1, want: true},
 		{name: "a trial without credits", sub: team("trialing"), want: true},
 		{name: "a paid plan", sub: team("active"), credits: 1, want: true},
-		{name: "enterprise", sub: &Subscription{Plan: PlanEnterprise, Status: "active", SeatCount: 1}, credits: 1},
+		{name: "enterprise", sub: &Subscription{Plan: PlanEnterprise, Status: "active"}, credits: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.sub != nil {

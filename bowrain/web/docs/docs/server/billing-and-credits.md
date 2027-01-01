@@ -1,8 +1,8 @@
 ---
 title: Billing and credits
-description: What each plan includes, what uses AI credits, what happens when they run out, and how to change your plan.
+description: What each plan includes, what uses AI credits, what happens when they run out, and how to cancel.
 sidebar_position: 13
-keywords: [billing, plan, price, credits, trial, read-only, editor seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
+keywords: [billing, plan, price, credits, trial, read-only, workspace, markets, brands, credit pack, top-up, invoice, payment, bowrain]
 ---
 
 import { BeforePayment } from "@site/src/components/BeforePayment";
@@ -33,10 +33,9 @@ this page in the same change.
 
 | | **Team** | **Enterprise** |
 | --- | --- | --- |
-| Price | $20 per seat per month, plus VAT | Custom |
-| AI credits | 3M per seat each month, shared by the workspace | Agreed with you |
-| Editors | One for each seat you pay for | Unlimited |
-| Translators, reviewers and everybody else | Free | Free |
+| Price | $49 per workspace per month, plus VAT | Custom |
+| AI credits | 2M each month, shared by the workspace | Agreed with you |
+| Members | Everyone, in any role | Everyone, in any role |
 | Markets | 25 | Unlimited |
 | Brands | 3 | Unlimited |
 | Projects | Unlimited | Unlimited |
@@ -51,8 +50,7 @@ directly and adds more AI credits, dedicated support, custom agreements and SLA 
 
 Three things are never metered, on any plan:
 
-- **Members who are not editors.** Viewers, translators, reviewers and developers are free
-  and uncapped, and so are machine tokens.
+- **Members.** Everyone in the workspace is included, in any role, and so are machine tokens.
 - **Checks.** Every check runs without limit.
 - **Where rules apply.** You can write different rules for as many products, channels and
   kinds of page as you need.
@@ -62,61 +60,13 @@ Three things are never metered, on any plan:
 A **market** is a name for a [group of languages](/server/terminology#markets). A **brand**
 has products, and a product has channels.
 
-### Editors {#editors}
+## What you pay on Team {#team-price}
 
-<a id="custodians"></a>
+You pay $49 a month for each workspace, plus VAT. Everyone in the workspace is included, so
+an invitation or another role costs nothing.
 
-An **editor** is a person who may change the voice or the terms, for all of your content or
-for a part of it. The permissions are `manage_voice` and `manage_terms`, and one of them is
-enough.
-
-| Editors | Members who are not editors |
-| --- | --- |
-| The owner | Viewers and members of the workspace |
-| Workspace admins | Observers, translators, reviewers and developers in a project |
-| Project admins, and people with the role **Editor** in a project | |
-| Everybody with a [role of your own](/server/permissions) that has one of the permissions | |
-
-An editor takes one seat, also with roles in several projects. **Billing** lists the
-editors by name, each with the role that makes them one.
-
-**On Team**, a workspace has as many editors as seats. Bowrain rejects a role that would
-make one more, and the message has both numbers. This also applies when you accept an
-invitation, change what a role gives, give a role to a team, or restore an archived
-project.
-
-A workspace can still have more editors than paid seats, such as when somebody became an
-editor while the payment form was open. It is then [read-only](#too-many-editors) until each
-editor has a seat.
-
-When you create a project and there is no seat for you, you get the role **Developer** in it.
-
-See [Members and roles](/server/members-and-roles#editors) for how to give somebody a part
-of the content.
-
-## What you pay on Team {#per-seat-pricing-on-team}
-
-You pay $20 per seat per month, and for at least one seat. Only editors take a seat, and the
-owner is the first. Each monthly payment adds 3M AI credits per seat, shared by the workspace.
-They last until the next payment.
-
-To add an editor, first add a seat:
-
-1. Open the workspace settings and choose **Billing**. You need to be the owner.
-2. Raise **Editor seats**. The page shows what you pay today and each month, and the credits
-   you get.
-3. Select **Change and pay**.
-4. Give the person the role.
-
-You pay for the new seat for the rest of the month you have paid for, and its credits are
-added at once for the same time. For example, with 15 of 30 days left, a seat costs $10 plus
-VAT and adds 1.5M credits.
-
-When you reduce the seats, the lower price and the lower number of credits start at the end of
-the month you have paid for. Each editor takes a seat, so you cannot go below the number of editors. To reduce the
-seats further, first change the role of an editor in **People**. The planned number of
-seats also counts for new editors. To add another one before the change starts, select
-**Undo change**.
+Each monthly payment adds 2M AI credits, shared by the workspace. They last until the next
+payment. If you need more before that, buy a [credit pack](#top-up-packs).
 
 ## AI credits {#ai-credits}
 
@@ -145,9 +95,9 @@ Under **Billing**, **Show usage** lists each use, with its date and the credits 
 
 | Order | Credits | When they end |
 | --- | --- | --- |
-| 1 | The monthly credits of your plan, and the credits of seats you add during the month | On Team with the next payment, which adds new ones. On Enterprise on the 1st of each month at 00:00 UTC. Unused credits expire |
+| 1 | The monthly credits of your plan | On Team with the next payment, which adds new ones. On Enterprise on the 1st of each month at 00:00 UTC. Unused credits expire |
 | 2 | The 200K trial credits of your account, in the first workspace that you create | They do not expire, and they do not renew |
-| 3 | Credit packs: 500K credits for $5 plus VAT, a one-time purchase | They do not expire |
+| 3 | Credit packs: 1M credits for $15 plus VAT, a one-time purchase | They do not expire |
 
 **Billing** shows the day of the next credits. After you cancel the plan, it shows the last
 day on which you can use the ones you have.
@@ -196,7 +146,7 @@ by itself when you add credits. The rule starts it the next time, for the files 
 | Your plan | How AI work starts again |
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |
-| Team | Wait for the next payment, buy a pack, add a seat, or add your own AI key |
+| Team | Wait for the next payment, buy a pack, or add your own AI key |
 | Enterprise | Wait for the 1st of the month, ask us for more credits, or add your own AI key |
 
 The owner of a paid workspace also gets an email when 80% of the monthly credits are used.
@@ -218,9 +168,8 @@ your own AI key. The rest of this section is for the time when payment is open.
 | --- | --- |
 | Start | You select **Start your trial** on **Home** or under **Billing**, and enter a card. Until then, the workspace is read-only |
 | Price | You pay nothing on that day |
-| First payment | It is on the day the trial ends, for each seat. **Billing** shows the day and the amount before you enter the card. Link sends you an email when the trial starts and one before the payment |
+| First payment | It is on the day the trial ends. **Billing** shows the day and the amount before you enter the card. Link sends you an email when the trial starts and one before the payment |
 | AI credits | You have the 200K credits. The monthly credits of Team start with the first payment |
-| Editors | Each one takes a seat. A seat that you add during the trial costs nothing before the first payment |
 | Days left | The owner sees them at the top of every page. Select them to open **Billing** |
 | Cancel | You select **Cancel trial** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team** undoes it. To end the trial at once, choose **Now** |
 
@@ -237,8 +186,8 @@ day you can buy a credit pack or use your own AI key.
 A further workspace has no trial and no credits. It needs a subscription before its first
 change.
 
-A workspace from before payment opened has a trial without a card. It can have any number of
-editors, and you are not charged when the trial ends.
+A workspace from before payment opened has a trial without a card. You are not charged when
+the trial ends.
 
 ## A read-only workspace {#read-only}
 
@@ -260,30 +209,14 @@ subscribes. Changes in a connected system during the read-only time start no wor
 later. After the owner has subscribed, push to the branch again, or select **Fetch now** on
 the [connector](/server/connectors).
 
-### More editors than paid seats {#too-many-editors}
-
-On Team, a workspace is also read-only while it has more editors than paid seats. Everybody
-keeps their role. The strip above each page shows both numbers. The owner has two ways out:
-
-| To | Do this |
-| --- | --- |
-| Pay for each editor | Raise **Editor seats** under **Billing**, and confirm |
-| Have fewer editors | Change a role or remove a person under **Settings, People**, or in a project |
-
-Changes of roles, teams and permissions work in this state, as long as they add no editor.
-The workspace opens at once when each editor has a seat, and the work that waited continues.
-
-## Change or cancel your plan {#managing-your-subscription}
+## Subscribe or cancel {#managing-your-subscription}
 
 Only the owner can do this, in the web app. In the desktop app, select **Change in the
 browser**.
 
 | To | Under **Billing** | It takes effect |
 | --- | --- | --- |
-| Subscribe | Choose the seats, and pay | When the payment is complete |
-| Add editor seats | Raise **Editor seats**, and confirm | When the payment is complete |
-| Reduce the seats | Lower **Editor seats**, and confirm | At the end of the month you have paid for |
-| Undo a change that has not started | **Undo change** | At once |
+| Subscribe | **Continue to payment** | When the payment is complete |
 | Change the card | **Change card**, and enter the new one | At once. The old card stays until you complete the form |
 | Cancel | **Cancel plan**, or **Cancel trial** | At the end of the month you have paid for, or of the trial. The workspace is then [read-only](#read-only) |
 | Cancel with your money back | **Cancel plan**, then **Now** | At once, for 14 days after the purchase. This is a [withdrawal](#withdraw) |
@@ -292,17 +225,16 @@ browser**.
 When you [delete the workspace](/server/workspaces#deleting-a-workspace), the subscription
 ends at once, and the rest of the month is not paid back.
 
-Before you confirm a change, the page shows the amount to pay today, the new monthly
-amount and the day the change starts. If your bank needs a confirmation, its window opens
-above the page.
+Before you subscribe, the page shows the amount to pay today and each month. If your bank
+needs a confirmation, its window opens above the page.
 
-A workspace has one subscription, and each change applies to it. While a payment is open,
-or while a cancellation or a change waits for its date, complete or undo that first.
+A workspace has one subscription. To subscribe again after you cancelled the plan, select
+**Keep Team** before its last day.
 
 ### Withdraw from a purchase {#withdraw}
 
 You can withdraw from a purchase for 14 days, without a reason, and get your money back. This
-holds for the trial, the subscription, added seats and AI credits.
+holds for the trial, the subscription and AI credits.
 
 The credits of a purchase are there at once, so you ask for that start when you buy. The price
 of the credits that you have used by the day of the withdrawal is taken off. When half of the
@@ -316,7 +248,6 @@ Select **Confirm withdrawal** to complete it.
 | --- | --- | --- |
 | The trial | **Withdraw from contract**, in **Your plan** | The trial ends, and no payment follows. The workspace is [read-only](#read-only) |
 | The subscription | **Withdraw from contract**, in **Your plan** | It ends with its credits. The workspace is read-only until you subscribe again |
-| Added seats | **Withdraw from purchase**, in **Editors** | The seats and what is left of their credits are removed. The subscription continues |
 | AI credits | **Withdraw from purchase**, in **AI credits** | What is left of the credits is removed. The plan stays as it is |
 
 The 14 days start again with the first payment after a trial. A monthly renewal does not
@@ -348,8 +279,7 @@ The prices on this page and in the app are without VAT. Link adds the VAT where 
 It depends on your address and your VAT number. The payment form shows the total before you
 pay. Bowrain shows prices in US dollars. Stripe's form can show the price in your currency.
 
-When you add a seat, the amount to pay today and the next payment under **Billing** have the
-VAT in them.
+The next payment under **Billing** has the VAT in it.
 
 **Invoices** lists the newest invoices, each with its date, its total and its status. **Open**
 shows the page of the invoice, where you can also download it.
@@ -371,6 +301,6 @@ again.
 
 ## Related {#related}
 
-- [Members and roles](/server/members-and-roles#editors): make somebody an editor
+- [Members and roles](/server/members-and-roles): invite people, and choose what each one can do
 - [How content stays up to date](/server/staying-up-to-date): choose when Bowrain drafts
 - [Why drafting waits](/server/runs#held-work)

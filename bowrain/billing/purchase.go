@@ -11,13 +11,12 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 )
 
-// PlanRequest is a plan that the owner of a workspace wants, with its seats.
+// PlanRequest is a plan that the owner of a workspace wants.
 type PlanRequest struct {
 	WorkspaceID string
 	CustomerID  string
 	Plan        Plan
 	PriceID     string
-	Seats       int
 	// TrialDays starts a new subscription with a trial.
 	TrialDays int
 	// SuccessURL is where the person returns after the change, and CancelURL
@@ -32,8 +31,7 @@ type PlanPageKind string
 const (
 	// PlanPageCheckout takes the payment for a new subscription.
 	PlanPageCheckout PlanPageKind = "checkout"
-	// PlanPageManage shows the subscription that the workspace has. The seats change only
-	// in Bowrain (ChangePlan), which has the customer's request for an immediate start.
+	// PlanPageManage shows the subscription that the workspace has.
 	PlanPageManage PlanPageKind = "manage"
 )
 
@@ -79,9 +77,8 @@ func (c *StripeClient) OpenPlanPage(ctx context.Context, req PlanRequest) (PlanP
 		return PlanPage{}, errPaymentInProgress
 	}
 	url, err := c.CreateCheckoutSessionWithOptions(ctx, req.CustomerID, req.PriceID, req.SuccessURL, req.CancelURL, CheckoutOptions{
-		Quantity:  int64(req.Seats),
 		TrialDays: req.TrialDays,
-		Metadata:  planMetadata(req.WorkspaceID, req.Plan, req.Seats),
+		Metadata:  planMetadata(req.WorkspaceID, req.Plan),
 	})
 	if err != nil {
 		return PlanPage{}, err

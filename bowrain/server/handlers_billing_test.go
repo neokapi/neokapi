@@ -76,10 +76,6 @@ func (m *mockBillingStore) TakeTrialOffer(context.Context, string, string, int64
 	return true, nil
 }
 func (m *mockBillingStore) TrialCredits(context.Context, string) (int64, error) { return 0, nil }
-func (m *mockBillingStore) SetPlannedSeats(_ context.Context, _ string, seats int) error {
-	m.sub.PlannedSeats = seats
-	return nil
-}
 func (m *mockBillingStore) SetStripeCustomer(_ context.Context, _, customerID string) error {
 	m.stripeCustomer = customerID
 	return nil
@@ -256,7 +252,7 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		}
 		run(store, "team")
 		assert.Equal(t, billing.SourcePlan, store.grantedSource)
-		assert.Equal(t, int64(billing.TeamCreditsPerEditor), store.grantedAmount)
+		assert.Equal(t, int64(billing.TeamMonthlyCredits), store.grantedAmount)
 		assert.Empty(t, checked)
 	})
 
@@ -283,7 +279,7 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		now := time.Now().UTC()
 		store := &mockBillingStore{
 			alloc: &billing.CreditAllocation{
-				CreditsTotal: billing.TeamCreditsPerEditor,
+				CreditsTotal: billing.TeamMonthlyCredits,
 				PeriodStart:  billing.MonthStart(now),
 				PeriodEnd:    billing.MonthEnd(now),
 				Source:       billing.SourcePlan,

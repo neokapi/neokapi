@@ -8,9 +8,8 @@ import (
 	"time"
 )
 
-// This file has what Stripe does with a subscription and its payments: a
-// proration, a change that waits for its payment, a schedule, and a payment
-// form. The amounts follow Stripe's rules for a monthly price without discounts.
+// This file has what Stripe does with a subscription and its payments, and with a
+// payment form. The amounts follow Stripe's rules for a monthly price without discounts.
 
 // CardResult is what a payment with a card does.
 type CardResult string
@@ -159,8 +158,8 @@ func (s *Server) Confirm(clientSecret string, accepted bool) {
 	s.paid(s.objects[str(intent["invoice"])])
 }
 
-// Renew ends the period of a subscription, or its trial: a schedule starts its next
-// phase, a cancellation ends the subscription, and otherwise the next period is billed.
+// Renew ends the period of a subscription, or its trial: a cancellation ends the
+// subscription, and otherwise the next period is billed.
 func (s *Server) Renew(subscriptionID string, result CardResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -171,9 +170,6 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 		return
 	}
 	start := time.Unix(whole(item["current_period_end"]), 0)
-	if sched := s.objects[str(sub["schedule"])]; sched != nil {
-		s.nextPhase(sub, sched, start)
-	}
 	anchor := start
 	if at := whole(sub["billing_cycle_anchor"]); at != 0 {
 		anchor = time.Unix(at, 0)
@@ -198,24 +194,6 @@ func MonthAfter(start, anchor time.Time) time.Time {
 	first := start.AddDate(0, 0, 1-start.Day()).AddDate(0, 1, 0)
 	last := first.AddDate(0, 1, -1).Day()
 	return first.AddDate(0, 0, min(anchor.UTC().Day(), last)-1)
-}
-
-func (s *Server) nextPhase(sub, sched Object, start time.Time) {
-	phases := sched["phases"].([]any)
-	for _, p := range phases {
-		phase := p.(Object)
-		if whole(phase["start_date"]) != start.Unix() {
-			continue
-		}
-		want := phase["items"].([]any)[0].(Object)
-		item := firstItem(sub)
-		item["price"], item["quantity"] = Object{"id": want["price"], "object": "price"}, whole(want["quantity"])
-		sched["current_phase"] = Object{"start_date": phase["start_date"], "end_date": phase["end_date"]}
-		return
-	}
-	if len(phases) > 0 {
-		sched["status"], sub["schedule"] = "released", nil
-	}
 }
 
 func firstItem(sub Object) Object {
@@ -278,12 +256,12 @@ func (s *Server) invoice(sub Object, amount int64, reason string, lines []any) O
 }
 
 // line returns a line of an invoice of a subscription.
-func line(sub Object, amount, quantity, start, end int64, proration bool) Object {
+func line(sub Object, amount, quantity, start, end int64) Object {
 	return Object{
 		"object": "line_item", "amount": amount, "currency": "usd", "quantity": quantity,
 		"period": Object{"start": start, "end": end},
 		"parent": Object{"type": "subscription_item_details", "subscription_item_details": Object{
-			"subscription": sub["id"], "subscription_item": firstItem(sub)["id"], "proration": proration,
+			"subscription": sub["id"], "subscription_item": firstItem(sub)["id"], "proration": false,
 		}},
 	}
 }
@@ -296,7 +274,7 @@ func (s *Server) fullLines(sub Object) []any {
 	if sub["status"] == "trialing" {
 		amount = 0
 	}
-	return []any{line(sub, amount, whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]), false)}
+	return []any{line(sub, amount, whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]))}
 }
 
 // newInvoice creates an open invoice with the amounts of withVAT.
@@ -406,8 +384,7 @@ func subscriptionOf(inv Object) any {
 	return details["subscription"]
 }
 
-// paid marks an invoice as paid, applies the change that waited for it, and
-// ends the failure of its subscription.
+// paid marks an invoice as paid, and ends the failure of its subscription.
 func (s *Server) paid(inv Object) {
 	inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
 	inv["status_transitions"] = Object{"paid_at": s.now().Unix()}
@@ -419,54 +396,9 @@ func (s *Server) paid(inv Object) {
 	if sub == nil || sub["latest_invoice"] != inv["id"] {
 		return
 	}
-	if pending, ok := sub["pending_update"].(Object); ok {
-		want := pending["subscription_items"].([]any)[0].(Object)
-		item := firstItem(sub)
-		item["price"], item["quantity"] = want["price"], want["quantity"]
-		sub["pending_update"] = nil
-	}
 	if sub["status"] == "past_due" || sub["status"] == "unpaid" {
 		sub["status"] = "active"
 	}
-}
-
-// proration returns the amount without VAT of the invoice for a change of the
-// first item, and its two lines: the unused time from before, and the same time
-// after the change.
-func (s *Server) proration(sub, want Object, at int64) (int64, []any) {
-	item := firstItem(sub)
-	start, end := whole(item["current_period_start"]), whole(item["current_period_end"])
-	if sub["status"] == "trialing" {
-		return 0, []any{line(sub, 0, wantedQuantity(item, want), at, end, false)}
-	}
-	before, after := whole(item["quantity"]), wantedQuantity(item, want)
-	unused := share(s.amount(item["price"])*before, end-at, end-start)
-	remaining := share(s.amount(wantedPrice(item, want))*after, end-at, end-start)
-	return remaining - unused, []any{line(sub, -unused, before, at, end, true), line(sub, remaining, after, at, end, true)}
-}
-
-// outsidePeriod returns the failure for a proration date that is not in the
-// current period of a subscription.
-func outsidePeriod(sub Object, at int64) *Failure {
-	item := firstItem(sub)
-	if at < whole(item["current_period_start"]) || at > whole(item["current_period_end"]) {
-		return invalid("the proration date is outside the current period")
-	}
-	return nil
-}
-
-func wantedPrice(item, want Object) string {
-	if id := priceID(want["price"]); id != "" {
-		return id
-	}
-	return priceID(item["price"])
-}
-
-func wantedQuantity(item, want Object) int64 {
-	if want["quantity"] != nil {
-		return whole(want["quantity"])
-	}
-	return whole(item["quantity"])
 }
 
 // preview serves invoices/create_preview.
@@ -475,42 +407,15 @@ func (s *Server) preview(form Object) (Object, *Failure) {
 		return nil, f
 	}
 	sub := s.objects[str(form["subscription"])]
-	total, lines := int64(0), []any{}
-	switch details, _ := form["subscription_details"].(Object); {
-	case form["schedule"] != nil:
-		sched := s.objects[str(form["schedule"])]
-		if sched == nil {
-			return nil, missing("subscription_schedules", str(form["schedule"]))
-		}
-		sub = s.objects[str(sched["subscription"])]
-		total = s.monthly(sub)
-		for _, p := range sched["phases"].([]any) {
-			phase := p.(Object)
-			if whole(phase["start_date"]) == whole(firstItem(sub)["current_period_end"]) {
-				item := phase["items"].([]any)[0].(Object)
-				total = s.amount(item["price"]) * whole(item["quantity"])
-			}
-		}
-	case sub == nil:
+	if sub == nil {
 		return nil, missing("subscriptions", str(form["subscription"]))
-	case details != nil:
-		if details["proration_behavior"] != "always_invoice" {
-			return nil, invalid("only a preview with proration_behavior=always_invoice has an answer here")
-		}
-		at := whole(details["proration_date"])
-		if f := outsidePeriod(sub, at); f != nil {
-			return nil, f
-		}
-		total, lines = s.proration(sub, details["items"].([]any)[0].(Object), at)
-	case sub["cancel_at_period_end"] == true:
-		return nil, &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "invoice_upcoming_none", Message: "No upcoming invoices for customer"}
-	default:
-		total = s.monthly(sub)
 	}
-	inv := withVAT(total, vatOf(sub))
+	if sub["cancel_at_period_end"] == true {
+		return nil, &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "invoice_upcoming_none", Message: "No upcoming invoices for customer"}
+	}
+	inv := withVAT(s.monthly(sub), vatOf(sub))
 	balance := whole(s.objects[str(sub["customer"])]["balance"])
 	inv["object"], inv["currency"], inv["amount_due"] = "invoice", "usd", max(whole(inv["total"])+balance, 0)
-	inv["lines"] = Object{"object": "list", "data": lines}
 	return inv, nil
 }
 
@@ -520,37 +425,10 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 	if f := managedOnly(form); f != nil {
 		return nil, f
 	}
-	items, hasItems := form["items"].([]any)
-	at := whole(form["proration_date"])
-	behavior, payment := form["proration_behavior"], form["payment_behavior"]
-	for _, field := range []string{"items", "expand", "proration_date", "proration_behavior", "payment_behavior"} {
-		delete(form, field)
+	if form["items"] != nil {
+		return nil, invalid("a change of the price or the quantity has no answer here")
 	}
-	if hasItems {
-		item := firstItem(sub)
-		want := items[0].(Object)
-		if want["id"] != item["id"] {
-			return nil, invalid("the subscription has no item " + str(want["id"]))
-		}
-		if behavior == "none" {
-			item["price"], item["quantity"] = Object{"id": wantedPrice(item, want), "object": "price"}, wantedQuantity(item, want)
-			return s.setFields(sub, form), nil
-		}
-		if behavior != "always_invoice" || payment != "pending_if_incomplete" {
-			return nil, invalid("only a change with always_invoice and pending_if_incomplete, or without a proration, has an answer here")
-		}
-		if f := outsidePeriod(sub, at); f != nil {
-			return nil, f
-		}
-		total, lines := s.proration(sub, want, at)
-		change := Object{"id": item["id"], "object": "subscription_item", "price": Object{"id": wantedPrice(item, want), "object": "price"}, "quantity": wantedQuantity(item, want)}
-		sub["pending_update"] = Object{"expires_at": s.now().Add(23 * time.Hour).Unix(), "subscription_items": []any{change}}
-		inv := s.invoice(sub, total, "subscription_update", lines)
-		if f := s.attempt(sub, inv); f != nil && f.Code == "" {
-			sub["pending_update"] = nil
-			return nil, f
-		}
-	}
+	delete(form, "expand")
 	return s.setFields(sub, form), nil
 }
 
@@ -593,19 +471,6 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 			return nil, f
 		}
 		return o, nil
-	case "invoices/void":
-		if o["status"] == "paid" {
-			return nil, invalid("Invoices with `paid` payments cannot be voided.")
-		}
-		if o["status"] != "open" {
-			return nil, invalid("You can only pass in open invoices. This invoice isn't open.")
-		}
-		o["status"] = "void"
-		sub := s.objects[str(o["parent"].(Object)["subscription_details"].(Object)["subscription"])]
-		if sub != nil && sub["latest_invoice"] == o["id"] {
-			sub["pending_update"] = nil
-		}
-		return o, nil
 	case "payment_methods/detach":
 		customer := s.objects[str(o["customer"])]
 		if customer == nil {
@@ -624,63 +489,6 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 		return o, nil
 	}
 	return nil, invalid(kind + "/" + action + " has no answer here")
-}
-
-// createSchedule serves POST subscription_schedules with from_subscription.
-func (s *Server) createSchedule(form Object) (Object, *Failure) {
-	sub := s.objects[str(form["from_subscription"])]
-	if sub == nil {
-		return nil, missing("subscriptions", str(form["from_subscription"]))
-	}
-	if s.objects[str(sub["schedule"])] != nil {
-		return nil, invalid("You cannot migrate a subscription that is already attached to a schedule: `" + str(sub["schedule"]) + "`.")
-	}
-	item := firstItem(sub)
-	sched := s.create("subscription_schedules", Object{
-		"object": "subscription_schedule", "customer": sub["customer"], "subscription": sub["id"], "status": "active", "end_behavior": "release",
-		"current_phase":    Object{"start_date": item["current_period_start"], "end_date": item["current_period_end"]},
-		"default_settings": Object{"default_payment_method": sub["default_payment_method"], "automatic_tax": sub["automatic_tax"]},
-		"phases": []any{Object{
-			"start_date": item["current_period_start"], "end_date": item["current_period_end"],
-			"items": []any{Object{"price": priceID(item["price"]), "quantity": item["quantity"]}},
-		}},
-	})
-	sub["schedule"] = sched["id"]
-	return sched, nil
-}
-
-// changeSchedule serves POST subscription_schedules/{id}.
-func (s *Server) changeSchedule(sched, form Object) (Object, *Failure) {
-	if settings, ok := form["default_settings"].(Object); ok {
-		if f := managedOnly(settings); f != nil {
-			return nil, f
-		}
-		maps.Copy(sched["default_settings"].(Object), settings)
-	}
-	phases, _ := form["phases"].([]any)
-	if len(phases) == 0 {
-		return sched, nil
-	}
-	at := int64(0)
-	for _, p := range phases {
-		phase := p.(Object)
-		if f := managedOnly(phase); f != nil {
-			return nil, f
-		}
-		if phase["start_date"] == nil {
-			phase["start_date"] = at
-		}
-		if d, ok := phase["duration"].(Object); ok {
-			phase["end_date"] = time.Unix(whole(phase["start_date"]), 0).AddDate(0, int(whole(d["interval_count"])), 0).Unix()
-			delete(phase, "duration")
-		}
-		if phase["end_date"] == nil {
-			return nil, invalid("a phase needs an end_date or a duration")
-		}
-		at = whole(phase["end_date"])
-	}
-	sched["phases"], sched["end_behavior"] = phases, form["end_behavior"]
-	return sched, nil
 }
 
 // withPrices returns a copy of an object in which each price is complete.

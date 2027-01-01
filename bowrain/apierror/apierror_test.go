@@ -27,9 +27,9 @@ func newCtx(t *testing.T, withRequestID bool) (*echo.Context, *httptest.Response
 func TestWrite_EnvelopeShape(t *testing.T) {
 	c, rec := newCtx(t, true)
 
-	err := Write(c, http.StatusForbidden, "editor_seats_reached", map[string]any{
-		"current": 2,
-		"paid":    1,
+	err := Write(c, http.StatusForbidden, "upgrade_required", map[string]any{
+		"minimum_plan": "team",
+		"current":      2,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
@@ -39,15 +39,14 @@ func TestWrite_EnvelopeShape(t *testing.T) {
 
 	// The historical wire contract is untouched: the stable code stays in
 	// "error" and the structured detail fields stay at the top level.
-	assert.Equal(t, "editor_seats_reached", body["error"])
+	assert.Equal(t, "upgrade_required", body["error"])
+	assert.Equal(t, "team", body["minimum_plan"])
 	assert.Equal(t, float64(2), body["current"])
-	assert.Equal(t, float64(1), body["paid"])
 
 	// The additive fields.
 	assert.Equal(t, "req-42", body["reference"])
 	msg, _ := body["message"].(string)
-	assert.Contains(t, msg, "needs 2 editor seats")
-	assert.Contains(t, msg, "pays for 1")
+	assert.Contains(t, msg, "requires the team plan")
 	assert.False(t, strings.Contains(msg, "!"), "messages are plain factual sentences")
 }
 
@@ -140,18 +139,6 @@ func TestMessageFor(t *testing.T) {
 			want:    "The trial of this workspace has ended. The owner can subscribe under Settings, Billing. You can still read and export everything.",
 		},
 		{
-			name:    "a workspace with too many editors",
-			code:    CodeWorkspaceReadOnly,
-			details: map[string]any{"reason": "too_many_editors", "editors": 4, "seats": 2},
-			want:    "This workspace has 4 editors and pays for 2 seats. The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
-		},
-		{
-			name:    "a workspace with too many editors that were not counted",
-			code:    CodeWorkspaceReadOnly,
-			details: map[string]any{"reason": "too_many_editors"},
-			want:    "This workspace has more editors than paid seats. The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
-		},
-		{
 			name: "a read-only workspace without a reason",
 			code: CodeWorkspaceReadOnly,
 			want: "This workspace has no subscription. The owner can subscribe under Settings, Billing. You can still read and export everything.",
@@ -160,11 +147,6 @@ func TestMessageFor(t *testing.T) {
 			name: "mapped sentence string",
 			code: "slug is already in use",
 			want: "That workspace URL is already taken. Choose a different one.",
-		},
-		{
-			name: "editor seats without details",
-			code: "editor_seats_reached",
-			want: "This workspace has no free editor seat. The owner can add one on the Billing page.",
 		},
 		{
 			name: "unknown code falls back to itself so message is always present",

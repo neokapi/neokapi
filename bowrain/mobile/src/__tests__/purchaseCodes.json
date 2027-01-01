@@ -1,7 +1,1 @@
-[
-  "credits_exhausted",
-  "editor_seats_planned",
-  "editor_seats_reached",
-  "upgrade_required",
-  "workspace_read_only"
-]
+["credits_exhausted", "upgrade_required", "workspace_read_only"]

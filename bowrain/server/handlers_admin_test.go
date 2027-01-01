@@ -214,7 +214,6 @@ func TestHandleAdminGetWorkspace_WithAuthStore(t *testing.T) {
 			WorkspaceID: "ws-1",
 			Plan:        billing.PlanTeam,
 			Status:      "active",
-			SeatCount:   3,
 		},
 		alloc: &billing.CreditAllocation{
 			CreditsTotal: 10000,

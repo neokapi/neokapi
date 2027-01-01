@@ -14,7 +14,7 @@ import { ReadOnlyStrip } from "./read-only";
 
 const plans = {
   plans: [
-    { id: "team", name: "Team", purchasable: true, price: { amount: 2000, currency: "usd" } },
+    { id: "team", name: "Team", purchasable: true, price: { amount: 4900, currency: "usd" } },
   ],
   credit_pack: { credits: 1, purchasable: false },
   trial: { days: 14, credits: 200_000 },
@@ -27,7 +27,6 @@ async function show(
     reason = "trial_offered",
     role = "owner",
     sells = plans as object | null,
-    editors = 1,
     platform = webPlatform(),
   } = {},
 ) {
@@ -41,7 +40,6 @@ async function show(
       if (!sells) throw new Error("no billing here");
       return sells;
     },
-    billingGetEditors: async () => ({ editors: Array.from({ length: editors }, () => ({})) }),
   } as unknown as ApiAdapter;
   const workspace = { slug: "acme", name: "Acme", role } as Workspace;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -85,16 +83,15 @@ describe("a new workspace whose trial has not started", () => {
 
   // The offer has the price and the dates, so the next page is the one for the card.
   it.each([
-    ["the offer", "/acme", 1, "?seats=1"],
-    ["the strip", "/acme/review", 1, "?seats=1"],
-    ["the offer of a workspace with more editors", "/acme", 3, "?seats=3"],
-  ])("leads to the payment page from %s", async (_, path, editors, search) => {
-    const router = await show(path, { sells: { ...plans, publishable_key: "pk_test_1" }, editors });
+    ["the offer", "/acme"],
+    ["the strip", "/acme/review"],
+  ])("leads to the payment page from %s", async (_, path) => {
+    const router = await show(path, { sells: { ...plans, publishable_key: "pk_test_1" } });
     await waitFor(async () => {
       await userEvent.click(screen.getByRole("button", { name: "Start your trial" }));
       expect(router.state.location.pathname).toBe("/acme/settings/billing/pay");
     });
-    expect(router.state.location.searchStr).toBe(search);
+    expect(router.state.location.searchStr).toBe("?plan=team");
   });
 
   it.each([
@@ -118,15 +115,6 @@ describe("a new workspace whose trial has not started", () => {
       "The owner can start it under Settings, Billing.",
     );
     expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it.each([
-    ["/acme", ["Remove editors", "Add seats"]],
-    ["/acme/settings/billing", ["Remove editors"]],
-    ["/acme/settings/people", ["Add seats"]],
-  ])("has the ways out of too many editors on %s", async (path, buttons) => {
-    await show(path, { reason: "too_many_editors" });
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(buttons);
   });
 
   it("offers no trial for a workspace whose trial has ended", async () => {

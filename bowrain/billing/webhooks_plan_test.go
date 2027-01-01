@@ -21,7 +21,6 @@ func TestCheckoutCompleted_TeamPurchaseLandsOnTeam(t *testing.T) {
 		Metadata: map[string]string{
 			"workspace_id": "ws-1",
 			"plan":         "team",
-			"seats":        "5",
 		},
 	})
 	require.NoError(t, err)
@@ -34,7 +33,6 @@ func TestCheckoutCompleted_TeamPurchaseLandsOnTeam(t *testing.T) {
 
 	require.Len(t, store.upsertedSubs, 1)
 	assert.Equal(t, PlanTeam, store.upsertedSubs[0].Plan)
-	assert.Equal(t, 5, store.upsertedSubs[0].SeatCount)
 }
 
 // An absent or junk plan in the metadata falls back to Team, the plan with a
@@ -63,7 +61,6 @@ func TestCheckoutCompleted_PlanFallsBackToTeam(t *testing.T) {
 
 		require.Len(t, store.upsertedSubs, 1)
 		assert.Equal(t, PlanTeam, store.upsertedSubs[0].Plan, "metadata %v", md)
-		assert.Equal(t, 1, store.upsertedSubs[0].SeatCount, "metadata %v", md)
 	}
 }
 
@@ -107,7 +104,7 @@ func TestDispatch_SubscriptionCreatedIsHandled(t *testing.T) {
 		Metadata: map[string]string{"workspace_id": "ws-1"},
 		Items: &stripe.SubscriptionItemList{
 			Data: []*stripe.SubscriptionItem{{
-				Quantity: 3,
+				Quantity: 1,
 				Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": "team"}},
 			}},
 		},
@@ -122,7 +119,6 @@ func TestDispatch_SubscriptionCreatedIsHandled(t *testing.T) {
 
 	require.Len(t, store.upsertedSubs, 1, "customer.subscription.created must reach a handler")
 	assert.Equal(t, PlanTeam, store.upsertedSubs[0].Plan)
-	assert.Equal(t, 3, store.upsertedSubs[0].SeatCount)
 }
 
 // The credit pack grants what the pricing page sells.
@@ -142,7 +138,6 @@ func TestCheckoutCompleted_CreditPackGrantsAdvertisedAmount(t *testing.T) {
 	}))
 
 	assert.Equal(t, int64(CreditPackCredits), store.grantedCredits)
-	assert.Equal(t, int64(500_000), store.grantedCredits)
 	assert.Empty(t, store.upsertedSubs, "a credit pack must not touch the subscription")
 }
 
@@ -169,11 +164,8 @@ func TestDescribePlan(t *testing.T) {
 	team := DescribePlan(PlanTeam, true, false)
 	assert.Equal(t, PlanTeam, team.ID)
 	assert.Equal(t, "Team", team.Name)
-	assert.Equal(t, int64(TeamCreditsPerEditor), team.MonthlyCredits)
-	assert.True(t, team.PerSeat)
+	assert.Equal(t, int64(TeamMonthlyCredits), team.MonthlyCredits)
 	assert.True(t, team.Purchasable)
-
-	assert.Equal(t, 1, team.MinSeats)
 
 	unsold := DescribePlan(PlanTeam, false, true)
 	assert.False(t, unsold.Purchasable, "an unconfigured price means not purchasable")

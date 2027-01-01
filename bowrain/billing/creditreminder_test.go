@@ -67,7 +67,7 @@ func TestCreditReminder_WhichWorkspaces(t *testing.T) {
 	ctx := t.Context()
 	spend := func(ws string, tokens int) { worker.DeductTokens(ctx, ws, tokens, "ai_translation", ws) }
 	given := func(ws string) {
-		require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: ws, Plan: PlanTeam, Status: "active", SeatCount: 1}))
+		require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: ws, Plan: PlanTeam, Status: "active"}))
 	}
 
 	grant(t, store, "trial used up", 1000, SourceTrial)
@@ -95,7 +95,7 @@ func TestCreditReminder_WhichWorkspaces(t *testing.T) {
 
 	// The credits of a subscription end with it, also after a withdrawal. Work that was
 	// running then ends with a balance of zero.
-	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "ended", Plan: PlanTeam, Status: "canceled", SeatCount: 1}))
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "ended", Plan: PlanTeam, Status: "canceled"}))
 	grant(t, store, "ended", 1000, SourceTrial)
 	spend("ended", 1200)
 	mails := &sentEmails{}
@@ -106,7 +106,7 @@ func TestCreditReminder_WhichWorkspaces(t *testing.T) {
 		remindCredits(store, &sentEmails{}))
 	left, err := store.CheckCredits(ctx, "Team, in a new month")
 	require.NoError(t, err)
-	assert.Equal(t, MonthlyAllowance(PlanTeam, 1)-500, left)
+	assert.Equal(t, int64(TeamMonthlyCredits-500), left)
 }
 
 // The credits of a payment are for its period, and so are the emails about them: one of
@@ -115,12 +115,12 @@ func TestCreditReminder_OnceForAPaidPeriod(t *testing.T) {
 	store, worker := creditStore(t)
 	ctx := t.Context()
 	start := time.Now().UTC().Truncate(time.Second).AddDate(0, 0, -40)
-	sub := &Subscription{WorkspaceID: "a", Plan: PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_1"}
+	sub := &Subscription{WorkspaceID: "a", Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_1"}
 	require.NoError(t, store.UpsertSubscription(ctx, sub))
 	pay := func(invoice string, from time.Time) time.Time {
 		until := from.AddDate(0, 0, 30)
 		_, err := store.GrantPaidCredits(ctx, PaidCredits{
-			InvoiceID: invoice, WorkspaceID: "a", SubscriptionID: "sub_1", From: from, Until: until, Period: 1000,
+			InvoiceID: invoice, WorkspaceID: "a", SubscriptionID: "sub_1", From: from, Until: until, Credits: 1000,
 		})
 		require.NoError(t, err)
 		return until

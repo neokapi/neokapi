@@ -1777,16 +1777,13 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     updateNotificationPreferences: async () => ({ preferences: [] }),
 
     // --- Billing (Bowrain AD-018) ---------------------------------------------------
-    billingGetOverview: async () => billing.overview("team", { seatCount: 3 }),
+    billingGetOverview: async () => billing.overview("team"),
     billingGetPlans: async () => billing.plans,
-    billingGetEditors: async () => billing.editorSeats(2, { paidSeats: 3 }),
-    billingGetAccount: async () => billing.account(billing.paid({ seats: 3 }), 2),
+    billingGetAccount: async () => billing.account(billing.paid()),
     billingGetInvoices: async () => [],
     billingGetPurchases: async () => [],
     billingWithdraw: async () => "done" as const,
-    billingPreviewChange: async (_ws, choice) =>
-      billing.previewOf(billing.paid({ seats: 3 }))(choice),
-    billingChangePlan: async () => ({ status: "done" as const }),
+    billingPreviewPlan: async (_ws, plan) => billing.planPreview(plan),
     billingCancelPlan: async () => ({ status: "done" as const }),
     billingKeepPlan: async () => ({ status: "done" as const }),
     billingPayInvoice: async () => ({ status: "done" as const }),

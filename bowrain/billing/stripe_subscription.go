@@ -26,19 +26,15 @@ type StripeSubscription struct {
 	Plan        Plan // from the price
 	PriceID     string
 	ItemID      string
-	Seats       int
 	PeriodStart time.Time
 	PeriodEnd   time.Time
 	CancelAt    *time.Time
 	// TrialEnd is the end of the trial, and nil when there is none any more.
 	TrialEnd *time.Time
 	Created  time.Time
-	// ScheduleID is the subscription schedule with a change for the end of the
-	// period, if there is one.
+	// ScheduleID is the subscription schedule, if somebody made one in Stripe.
 	ScheduleID string
-	// PlannedSeats is the number of seats of that change, and 0 without one.
-	PlannedSeats int
-	// LatestInvoiceID is the invoice of the last payment or change.
+	// LatestInvoiceID is the invoice of the last payment.
 	LatestInvoiceID string
 }
 
@@ -57,7 +53,7 @@ func (s StripeSubscription) Pending() bool {
 }
 
 // Open reports whether the subscription has started and has not ended. A
-// workspace has at most one, and a purchase changes it.
+// workspace has at most one.
 func (s StripeSubscription) Open() bool {
 	return s.ID != "" && !s.Finished() && !s.Pending()
 }
@@ -82,7 +78,7 @@ func (s StripeSubscription) GivesPlan() bool {
 func (s StripeSubscription) IsRecordedIn(sub *Subscription) bool {
 	want := recordOf(sub.WorkspaceID, s)
 	return want.StripeSubscriptionID == sub.StripeSubscriptionID && want.Plan == sub.Plan &&
-		want.Status == sub.Status && want.SeatCount == sub.SeatCount && want.PlannedSeats == sub.PlannedSeats &&
+		want.Status == sub.Status &&
 		want.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) &&
 		sameTime(want.CancelAt, sub.CancelAt) && sameTime(want.TrialEndsAt, sub.TrialEndsAt)
 }
@@ -103,7 +99,6 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 		WorkspaceID: sub.Metadata["workspace_id"],
 		Status:      sub.Status,
 		Plan:        PlanNone,
-		Seats:       1,
 	}
 	if sub.Created > 0 {
 		s.Created = time.Unix(sub.Created, 0).UTC()
@@ -119,15 +114,11 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 	}
 	if sub.Schedule != nil {
 		s.ScheduleID = sub.Schedule.ID
-		if phase := nextPhase(sub.Schedule); phase != nil {
-			s.PlannedSeats = max(int(phase.Items[0].Quantity), 1)
-		}
 	}
 	if sub.Items != nil && len(sub.Items.Data) > 0 {
 		item := sub.Items.Data[0]
 		s.Plan = planFromSubscription(sub)
 		s.ItemID = item.ID
-		s.Seats = max(int(item.Quantity), 1)
 		if item.Price != nil {
 			s.PriceID = item.Price.ID
 		}

@@ -12,7 +12,6 @@
   "project-claim": "▒ Ýöüŕ ṕŕöĵéćť öñ Ḃöŵŕàîñ îš ŕéàḋý ▒",
   "purchase-credit-pack": "▒ Ýöü ḃöüĝĥť ÀÎ ćŕéḋîťš ({{.WorkspaceName}}) ▒",
   "purchase-plan": "▒ Ýöüŕ Ťéàḿ šüḃšćŕîṕťîöñ ĥàš šťàŕťéḋ ({{.WorkspaceName}}) ▒",
-  "purchase-seats": "▒ Ýöü àḋḋéḋ šéàťš ({{.WorkspaceName}}) ▒",
   "purchase-trial": "▒ Ýöüŕ Ťéàḿ ťŕîàĺ ĥàš šťàŕťéḋ ({{.WorkspaceName}}) ▒",
   "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
   "task-assigned": "▒ {{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}}) ▒",
@@ -20,6 +19,5 @@
   "welcome": "▒ Ŵéĺćöḿé ťö Ḃöŵŕàîñ ({{.WorkspaceName}}) ▒",
   "withdrawal-credit-pack": "▒ Ŵé ŕéćéîṽéḋ ýöüŕ ŵîťĥḋŕàŵàĺ ({{.WorkspaceName}}) ▒",
   "withdrawal-plan": "▒ Ŵé ŕéćéîṽéḋ ýöüŕ ŵîťĥḋŕàŵàĺ ({{.WorkspaceName}}) ▒",
-  "withdrawal-seats": "▒ Ŵé ŕéćéîṽéḋ ýöüŕ ŵîťĥḋŕàŵàĺ ({{.WorkspaceName}}) ▒",
   "withdrawal-trial": "▒ Ŵé ŕéćéîṽéḋ ýöüŕ ŵîťĥḋŕàŵàĺ ({{.WorkspaceName}}) ▒"
 }

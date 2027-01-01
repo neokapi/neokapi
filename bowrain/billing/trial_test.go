@@ -76,7 +76,6 @@ func TestStartTrial(t *testing.T) {
 	assert.Equal(t, "ws-1", sub.WorkspaceID)
 	assert.Equal(t, PlanTeam, sub.Plan)
 	assert.Equal(t, "trialing", sub.Status)
-	assert.Equal(t, 1, sub.SeatCount)
 	require.NotNil(t, sub.TrialEndsAt)
 	assert.WithinDuration(t, time.Now().AddDate(0, 0, 30), *sub.TrialEndsAt, time.Minute)
 	assert.Empty(t, sub.StripeCustomerID)

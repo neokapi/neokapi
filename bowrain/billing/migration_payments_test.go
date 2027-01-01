@@ -84,7 +84,7 @@ func TestMigration_CreditsWithEachPayment(t *testing.T) {
 	for ws, w := range workspaces {
 		want := before[ws]
 		if ws == "team-given-new" {
-			want += TeamCreditsPerEditor // the first use of the month
+			want += TeamMonthlyCredits // the first use of the month
 		}
 		assert.Equal(t, want, balance(ws), ws)
 		if w.month == none {
@@ -108,7 +108,7 @@ func TestMigration_CreditsWithEachPayment(t *testing.T) {
 	// that is due gives the credits of its period.
 	pay := func(ws, sub string, from, to time.Time) bool {
 		granted, err := store.GrantPaidCredits(ctx, PaidCredits{
-			InvoiceID: "in_" + ws + from.String(), WorkspaceID: ws, SubscriptionID: sub, From: from, Until: to, Period: TeamCreditsPerEditor,
+			InvoiceID: "in_" + ws + from.String(), WorkspaceID: ws, SubscriptionID: sub, From: from, Until: to, Credits: TeamMonthlyCredits,
 		})
 		require.NoError(t, err)
 		return granted
@@ -116,13 +116,13 @@ func TestMigration_CreditsWithEachPayment(t *testing.T) {
 	assert.False(t, pay("paying", "sub_paying", start, end))
 	assert.Equal(t, before["paying"], balance("paying"))
 	assert.True(t, pay("paying", "sub_paying", end, end.AddDate(0, 1, 0)))
-	assert.Equal(t, int64(TeamCreditsPerEditor+5+5000), balance("paying"))
+	assert.Equal(t, int64(TeamMonthlyCredits+5+5000), balance("paying"))
 	assert.True(t, pay("payment-due", "sub_due", start, end))
-	assert.Equal(t, int64(TeamCreditsPerEditor), balance("payment-due"))
+	assert.Equal(t, int64(TeamMonthlyCredits), balance("payment-due"))
 
 	// A plan that was given has the credits of the next month as before.
 	agePlanAllocation(t, store, "team-given")
-	assert.Equal(t, int64(TeamCreditsPerEditor), balance("team-given"))
+	assert.Equal(t, int64(TeamMonthlyCredits), balance("team-given"))
 	agePlanAllocation(t, store, "enterprise")
 	assert.Equal(t, UnlimitedCredits+5000, balance("enterprise"))
 }

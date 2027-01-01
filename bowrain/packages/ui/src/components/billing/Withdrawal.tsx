@@ -83,7 +83,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export interface WithdrawRowsProps {
-  /** Purchases of seats or of credits. EndPlanDialog has the one of the plan. */
+  /** Purchases of credits. EndPlanDialog has the one of the plan. */
   purchases: Purchase[];
   user?: Withdrawer;
   busy: boolean;
@@ -137,11 +137,7 @@ export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRows
             <DialogHeader>
               <DialogTitle>{t("Withdraw from this purchase?")}</DialogTitle>
               <DialogDescription>
-                {chosen.kind === "seats"
-                  ? t(
-                      "The seats and what is left of their credits are removed now. Your subscription goes on.",
-                    )
-                  : t("What is left of the credits is removed now. Your plan stays as it is.")}
+                {t("What is left of the credits is removed now. Your plan stays as it is.")}
               </DialogDescription>
             </DialogHeader>
             <WithdrawalFacts purchase={chosen} user={user} />
@@ -170,16 +166,10 @@ export function WithdrawRows({ purchases, user, busy, onWithdraw }: WithdrawRows
 export function purchaseText(purchase: Purchase): string {
   switch (purchase.kind) {
     case "trial":
-    case "plan":
       // After its first payment, a trial is a plan like any other.
-      if (purchase.kind === "trial" && purchase.paid === 0) return t("Trial of Team");
-      return t("{count, plural, one {Team, # seat} other {Team, # seats}}", {
-        count: purchase.seats,
-      });
-    case "seats":
-      return t("{count, plural, one {# added seat} other {# added seats}}", {
-        count: purchase.seats,
-      });
+      return purchase.paid === 0 ? t("Trial of Team") : "Team";
+    case "plan":
+      return "Team";
     case "credit_pack":
       return t("{credits} credits", { credits: formatCredits(purchase.credits) });
   }

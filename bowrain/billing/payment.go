@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/stripe/stripe-go/v87"
 
@@ -28,11 +27,9 @@ type PaymentRequest struct {
 	Kind        PaymentKind
 	WorkspaceID string
 	CustomerID  string
-	// Plan, PriceID and Seats are for PayPlan, and PriceID for
-	// PayCredits too.
+	// Plan and PriceID are for PayPlan, and PriceID for PayCredits too.
 	Plan    Plan
 	PriceID string
-	Seats   int
 	// TrialDays starts the plan with a trial. The form states its length and the first
 	// payment after it.
 	TrialDays int
@@ -49,7 +46,7 @@ type PaymentForm struct {
 
 // errHasPlan is returned for the first payment of a plan when the workspace
 // pays for one.
-var errHasPlan = refusal.New("the workspace has a paid plan. Change that plan instead")
+var errHasPlan = refusal.New("the workspace has a paid plan already")
 
 // OpenPaymentForm creates the Checkout session of a payment form.
 //
@@ -75,8 +72,8 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 		if len(subs) > 0 {
 			return PaymentForm{}, errPaymentInProgress
 		}
-		metadata = planMetadata(req.WorkspaceID, req.Plan, req.Seats)
-		params = subscriptionSession(req.PriceID, int64(req.Seats), req.TrialDays, metadata)
+		metadata = planMetadata(req.WorkspaceID, req.Plan)
+		params = subscriptionSession(req.PriceID, req.TrialDays, metadata)
 	case PayCredits:
 		metadata["type"] = string(PayCredits)
 		params = paymentSession(req.PriceID)
@@ -98,13 +95,12 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 }
 
 // planMetadata is on the Checkout session of a plan and on its subscription. The
-// checkout.session.completed webhook applies the plan and the seats from it when
-// it cannot read the subscription.
-func planMetadata(workspaceID string, plan Plan, seats int) map[string]string {
+// checkout.session.completed webhook applies the plan from it when it cannot read the
+// subscription.
+func planMetadata(workspaceID string, plan Plan) map[string]string {
 	return map[string]string{
 		"workspace_id": workspaceID,
 		"plan":         string(plan),
-		"seats":        strconv.Itoa(seats),
 	}
 }
 
@@ -206,11 +202,6 @@ func (c *StripeClient) UseCard(ctx context.Context, sessionID, subscriptionID st
 		if err := c.detachOther(ctx, old, card); err != nil {
 			return PaymentOutcome{}, err
 		}
-	}
-	// The invoice of a waiting change is paid when the owner asks for the change
-	// again, never by a new card.
-	if sub.PendingUpdate != nil {
-		return done, nil
 	}
 	return c.payLatest(ctx, sub)
 }

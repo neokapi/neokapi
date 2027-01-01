@@ -132,7 +132,6 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 		result["status"] = sub.Status
 		result["stripe_customer_id"] = nilIfEmpty(sub.StripeCustomerID)
 		result["stripe_subscription_id"] = nilIfEmpty(sub.StripeSubscriptionID)
-		result["seat_count"] = sub.SeatCount
 		result["stripe_sandbox"] = sub.Sandbox
 		result["created_at"] = sub.CreatedAt.Format(time.RFC3339)
 		if !sub.CurrentPeriodStart.IsZero() {
@@ -350,7 +349,6 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 			WorkspaceID: wsID,
 			Plan:        plan,
 			Status:      "active",
-			SeatCount:   1,
 		}
 	} else {
 		sub.Plan = plan
@@ -381,7 +379,6 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
-	s.CheckEditorSeats(ctx, wsID)
 	// Work that was held while the workspace was read-only goes on.
 	s.releaseWorkspaceBudgetHolds(ctx, wsID)
 
@@ -844,17 +841,9 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 		return notFoundOr(c, err, "user")
 	}
 
-	// An administrator of the platform is held to the plan's editors as well, and
-	// gives the workspace another plan first.
-	workspace, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil {
+	if _, err := s.AuthStore.GetWorkspace(ctx, wsID); err != nil {
 		return notFoundOr(c, err, "workspace")
 	}
-	release, err := s.takeSeats(ctx, wsID, workspace.Plan, func(st *staffing) { st.access.Members[req.UserID] = role })
-	if err != nil {
-		return seatsRefused(c, wsID, err)
-	}
-	defer release()
 
 	// Update the role of a person who is already a member.
 	if existing, err := s.AuthStore.GetMembership(ctx, wsID, req.UserID); err == nil && existing != nil {

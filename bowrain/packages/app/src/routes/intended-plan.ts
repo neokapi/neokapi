@@ -1,8 +1,7 @@
 /**
  * Plan passthrough from the landing page. A visitor who clicks "Start free
  * trial" on the paid plan arrives at the app root with `?plan=<id>`, and the app
- * opens the billing page after signup. There is no seat count in it: the page
- * starts with a seat for each editor that the workspace has.
+ * opens the billing page after signup.
  *
  * The plan must survive the OIDC round-trip: a brand-new visitor hits the app
  * unauthenticated, bounces to the identity provider, and returns to `/` with the

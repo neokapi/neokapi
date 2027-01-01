@@ -4,10 +4,8 @@ import {
   billingAccountFromServer,
   billingInvoiceFromServer,
   createBowrainClient,
-  editorSeatsFromServer,
   paymentOutcomeFromServer,
-  planChangePreviewFromServer,
-  planChangeToServer,
+  planPreviewFromServer,
 } from "../src/index.ts";
 
 // The bodies are those of the server's routes under /billing
@@ -15,142 +13,90 @@ import {
 
 const preview = {
   plan: "team" as const,
-  seats: 3,
-  at_once: true,
   starts_at: "2027-01-16T10:00:00Z",
-  due_now: 1984,
-  credit: 0,
-  credits_now: 1_500_000,
-  monthly_credits: 9_000_000,
-  amount: 6000,
+  due_now: 4900,
+  credits_now: 2_000_000,
+  monthly_credits: 2_000_000,
+  amount: 4900,
   currency: "usd",
-  proration_date: 1800093600,
 };
 
 describe("the paid plan of a workspace", () => {
-  it("has the price, the next payment, the card and a planned change", () => {
+  it("has the price, the next payment, the card and the day it ends", () => {
     expect(
       billingAccountFromServer({
         subscription: {
           plan: "team",
           status: "active",
-          seats: 3,
-          amount: 6000,
+          amount: 4900,
           currency: "usd",
           period_end: "2027-02-01T00:00:00Z",
-          next_payment: { at: "2027-02-01T00:00:00Z", amount: 4000 },
+          next_payment: { at: "2027-02-01T00:00:00Z", amount: 6125 },
           cancel_at: null,
-          scheduled: { plan: "team", seats: 2, amount: 4000, at: "2027-02-01T00:00:00Z" },
-          waiting: null,
           open_invoice: null,
         },
         card: { brand: "visa", last4: "4242", exp_month: 4, exp_year: 2030 },
-        editors: 2,
       }),
     ).toEqual({
       subscription: {
         plan: "team",
         status: "active",
-        seats: 3,
-        amount: 6000,
+        amount: 4900,
         currency: "usd",
         periodEnd: "2027-02-01T00:00:00Z",
-        nextPayment: { at: "2027-02-01T00:00:00Z", amount: 4000 },
-        scheduled: { plan: "team", seats: 2, amount: 4000, at: "2027-02-01T00:00:00Z" },
+        nextPayment: { at: "2027-02-01T00:00:00Z", amount: 6125 },
       },
       card: { brand: "visa", last4: "4242", expMonth: 4, expYear: 2030 },
-      editors: 2,
     });
   });
 
-  it("has the open invoice and a change that waits for its payment", () => {
+  it("has the open invoice, and the day a cancelled plan ends", () => {
     const account = billingAccountFromServer({
       subscription: {
         plan: "team",
         status: "past_due",
-        seats: 1,
-        amount: 2000,
+        amount: 4900,
         currency: "usd",
-        waiting: { plan: "team", seats: 2, amount: 4000, expires_at: "2027-01-17T09:00:00Z" },
-        open_invoice: { amount: 2000, confirm: true },
+        cancel_at: "2027-02-01T00:00:00Z",
+        open_invoice: { amount: 6125, confirm: true },
       },
     });
-    expect(account.subscription?.openInvoice).toEqual({ amount: 2000, confirm: true });
-    expect(account.subscription?.waiting).toEqual({
-      plan: "team",
-      seats: 2,
-      amount: 4000,
-      expiresAt: "2027-01-17T09:00:00Z",
-    });
+    expect(account.subscription?.openInvoice).toEqual({ amount: 6125, confirm: true });
+    expect(account.subscription?.cancelAt).toBe("2027-02-01T00:00:00Z");
     expect(account.card).toBeUndefined();
   });
 
   it("is empty for a workspace that pays for nothing", () => {
-    expect(billingAccountFromServer({ subscription: null, card: null, editors: 1 })).toEqual({
+    expect(billingAccountFromServer({ subscription: null, card: null })).toEqual({
       subscription: undefined,
       card: undefined,
-      editors: 1,
     });
   });
 });
 
-describe("the editors", () => {
-  it("have the role that makes each of them one", () => {
-    expect(
-      editorSeatsFromServer({
-        editors: [
-          { user_id: "u-1", name: "Mika", role: "owner", projects: [] },
-          {
-            user_id: "u-2",
-            name: "Tove",
-            projects: [
-              { project_id: "p-1", project_name: "Website", role: "Project Admin", team: "Brand" },
-            ],
-          },
-        ],
-        limit: -1,
-        paid_seats: 3,
-        planned_seats: 2,
-        trial: false,
-        roles: ["owner", "admin"],
-      }),
-    ).toEqual({
-      editors: [
-        { userId: "u-1", name: "Mika", role: "owner", projects: [] },
-        {
-          userId: "u-2",
-          name: "Tove",
-          projects: [
-            { projectId: "p-1", projectName: "Website", role: "Project Admin", team: "Brand" },
-          ],
-        },
-      ],
-      paidSeats: 3,
-      plannedSeats: 2,
-      trial: false,
-      roles: ["owner", "admin"],
-    });
-  });
-});
-
-describe("a change of the plan", () => {
-  it("is confirmed with the amount and the time of its preview", () => {
-    const confirmed = planChangePreviewFromServer(preview);
-    expect(confirmed).toMatchObject({ atOnce: true, dueNow: 1984, amount: 6000 });
-    expect(planChangeToServer(confirmed)).toEqual({
+describe("the first payment of a plan", () => {
+  it("has what is due today, the price and the credits", () => {
+    expect(planPreviewFromServer(preview)).toEqual({
       plan: "team",
-      seats: 3,
-      proration_date: 1800093600,
-      due_now: 1984,
+      startsAt: "2027-01-16T10:00:00Z",
+      dueNow: 4900,
+      amount: 4900,
+      currency: "usd",
+      creditsNow: 2_000_000,
+      monthlyCredits: 2_000_000,
+      trialEndsAt: undefined,
     });
   });
 
-  it("has the credits it adds and the credit it uses", () => {
-    expect(planChangePreviewFromServer({ ...preview, credit_used: 200 })).toMatchObject({
-      creditUsed: 200,
-      creditsNow: 1_500_000,
-      monthlyCredits: 9_000_000,
-    });
+  it("is on the day a trial ends", () => {
+    expect(
+      planPreviewFromServer({
+        ...preview,
+        due_now: 0,
+        credits_now: 200_000,
+        trial_ends_at: "2027-01-30T10:00:00Z",
+      }),
+    ).toMatchObject({ dueNow: 0, amount: 4900, trialEndsAt: "2027-01-30T10:00:00Z" });
   });
 
   it("gives the secret for the confirmation of the bank", () => {
@@ -209,8 +155,8 @@ describe("the client", () => {
   const at = (path: string) => `https://bowrain.example/api/v1/acme/billing/${path}`;
 
   it("reads the paid plan and the invoices", async () => {
-    const account = recording({ subscription: null, card: null, editors: 1 });
-    expect(await account.client.billingAccount("acme")).toMatchObject({ editors: 1 });
+    const account = recording({ subscription: null, card: { brand: "visa" } });
+    expect(await account.client.billingAccount("acme")).toMatchObject({ card: { brand: "visa" } });
     expect(account.request()).toMatchObject({ url: at("account"), method: "GET" });
 
     const invoices = recording({ invoices: [] });
@@ -218,33 +164,10 @@ describe("the client", () => {
     expect(invoices.request()).toMatchObject({ url: at("invoices"), method: "GET" });
   });
 
-  it("reads the editors", async () => {
-    const seats = recording({ editors: [], paid_seats: 2, trial: false, roles: [] });
-    expect(await seats.client.editorSeats("acme")).toEqual({
-      editors: [],
-      paidSeats: 2,
-      trial: false,
-      roles: [],
-    });
-    expect(seats.request()).toMatchObject({ url: at("editors"), method: "GET" });
-  });
-
-  it("previews a change and makes it", async () => {
-    const first = recording(preview);
-    const got = await first.client.previewPlanChange("acme", { plan: "team", seats: 3 });
-    expect(first.request()).toEqual({
-      url: at("preview"),
-      method: "POST",
-      body: { plan: "team", seats: 3 },
-    });
-
-    const second = recording({ status: "done" });
-    expect(await second.client.changePlan("acme", got, true)).toMatchObject({ status: "done" });
-    expect(second.request()).toEqual({
-      url: at("change"),
-      method: "POST",
-      body: planChangeToServer(got, true),
-    });
+  it("previews a plan", async () => {
+    const { client, request } = recording(preview);
+    expect(await client.previewPlan("acme", "team")).toMatchObject({ dueNow: 4900 });
+    expect(request()).toEqual({ url: at("preview"), method: "POST", body: { plan: "team" } });
   });
 
   it.each([
@@ -259,7 +182,7 @@ describe("the client", () => {
 
   it("opens a payment form and finishes it", async () => {
     const open = recording({ id: "cs_1", client_secret: "cs_1_secret" });
-    const request = { kind: "plan", plan: "team", seats: 2 } as const;
+    const request = { kind: "plan", plan: "team" } as const;
     expect(
       await open.client.openPayment("acme", request, "https://app.example/billing", true),
     ).toEqual({

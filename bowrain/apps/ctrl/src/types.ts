@@ -26,7 +26,6 @@ export interface AdminWorkspaceDetail extends AdminWorkspace {
   current_period_start: string | null;
   current_period_end: string | null;
   cancel_at: string | null;
-  seat_count: number;
   members: WorkspaceMember[];
   recent_activity: ActivityEntry[];
 }
@@ -140,7 +139,6 @@ export interface UpsellOpportunity {
 
 export type UpsellSignal =
   | "credit_exhaustion"
-  | "seat_pressure"
   | "feature_gate_hits"
   | "high_usage"
   | "trial_expiring"

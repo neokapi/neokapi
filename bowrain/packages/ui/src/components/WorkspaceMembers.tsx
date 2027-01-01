@@ -7,6 +7,7 @@ import {
   Card,
   Select,
   SelectContent,
+  SelectItem,
   SelectTrigger,
   SelectValue,
   RowsShape,
@@ -14,11 +15,9 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
 import { memberLabel, useWorkspaceMembers } from "../hooks/useMembersApi";
-import { useWorkspacePermissions } from "../hooks/useWorkspacePermissions";
+import { usePermissionsChanged, useWorkspacePermissions } from "../hooks/useWorkspacePermissions";
 import type { Membership, Workspace } from "../types/api";
 import { ErrorNotice } from "../errors";
-import { RoleItem } from "./billing/SeatChoice";
-import { seatCost, useSeatPrice, useSeatsChanged } from "./billing/seatPrice";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HandOverDialog } from "./HandOverDialog";
 import { SettingsSection } from "./SettingsSection";
@@ -55,26 +54,20 @@ export function WorkspaceMembers({
   const isOwner = workspace.role === "owner";
   const manages = isOwner || workspace.role === "admin";
 
-  const seats = useSeatPrice(manages ? workspace.slug : "");
   const { data: may } = useWorkspacePermissions();
-  const seatsChanged = useSeatsChanged(workspace.slug);
-  // A read-only workspace accepts no change of a role, unless it has too many editors.
-  // Its owner can hand it over.
-  const readOnly = !!may?.read_only && may.read_only.reason !== "too_many_editors";
+  const permissionsChanged = usePermissionsChanged(workspace.slug);
+  // A read-only workspace accepts no change of a role. Its owner can hand it over.
+  const readOnly = !!may?.read_only;
   const handsOver = isOwner && readOnly;
   const rolesFor = (m: Membership) =>
     (Object.keys(labels) as Role[]).filter(
       (role) => role === m.role || (role === "owner" ? isOwner : !readOnly),
     );
-  const costOf = (role: Role, userId: string) => {
-    if (role === "owner" && handsOver) return t("Hands over the workspace");
-    return seats?.seats.roles.includes(role) ? seatCost(seats, userId) : undefined;
-  };
 
   const settled = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["members", workspace.slug] }),
-      seatsChanged(),
+      permissionsChanged(),
     ]);
   const changeRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: Role }) =>
@@ -154,12 +147,16 @@ export function WorkspaceMembers({
                       </SelectTrigger>
                       <SelectContent>
                         {rolesFor(m).map((role) => (
-                          <RoleItem
-                            key={role}
-                            value={role}
-                            label={labels[role]}
-                            cost={costOf(role, m.user_id)}
-                          />
+                          <SelectItem key={role} value={role} textValue={labels[role]}>
+                            <span className="flex flex-col items-start">
+                              <span>{labels[role]}</span>
+                              {role === "owner" && handsOver && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  {t("Hands over the workspace")}
+                                </span>
+                              )}
+                            </span>
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>

@@ -19,7 +19,7 @@ type PlanId = "team" | "enterprise";
 
 type PlanFacts = (typeof plansCatalog.plans)[number];
 
-/** Compact human credits: 200000 → "200K", 3_000_000 → "3M". */
+/** Compact human credits: 200000 → "200K", 2_000_000 → "2M". */
 function formatCredits(n: number): string {
   if (n >= 1_000_000) return `${n / 1_000_000}M`;
   if (n >= 1_000) return `${n / 1_000}K`;
@@ -48,16 +48,14 @@ const MARKETING: Record<PlanId, Marketing> = {
     icon: Users,
     name: t("Team"),
     description: t("For one person or a whole team, with connectors and automation."),
-    priceNote: t("per seat per month"),
+    priceNote: t("a month for each workspace"),
     cta: t("Start your trial"),
     // A new account is in the trial at once, so the link has no plan to pay for.
     ctaHref: SIGNUP_URL,
     featured: true,
     features: (f) => [
-      t(
-        "Only editors take a seat: they may change the voice and the terms. Translators, reviewers and everybody else are free",
-      ),
-      t("{credits} AI credits per seat each month, shared by the workspace", {
+      t("Everyone included, with no price per person"),
+      t("{credits} AI credits each month, shared by the workspace", {
         credits: formatCredits(f.monthlyCredits),
       }),
       t("Up to {markets} markets across {brands} brands", {
@@ -84,7 +82,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     ctaHref: `mailto:${CONTACT_EMAIL}`,
     features: () => [
       t("Everything in Team, plus:"),
-      t("Unlimited markets, brands and editors"),
+      t("Unlimited markets and brands"),
       t("Additional AI credits"),
       t("SSO / SAML"),
       t("Audit trails"),

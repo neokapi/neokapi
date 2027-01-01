@@ -270,11 +270,6 @@ func (s *Server) HandleRestoreProject(c *echo.Context) error {
 	}
 
 	pid := projectParam(c)
-	release, err := s.guardEditors(c, func(st *staffing) { st.projects = append(st.projects, pid) })
-	if err != nil {
-		return err
-	}
-	defer release()
 	if err := s.ContentStore.RestoreProject(c.Request().Context(), pid); err != nil {
 		return notFoundOr(c, err, "project")
 	}

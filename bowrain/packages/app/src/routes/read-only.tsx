@@ -8,7 +8,6 @@ import {
   hasTrialOffer,
   readOnlyPhrase,
   useApi,
-  useSeatPrice,
   workspacePermissionsQueryOptions,
   type Workspace,
 } from "@neokapi/ui";
@@ -42,38 +41,29 @@ export function ReadOnlyStrip({ workspace }: { workspace: Workspace }) {
     ...billingPlansQueryOptions(useApi(), workspace.slug),
     enabled: startsTrial,
   });
-  const editors = useSeatPrice(startsTrial ? workspace.slug : "")?.seats.editors.length;
   const web = usePlatform().kind === "web";
   if (!why || (offered && plans.isPending)) return null;
   const billing = `/${workspace.slug}/settings/billing`;
-  const people = `/${workspace.slug}/settings/people`;
   const params = { workspace: workspace.slug };
   const openBilling = () => void navigate({ to: "/$workspace/settings/billing", params });
   // The offer has the price and the dates, so the owner goes on to the card.
-  const seatsToPay =
-    web && plans.data?.publishable_key && editors
-      ? Math.max(editors, plans.data.plans.find((p) => p.per_seat)?.min_seats ?? 1)
-      : undefined;
-  const subscribe = seatsToPay
+  const pays = web && plans.data?.publishable_key;
+  const subscribe = pays
     ? () =>
         void navigate({
           to: "/$workspace/settings/billing/pay",
           params,
-          search: { seats: seatsToPay },
+          search: { plan: "team" },
         })
     : openBilling;
-  const openPeople = () => void navigate({ to: "/$workspace/settings/people", params });
   if (offered && plans.data && hasTrialOffer(plans.data)) {
     return <TrialOffer plans={plans.data} onStart={subscribe} />;
   }
   return (
     <ReadOnlyNotice
       reason={why.reason}
-      editors={why.editors}
-      seats={why.seats}
       owner={owner}
       onSubscribe={pathname === billing ? undefined : subscribe}
-      onOpenPeople={pathname === people ? undefined : openPeople}
     />
   );
 }

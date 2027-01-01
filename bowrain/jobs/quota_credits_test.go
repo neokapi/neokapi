@@ -33,11 +33,11 @@ func TestMonthlyCeiling_CallsThatCreditsPayFor(t *testing.T) {
 		ownLimit int64
 		used     int64
 	}{
-		{name: "team", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "active", SeatCount: 5}, credits: 15_000_000, used: own},
-		{name: "team-without-credits", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "active", SeatCount: 5, StripeSubscriptionID: "sub_1"}, used: paid + own},
-		{name: "team-with-a-limit", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "active", SeatCount: 5}, credits: 15_000_000, ownLimit: 30_000_000, used: paid + own},
-		{name: "trial", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "trialing", SeatCount: 1}, credits: billing.FreeTrialGrantCredits, used: own},
-		{name: "enterprise", sub: &billing.Subscription{Plan: billing.PlanEnterprise, Status: "active", SeatCount: 1}, credits: 1_000, used: paid + own},
+		{name: "team", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "active"}, credits: 15_000_000, used: own},
+		{name: "team-without-credits", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "active", StripeSubscriptionID: "sub_1"}, used: paid + own},
+		{name: "team-with-a-limit", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "active"}, credits: 15_000_000, ownLimit: 30_000_000, used: paid + own},
+		{name: "trial", sub: &billing.Subscription{Plan: billing.PlanTeam, Status: "trialing"}, credits: billing.FreeTrialGrantCredits, used: own},
+		{name: "enterprise", sub: &billing.Subscription{Plan: billing.PlanEnterprise, Status: "active"}, credits: 1_000, used: paid + own},
 		{name: "no-plan", used: paid + own},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,12 +99,12 @@ func TestMonthlyCeiling_CallsThatCreditsPayFor(t *testing.T) {
 
 // A team that has used more than the default ceiling goes on while it has credits. On
 // a key of its own, the ceiling stops its work.
-func TestMonthlyCeiling_ATeamWithManySeats(t *testing.T) {
+func TestMonthlyCeiling_ATeamWithCredits(t *testing.T) {
 	f := newBillingWorkerFixture(t)
 	f.quota.LeaveOutPaidCalls(f.billing)
 	storekeytest.Workspace(t, f.db, "ws-team", "acme-ws-team")
 	require.NoError(t, f.billing.UpsertSubscription(t.Context(), &billing.Subscription{
-		WorkspaceID: "ws-team", Plan: billing.PlanTeam, Status: "active", SeatCount: 5,
+		WorkspaceID: "ws-team", Plan: billing.PlanTeam, Status: "active",
 	}))
 	_, err := f.billing.GrantTrialCredits(t.Context(), "ws-team", 15_000_000)
 	require.NoError(t, err)

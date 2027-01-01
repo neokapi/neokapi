@@ -33,12 +33,8 @@ func (c *StripeClient) EndCustomer(ctx context.Context, customerID string) error
 		return err
 	}
 	for _, sub := range subs {
-		// A change that is planned for the end of the period goes first, as in
-		// CancelPlan.
-		if sub.ScheduleID != "" {
-			if err := c.release(ctx, sub.ScheduleID); err != nil {
-				return err
-			}
+		if err := c.releaseSchedule(ctx, sub); err != nil {
+			return err
 		}
 		if _, err := c.sc.V1Subscriptions.Cancel(ctx, sub.ID, nil); err != nil && !missingInStripe(err) {
 			return fmt.Errorf("end the subscription %s: %w", sub.ID, err)

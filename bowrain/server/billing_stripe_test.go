@@ -40,7 +40,7 @@ func newStripeWorkspace(t *testing.T) *stripeWorkspace {
 	srv.BillingStore = store
 	account := stripetest.New()
 	t.Cleanup(account.Close)
-	account.AddPrice("price_team", "team", 2000)
+	account.AddPrice("price_team", "team", 4900)
 	account.AddPrice("price_credits", "", 500)
 	srv.Config.StripeTeamPriceID = "price_team"
 	srv.Config.StripeCreditPriceID = "price_credits"
@@ -110,9 +110,9 @@ func answerOf(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return got
 }
 
-// A workspace buys Team and then another seat. It has one subscription from the
-// start to the end, also when a late event for an ended one arrives.
-func TestBilling_ChangeOfPlanKeepsOneSubscription(t *testing.T) {
+// A workspace that has bought Team has one subscription from the start to the end, also
+// when its owner opens the checkout again and a late event for an ended one arrives.
+func TestBilling_OneSubscription(t *testing.T) {
 	w := newStripeWorkspace(t)
 
 	first := answerOf(t, w.checkout(t, "team"))
@@ -130,13 +130,11 @@ func TestBilling_ChangeOfPlanKeepsOneSubscription(t *testing.T) {
 	})
 	require.Equal(t, billing.PlanTeam, w.subscription(t).Plan)
 
-	second := answerOf(t, w.call(t, http.MethodPost, "checkout", `{"plan":"team","seats":2,"start_now":true,"success_url":"https://app.test/ok"}`))
+	second := answerOf(t, w.checkout(t, "team"))
 	assert.Equal(t, "manage", second["kind"])
 	assert.Contains(t, second["checkout_url"], "billing.stripe.com")
 	assert.Len(t, w.stripe.All("checkout/sessions"), 1, "no second subscription is for sale")
 
-	// The seats change in Bowrain, and Stripe sends the event.
-	w.stripe.Update(sub, stripetest.Subscription(customer, w.id, "price_team", "team", 2, "active"))
 	w.event(t, "evt_2", "customer.subscription.updated", w.stripe.Get(sub))
 	old := stripetest.Subscription(customer, w.id, "price_team", "team", 1, "canceled")
 	old["id"] = w.stripe.Create("subscriptions", old)
@@ -144,7 +142,6 @@ func TestBilling_ChangeOfPlanKeepsOneSubscription(t *testing.T) {
 
 	got := w.subscription(t)
 	assert.Equal(t, billing.PlanTeam, got.Plan)
-	assert.Equal(t, 2, got.SeatCount)
 	assert.Equal(t, sub, got.StripeSubscriptionID)
 	ws, err := w.AuthStore.GetWorkspace(t.Context(), w.id)
 	require.NoError(t, err)

@@ -10,17 +10,17 @@ import {
 } from "../components/billing/PaymentPage";
 import type { PaymentFormProps } from "../components/billing/PaymentSteps";
 import { formLook } from "../components/billing/formLook";
-import { plans, previewOf, trialPreview } from "../stories/billing/billingFixtures";
+import { planPreview, plans, trialPreview } from "../stories/billing/billingFixtures";
 
 const trial: Order = {
   kind: "plan",
   name: "Team",
-  preview: await trialPreview({ plan: "team", seats: 1 }),
+  preview: await trialPreview("team"),
 };
 const team: Order = {
   kind: "plan",
   name: "Team",
-  preview: await previewOf()({ plan: "team", seats: 3 }),
+  preview: await planPreview("team"),
 };
 const credits: Order = { kind: "credit_pack", pack: plans.credit_pack };
 
@@ -60,11 +60,11 @@ describe("the payment page", () => {
     show(trial);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Start your trial");
     const summary = screen.getByTestId("order-summary");
-    expect(summary).toHaveTextContent("Team1 seat");
+    expect(summary).toHaveTextContent("TeamThe whole workspace, everyone included");
     expect(summary).toHaveTextContent(
-      "Today$0.00From January 24, 2027$20.00 a month plus VATCancel before then and pay nothing",
+      "Today$0.00From January 24, 2027$49.00 a month plus VATCancel before then and pay nothing",
     );
-    expect(summary).toHaveTextContent("AI credits today200KAI credits each month3M");
+    expect(summary).toHaveTextContent("AI credits today200KAI credits each month2M");
     expect(summary).toHaveTextContent("Payment and receiptLink, a company of Stripe");
   });
 
@@ -72,7 +72,7 @@ describe("the payment page", () => {
     show(team);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Subscribe to Team");
     expect(screen.getByTestId("order-summary")).toHaveTextContent(
-      "Team3 seatsToday$60.00 plus VATEach month$60.00 plus VAT",
+      "Today$49.00 plus VATEach month$49.00 plus VAT",
     );
   });
 
@@ -80,7 +80,7 @@ describe("the payment page", () => {
     show(credits);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Buy credits");
     expect(screen.getByTestId("order-summary")).toHaveTextContent(
-      "AI credits500KToday$5.00 plus VATOne paymentExpiryNever",
+      "AI credits1MToday$15.00 plus VATOne paymentExpiryNever",
     );
   });
 

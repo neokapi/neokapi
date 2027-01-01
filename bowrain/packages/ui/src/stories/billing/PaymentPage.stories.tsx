@@ -2,13 +2,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { PaymentPage, type Order } from "../../components/billing/PaymentPage";
 import { NetworkError } from "../../errors";
-import { plans, previewOf, trialPreview } from "./billingFixtures";
+import { planPreview, plans, trialPreview } from "./billingFixtures";
 import { FormOfStripe } from "./FormOfStripe";
 
 const trial: Order = {
   kind: "plan",
   name: "Team",
-  preview: await trialPreview({ plan: "team", seats: 1 }),
+  preview: await trialPreview("team"),
 };
 
 const meta: Meta<typeof PaymentPage> = {
@@ -45,7 +45,7 @@ export const SubscribeToTeam: Story = {
     order: {
       kind: "plan",
       name: "Team",
-      preview: await previewOf()({ plan: "team", seats: 3 }),
+      preview: await planPreview("team"),
     },
   },
 };

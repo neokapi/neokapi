@@ -214,14 +214,7 @@ export function WorkspaceDetailRoute() {
         </div>
         <div className="rounded-lg border p-4 space-y-1">
           <p className="text-sm text-muted-foreground">Members</p>
-          <p className="text-lg font-semibold">
-            {workspace.member_count ?? 0}
-            {workspace.seat_count === -1
-              ? " / unlimited"
-              : workspace.seat_count > 0
-                ? ` / ${workspace.seat_count}`
-                : ""}
-          </p>
+          <p className="text-lg font-semibold">{workspace.member_count ?? 0}</p>
         </div>
         <div className="rounded-lg border p-4 space-y-1">
           <p className="text-sm text-muted-foreground">Created</p>

@@ -17,7 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 )
 
-func subscriptionEvent(t *testing.T, eventType stripe.EventType, id, plan string, quantity int64, status stripe.SubscriptionStatus) stripe.Event {
+func subscriptionEvent(t *testing.T, eventType stripe.EventType, id, plan string, status stripe.SubscriptionStatus) stripe.Event {
 	t.Helper()
 	raw, err := json.Marshal(stripe.Subscription{
 		ID:       id,
@@ -25,7 +25,7 @@ func subscriptionEvent(t *testing.T, eventType stripe.EventType, id, plan string
 		Status:   status,
 		Metadata: map[string]string{"workspace_id": "ws-1"},
 		Items: &stripe.SubscriptionItemList{Data: []*stripe.SubscriptionItem{{
-			Quantity: quantity,
+			Quantity: 1,
 			Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": plan}},
 		}}},
 	})
@@ -44,12 +44,12 @@ func (r *recordingStore) current() Subscription { return *r.upsertedSubs[len(r.u
 // An event for a subscription that is not the workspace's current one leaves the
 // workspace as it is.
 func TestWebhook_AnotherSubscriptionChangesNothing(t *testing.T) {
-	team := Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_team", SeatCount: 4}
+	team := Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_team"}
 
 	for name, event := range map[string]stripe.Event{
-		"its end":       subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", 1, stripe.SubscriptionStatusCanceled),
-		"its renewal":   subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", 1, stripe.SubscriptionStatusActive),
-		"its creation":  subscriptionEvent(t, "customer.subscription.created", "sub_old", "team", 1, stripe.SubscriptionStatusActive),
+		"its end":       subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", stripe.SubscriptionStatusCanceled),
+		"its renewal":   subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", stripe.SubscriptionStatusActive),
+		"its creation":  subscriptionEvent(t, "customer.subscription.created", "sub_old", "team", stripe.SubscriptionStatusActive),
 		"a failed bill": failedInvoice(t, "sub_old"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -105,8 +105,8 @@ func newAccount(t *testing.T, stored Subscription) *account {
 }
 
 // subscribe adds a subscription to the customer in Stripe.
-func (a *account) subscribe(id, plan string, seats int, status string) {
-	sub := stripetest.Subscription("cus_1", "ws-1", "price_"+plan, plan, seats, status)
+func (a *account) subscribe(id, plan, status string) {
+	sub := stripetest.Subscription("cus_1", "ws-1", "price_"+plan, plan, 1, status)
 	sub["id"] = id
 	a.Create("subscriptions", sub)
 }
@@ -141,7 +141,7 @@ func TestPaymentThatNeedsAConfirmation_SendsOneEmail(t *testing.T) {
 			if tc.intent == "succeeded" {
 				status = "active"
 			}
-			a.subscribe("sub_1", "team", 1, status)
+			a.subscribe("sub_1", "team", status)
 			intent := a.Create("payment_intents", stripetest.Object{"object": "payment_intent", "status": tc.intent})
 			a.Update("in_1", stripetest.Object{"payments": stripetest.Object{"object": "list", "data": []any{stripetest.Object{
 				"object": "invoice_payment", "is_default": true, "payment": stripetest.Object{"type": "payment_intent", "payment_intent": intent},
@@ -161,13 +161,13 @@ func TestPaymentThatNeedsAConfirmation_SendsOneEmail(t *testing.T) {
 	}
 }
 
-func checkoutCompleted(t *testing.T, subscriptionID, plan, seats string) stripe.Event {
+func checkoutCompleted(t *testing.T, subscriptionID, plan string) stripe.Event {
 	t.Helper()
 	raw, err := json.Marshal(stripe.CheckoutSession{
 		ID:           "cs_1",
 		Customer:     &stripe.Customer{ID: "cus_1"},
 		Subscription: &stripe.Subscription{ID: subscriptionID},
-		Metadata:     map[string]string{"workspace_id": "ws-1", "plan": plan, "seats": seats},
+		Metadata:     map[string]string{"workspace_id": "ws-1", "plan": plan},
 	})
 	require.NoError(t, err)
 	return stripe.Event{Type: "checkout.session.completed", Data: &stripe.EventData{Raw: raw}}
@@ -179,16 +179,16 @@ func checkoutCompleted(t *testing.T, subscriptionID, plan, seats string) stripe.
 func TestWebhook_EveryOrderOfEventsGivesTheSameSubscription(t *testing.T) {
 	const active, incomplete = stripe.SubscriptionStatusActive, stripe.SubscriptionStatusIncomplete
 	events := []stripe.Event{
-		subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", 1, active),
-		subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", 1, stripe.SubscriptionStatusCanceled),
-		subscriptionEvent(t, "customer.subscription.created", "sub_team", "team", 2, incomplete),
-		checkoutCompleted(t, "sub_team", "team", "2"),
-		subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", 3, active),
+		subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", active),
+		subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", stripe.SubscriptionStatusCanceled),
+		subscriptionEvent(t, "customer.subscription.created", "sub_team", "team", incomplete),
+		checkoutCompleted(t, "sub_team", "team"),
+		subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", active),
 	}
 	for order := range permutations(len(events)) {
-		a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old", SeatCount: 1})
-		a.subscribe("sub_old", "team", 1, "canceled")
-		a.subscribe("sub_team", "team", 3, "active")
+		a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old"})
+		a.subscribe("sub_old", "team", "canceled")
+		a.subscribe("sub_team", "team", "active")
 		for _, i := range order {
 			a.deliver(t, events[i], events[i])
 		}
@@ -196,7 +196,6 @@ func TestWebhook_EveryOrderOfEventsGivesTheSameSubscription(t *testing.T) {
 		assert.Equal(t, PlanTeam, got.Plan, "order %v", order)
 		assert.Equal(t, "sub_team", got.StripeSubscriptionID, "order %v", order)
 		assert.Equal(t, "active", got.Status, "order %v", order)
-		assert.Equal(t, 3, got.SeatCount, "order %v", order)
 		assert.False(t, got.CurrentPeriodEnd.IsZero(), "order %v", order)
 		a.Close()
 	}
@@ -242,10 +241,10 @@ func TestWebhook_StatusOfTheCurrentSubscription(t *testing.T) {
 		{"canceled", PlanNone, ""},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
-			a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_team", SeatCount: 2})
-			a.subscribe("sub_team", "team", 2, tc.status)
+			a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_team"})
+			a.subscribe("sub_team", "team", tc.status)
 
-			a.deliver(t, subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", 2, "active"))
+			a.deliver(t, subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", "active"))
 
 			got := a.store.current()
 			assert.Equal(t, tc.plan, got.Plan)
@@ -261,11 +260,11 @@ func TestWebhook_StatusOfTheCurrentSubscription(t *testing.T) {
 func TestWebhook_FirstPaymentNotComplete(t *testing.T) {
 	for _, status := range []stripe.SubscriptionStatus{"incomplete", "incomplete_expired"} {
 		a := newAccount(t, Subscription{Plan: PlanTeam, Status: "trialing"})
-		a.subscribe("sub_team", "team", 2, string(status))
+		a.subscribe("sub_team", "team", string(status))
 
 		a.deliver(t,
-			subscriptionEvent(t, "customer.subscription.created", "sub_team", "team", 2, "active"),
-			subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", 2, status),
+			subscriptionEvent(t, "customer.subscription.created", "sub_team", "team", "active"),
+			subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", status),
 			failedInvoice(t, "sub_team"),
 		)
 
@@ -277,11 +276,11 @@ func TestWebhook_FirstPaymentNotComplete(t *testing.T) {
 // The end of the current subscription makes another one that has started the
 // current one, because the customer pays for it.
 func TestWebhook_EndOfTheCurrentSubscriptionMovesToTheOther(t *testing.T) {
-	a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old", SeatCount: 1})
-	a.subscribe("sub_old", "team", 1, "canceled")
-	a.subscribe("sub_team", "team", 4, "active")
+	a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old"})
+	a.subscribe("sub_old", "team", "canceled")
+	a.subscribe("sub_team", "team", "active")
 
-	a.deliver(t, subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", 1, "canceled"))
+	a.deliver(t, subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", "canceled"))
 
 	assert.Equal(t, "sub_team", a.store.current().StripeSubscriptionID)
 	assert.Equal(t, PlanTeam, a.store.current().Plan)
@@ -291,11 +290,11 @@ func TestWebhook_EndOfTheCurrentSubscriptionMovesToTheOther(t *testing.T) {
 // A second open subscription changes nothing in the workspace and is recorded for
 // the administrators, because the customer pays twice.
 func TestWebhook_SecondOpenSubscriptionIsRecorded(t *testing.T) {
-	a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old", SeatCount: 1})
-	a.subscribe("sub_old", "team", 1, "active")
-	a.subscribe("sub_team", "team", 4, "active")
+	a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old"})
+	a.subscribe("sub_old", "team", "active")
+	a.subscribe("sub_team", "team", "active")
 
-	a.deliver(t, checkoutCompleted(t, "sub_team", "team", "4"))
+	a.deliver(t, checkoutCompleted(t, "sub_team", "team"))
 
 	assert.Len(t, a.store.upsertedSubs, 1)
 	require.Len(t, a.store.recordedEvts, 1)
@@ -304,12 +303,11 @@ func TestWebhook_SecondOpenSubscriptionIsRecorded(t *testing.T) {
 }
 
 // A failed renewal sets the subscription past due and tells the owner. A failed
-// payment for a change of the plan leaves the subscription active, and the owner
-// saw it on the screen.
+// payment that leaves the subscription active sends nothing.
 func TestWebhook_FailedPayment(t *testing.T) {
 	for status, mails := range map[string]int{"past_due": 1, "active": 0} {
-		a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old", SeatCount: 1})
-		a.subscribe("sub_old", "team", 1, status)
+		a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old"})
+		a.subscribe("sub_old", "team", status)
 
 		a.deliver(t, failedInvoice(t, "sub_old"))
 
@@ -323,11 +321,11 @@ func TestWebhook_FailedPayment(t *testing.T) {
 // arrives late.
 func TestWebhook_GivenPlanStaysAfterALateEvent(t *testing.T) {
 	a := newAccount(t, Subscription{Plan: PlanEnterprise, Status: "active"})
-	a.subscribe("sub_old", "team", 1, "canceled")
+	a.subscribe("sub_old", "team", "canceled")
 
 	a.deliver(t,
-		subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", 1, "active"),
-		subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", 1, "canceled"),
+		subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", "active"),
+		subscriptionEvent(t, "customer.subscription.deleted", "sub_old", "team", "canceled"),
 	)
 
 	assert.Len(t, a.store.upsertedSubs, 1)
@@ -338,7 +336,7 @@ func TestWebhook_UnreadableSubscriptionIsAnError(t *testing.T) {
 	a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_old"})
 	a.Fail("GET /v1/subscriptions/sub_old", stripetest.Failure{Status: 500, Type: "api_error", Message: "try later"})
 
-	err := a.handler.dispatch(t.Context(), subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", 2, "active"))
+	err := a.handler.dispatch(t.Context(), subscriptionEvent(t, "customer.subscription.updated", "sub_old", "team", "active"))
 
 	require.Error(t, err)
 	assert.Len(t, a.store.upsertedSubs, 1)
@@ -385,11 +383,11 @@ func TestWebhook_CreditPackWaitsForTheMoney(t *testing.T) {
 // The purchase that ends the trial counts once, whichever event about it arrives
 // first.
 func TestWebhook_TrialConversionCountsOnce(t *testing.T) {
-	created := subscriptionEvent(t, "customer.subscription.created", "sub_team", "team", 2, "incomplete")
-	completed := checkoutCompleted(t, "sub_team", "team", "2")
+	created := subscriptionEvent(t, "customer.subscription.created", "sub_team", "team", "incomplete")
+	completed := checkoutCompleted(t, "sub_team", "team")
 	for _, events := range [][]stripe.Event{{created, completed}, {completed, created}} {
 		a := newAccount(t, Subscription{Plan: PlanTeam, Status: "trialing"})
-		a.subscribe("sub_team", "team", 2, "active")
+		a.subscribe("sub_team", "team", "active")
 
 		a.deliver(t, events...)
 

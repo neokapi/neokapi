@@ -45,26 +45,22 @@ import {
 import {
   billingAccountFromServer,
   billingInvoiceFromServer,
-  editorSeatsFromServer,
   paymentFormFromServer,
   paymentFormToServer,
   paymentOutcomeFromServer,
-  planChangePreviewFromServer,
-  planChangeToServer,
+  planPreviewFromServer,
   type BillingAccount,
   type BillingInvoice,
-  type EditorSeats,
+  type PaidPlan,
   type PaymentForm,
   type PaymentFormRequest,
   type PaymentOutcome,
-  type PlanChangePreview,
-  type PlanChoice,
+  type PlanPreview,
   type ServerBillingAccount,
   type ServerBillingInvoice,
-  type ServerEditorSeats,
   type ServerPaymentForm,
   type ServerPaymentOutcome,
-  type ServerPlanChangePreview,
+  type ServerPlanPreview,
 } from "./billing.ts";
 import { followEvents, type EventStreamOptions } from "./eventStream.ts";
 import {
@@ -604,22 +600,11 @@ export interface BowrainClient {
   billingAccount(workspace: string): Promise<BillingAccount>;
   /** The newest invoices of the workspace. */
   billingInvoices(workspace: string): Promise<BillingInvoice[]>;
-  /** The workspace's editors and its seats. Each member may read it. */
-  editorSeats(workspace: string): Promise<EditorSeats>;
-  /** What a plan with its seats costs, and when it starts. Nothing changes. */
-  previewPlanChange(workspace: string, choice: PlanChoice): Promise<PlanChangePreview>;
-  /**
-   * Makes the change that a preview showed. `startNow` is the person's request for a start
-   * before the days for a withdrawal are over, which the server needs for more seats.
-   */
-  changePlan(
-    workspace: string,
-    confirmed: PlanChangePreview,
-    startNow: boolean,
-  ): Promise<PaymentOutcome>;
+  /** What the first payment of a plan costs, for a workspace that pays for none. Nothing changes. */
+  previewPlan(workspace: string, plan: PaidPlan): Promise<PlanPreview>;
   /** Ends the plan at the end of the paid period. */
   cancelPlan(workspace: string): Promise<PaymentOutcome>;
-  /** Undoes a cancellation and a change that has not started. */
+  /** Undoes a cancellation. */
   keepPlan(workspace: string): Promise<PaymentOutcome>;
   /** Pays the open invoice with the workspace's card. */
   payInvoice(workspace: string): Promise<PaymentOutcome>;
@@ -870,18 +855,12 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       return (body.invoices ?? []).map(billingInvoiceFromServer);
     },
 
-    async editorSeats(ws) {
-      return editorSeatsFromServer(await get<ServerEditorSeats>(ROUTES.billing(ws, "editors")));
-    },
-
-    async previewPlanChange(ws, { plan, seats }) {
-      return planChangePreviewFromServer(
-        (await post(ROUTES.billing(ws, "preview"), { plan, seats })) as ServerPlanChangePreview,
+    async previewPlan(ws, plan) {
+      return planPreviewFromServer(
+        (await post(ROUTES.billing(ws, "preview"), { plan })) as ServerPlanPreview,
       );
     },
 
-    changePlan: (ws, confirmed, startNow) =>
-      billing(ws, "change", planChangeToServer(confirmed, startNow)),
     cancelPlan: (ws) => billing(ws, "cancel"),
     keepPlan: (ws) => billing(ws, "keep"),
     payInvoice: (ws) => billing(ws, "pay"),

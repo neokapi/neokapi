@@ -21,7 +21,7 @@ const purchaseCodesFile = "../mobile/src/__tests__/purchaseCodes.json"
 
 // aboutPurchase matches a sentence that has a way to buy, or that makes sense only
 // for a person who can buy.
-var aboutPurchase = regexp.MustCompile(`(?i)\b(billing|subscri\w*|seats?|plans?|invoices?|pay\w*|buy|purchase\w*|upgrade\w*|price\w*|free workspace)\b`)
+var aboutPurchase = regexp.MustCompile(`(?i)\b(billing|subscri\w*|plans?|invoices?|pay\w*|buy|purchase\w*|upgrade\w*|price\w*|free workspace)\b`)
 
 // The phone app may not lead to a purchase (App Store Review Guidelines 3.1.1(a)), so
 // it replaces each sentence of this package that does. A new code with such a sentence

@@ -18,16 +18,13 @@ type Account struct {
 	Subscription *AccountSubscription `json:"subscription"`
 	// Card pays the next invoice. It is nil when Stripe has none.
 	Card *PaymentCard `json:"card"`
-	// Editors is the number of people who take a seat (principal.Editors).
-	Editors int `json:"editors"`
 }
 
 // AccountSubscription is the paid plan of a workspace, as Stripe has it now.
 type AccountSubscription struct {
 	Plan   Plan   `json:"plan"`
 	Status string `json:"status"`
-	Seats  int    `json:"seats"`
-	// Amount is the price per month for all seats, without VAT.
+	// Amount is the price per month, without VAT.
 	Amount   int64  `json:"amount"`
 	Currency string `json:"currency"`
 	// PeriodEnd is the end of the paid period, when the next payment is due.
@@ -37,10 +34,6 @@ type AccountSubscription struct {
 	NextPayment *NextPayment `json:"next_payment"`
 	// CancelAt is the date the plan ends, after a cancellation.
 	CancelAt *time.Time `json:"cancel_at"`
-	// Scheduled is a change that starts at the end of the paid period.
-	Scheduled *PlannedChange `json:"scheduled"`
-	// Waiting is a change that starts when its payment is complete.
-	Waiting *WaitingChange `json:"waiting"`
 	// OpenInvoice is an invoice whose payment failed or waits for a confirmation.
 	OpenInvoice *OpenInvoice `json:"open_invoice"`
 }
@@ -50,22 +43,6 @@ type NextPayment struct {
 	At time.Time `json:"at"`
 	// Amount is the total with its VAT.
 	Amount int64 `json:"amount"`
-}
-
-// PlannedChange is a change with a date.
-type PlannedChange struct {
-	Plan   Plan      `json:"plan"`
-	Seats  int       `json:"seats"`
-	Amount int64     `json:"amount"`
-	At     time.Time `json:"at"`
-}
-
-// WaitingChange is a change whose payment is not complete.
-type WaitingChange struct {
-	Plan      Plan      `json:"plan"`
-	Seats     int       `json:"seats"`
-	Amount    int64     `json:"amount"`
-	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // OpenInvoice is an invoice that is not paid.
@@ -171,7 +148,6 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 		Subscription: &AccountSubscription{
 			Plan:      state.Plan,
 			Status:    string(state.Status),
-			Seats:     state.Seats,
 			PeriodEnd: state.PeriodEnd,
 			CancelAt:  state.CancelAt,
 		},
@@ -179,21 +155,9 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 	out := account.Subscription
 	if len(sub.Items.Data) > 0 && sub.Items.Data[0].Price != nil {
 		price := priceOf(sub.Items.Data[0].Price)
-		out.Amount, out.Currency = price.Amount*int64(state.Seats), price.Currency
+		out.Amount, out.Currency = price.Amount, price.Currency
 	}
-	if out.Scheduled, err = c.scheduledChange(ctx, sub.Schedule, state); err != nil {
-		return Account{}, StripeSubscription{}, err
-	}
-	if sub.PendingUpdate != nil && len(sub.PendingUpdate.SubscriptionItems) > 0 {
-		item := sub.PendingUpdate.SubscriptionItems[0]
-		waiting := &WaitingChange{Plan: state.Plan, Seats: max(int(item.Quantity), 1), ExpiresAt: time.Unix(sub.PendingUpdate.ExpiresAt, 0).UTC()}
-		if item.Price != nil {
-			price := priceOf(item.Price)
-			waiting.Plan, waiting.Amount = price.Plan, price.Amount*int64(waiting.Seats)
-		}
-		out.Waiting = waiting
-	}
-	if inv := sub.LatestInvoice; out.Waiting == nil && inv != nil && inv.Status == stripe.InvoiceStatusOpen {
+	if inv := sub.LatestInvoice; inv != nil && inv.Status == stripe.InvoiceStatusOpen {
 		confirm, err := c.NeedsConfirmation(ctx, inv.ID)
 		if err != nil {
 			return Account{}, StripeSubscription{}, err
@@ -293,49 +257,10 @@ func cardOf(pm *stripe.PaymentMethod) *PaymentCard {
 	}
 }
 
-// scheduledChange returns the change a schedule makes at the end of the paid
-// period, or nil. After that date the schedule stays attached for one more
-// period without a change.
-func (c *StripeClient) scheduledChange(ctx context.Context, schedule *stripe.SubscriptionSchedule, now StripeSubscription) (*PlannedChange, error) {
-	phase := nextPhase(schedule)
-	if phase == nil {
-		return nil, nil
-	}
-	price, err := c.Price(ctx, phase.Items[0].Price.ID)
-	if err != nil {
-		return nil, err
-	}
-	change := &PlannedChange{Plan: price.Plan, Seats: now.PlannedSeats, At: time.Unix(phase.StartDate, 0).UTC()}
-	change.Amount = price.Amount * int64(change.Seats)
-	if change.Plan == "" {
-		change.Plan = now.Plan
-	}
-	return change, nil
-}
-
-// nextPhase returns the phase of a schedule that has not started, or nil.
-func nextPhase(schedule *stripe.SubscriptionSchedule) *stripe.SubscriptionSchedulePhase {
-	if schedule == nil || schedule.CurrentPhase == nil {
-		return nil
-	}
-	for _, phase := range schedule.Phases {
-		if phase.StartDate >= schedule.CurrentPhase.EndDate && len(phase.Items) > 0 && phase.Items[0].Price != nil {
-			return phase
-		}
-	}
-	return nil
-}
-
 // nextPayment returns the payment at the end of the paid period. The page is
 // complete without it, so a failure is logged.
 func (c *StripeClient) nextPayment(ctx context.Context, sub StripeSubscription) *NextPayment {
-	params := &stripe.InvoiceCreatePreviewParams{}
-	if sub.ScheduleID != "" {
-		params.Schedule = stripe.String(sub.ScheduleID)
-	} else {
-		params.Subscription = stripe.String(sub.ID)
-	}
-	inv, err := c.sc.V1Invoices.CreatePreview(ctx, params)
+	inv, err := c.sc.V1Invoices.CreatePreview(ctx, &stripe.InvoiceCreatePreviewParams{Subscription: stripe.String(sub.ID)})
 	if err != nil {
 		slog.WarnContext(ctx, "cannot preview the next invoice", "subscription", sub.ID, "error", err)
 		return nil

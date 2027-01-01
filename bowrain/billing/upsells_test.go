@@ -56,7 +56,6 @@ func TestUpsellOpportunity_AllSignalTypes(t *testing.T) {
 		"high_usage":        {PlanTeam, PlanEnterprise, 70},
 		"dormant_paid":      {PlanTeam, PlanTeam, 50},
 		"feature_gate_hits": {PlanNone, PlanTeam, 80},
-		"seat_pressure":     {PlanNone, PlanTeam, 75},
 	}
 
 	for sig, tt := range signals {

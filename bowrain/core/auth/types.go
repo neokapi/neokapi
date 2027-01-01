@@ -343,16 +343,8 @@ type ProjectMembership struct {
 	// meaning the whole space. Combined with a coordinate-scoped permission it is
 	// what makes the holder an editor of that part rather than of everything.
 	Coordinates CoordinateFilter `json:"coordinates,omitempty"`
-	// BilledToWorkspaceID names the workspace that pays for this membership when
-	// it takes a seat. It is always WorkspaceID today and is not exposed: a
-	// member is an editor in the workspace they belong to, so the two cannot
-	// differ yet.
-	//
-	// The case that separates them is an editor from an agency who works on a
-	// client's brand and is billed to the agency. This field is the one part of
-	// that case that is expensive to add later, since it reaches the seat count
-	// every plan is priced on. Everything else about it is deliberately
-	// undesigned.
+	// BilledToWorkspaceID is the workspace that pays for this membership. It is always
+	// WorkspaceID and is not exposed.
 	BilledToWorkspaceID string    `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
 }

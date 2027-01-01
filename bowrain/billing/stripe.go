@@ -67,9 +67,6 @@ func (c *StripeClient) CreateCustomer(ctx context.Context, workspaceID, email, n
 // CheckoutOptions configures optional checkout behavior.
 type CheckoutOptions struct {
 	Metadata map[string]string
-	// Quantity is the subscription quantity, for a per-seat plan (Team) this is
-	// the seat count Stripe multiplies the per-seat price by. Zero means 1.
-	Quantity int64
 	// TrialDays starts the subscription with a trial (OfferTrial). Zero means none.
 	TrialDays int
 }
@@ -77,7 +74,7 @@ type CheckoutOptions struct {
 // CreateCheckoutSessionWithOptions creates a Stripe Checkout session for a
 // subscription and returns the address of its page.
 func (c *StripeClient) CreateCheckoutSessionWithOptions(ctx context.Context, customerID, priceID, successURL, cancelURL string, opts CheckoutOptions) (string, error) {
-	params := subscriptionSession(priceID, max(opts.Quantity, 1), opts.TrialDays, opts.Metadata)
+	params := subscriptionSession(priceID, opts.TrialDays, opts.Metadata)
 	sess, err := c.createSession(ctx, params, customerID, opts.Metadata, onStripePage(successURL, cancelURL))
 	if err != nil {
 		return "", err
@@ -96,10 +93,10 @@ func (c *StripeClient) CreatePaymentCheckout(ctx context.Context, customerID, pr
 
 // subscriptionSession has the parameters of a session for a new subscription. With
 // trialDays the form takes a card, and the first payment is due after them.
-func subscriptionSession(priceID string, quantity int64, trialDays int, metadata map[string]string) *stripe.CheckoutSessionCreateParams {
+func subscriptionSession(priceID string, trialDays int, metadata map[string]string) *stripe.CheckoutSessionCreateParams {
 	params := &stripe.CheckoutSessionCreateParams{
 		Mode:      stripe.String(string(stripe.CheckoutSessionModeSubscription)),
-		LineItems: sessionItem(priceID, quantity),
+		LineItems: sessionItem(priceID),
 		// The metadata is on the subscription too, so that webhooks can route its
 		// events.
 		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{Metadata: metadata},
@@ -114,7 +111,7 @@ func subscriptionSession(priceID string, quantity int64, trialDays int, metadata
 func paymentSession(priceID string) *stripe.CheckoutSessionCreateParams {
 	return &stripe.CheckoutSessionCreateParams{
 		Mode:      stripe.String(string(stripe.CheckoutSessionModePayment)),
-		LineItems: sessionItem(priceID, 1),
+		LineItems: sessionItem(priceID),
 	}
 }
 
@@ -127,8 +124,8 @@ func cardSession() *stripe.CheckoutSessionCreateParams {
 	}
 }
 
-func sessionItem(priceID string, quantity int64) []*stripe.CheckoutSessionCreateLineItemParams {
-	return []*stripe.CheckoutSessionCreateLineItemParams{{Price: stripe.String(priceID), Quantity: new(quantity)}}
+func sessionItem(priceID string) []*stripe.CheckoutSessionCreateLineItemParams {
+	return []*stripe.CheckoutSessionCreateLineItemParams{{Price: stripe.String(priceID), Quantity: new(int64(1))}}
 }
 
 // sessionPlace sets where the person completes a Checkout session.

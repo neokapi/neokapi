@@ -113,18 +113,6 @@ function codePhrase(code: string): Phrase | undefined {
  * back to the server's own `message` sentence.
  */
 const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Phrase> = {
-  editor_seats_reached: (obj) => ({
-    title: editorSeatsTitle(obj),
-    hint: t(
-      "The owner can add a seat on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
-    ),
-  }),
-  editor_seats_planned: (obj) => ({
-    title: plannedSeatsTitle(obj),
-    hint: t(
-      "The owner can select Undo change on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
-    ),
-  }),
   upgrade_required: (obj) => ({
     title: t("This feature is not included in the workspace's current plan"),
     hint:
@@ -222,13 +210,6 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
           "The owner can pay the open invoice under Settings, Billing. You can still read and export everything.",
         ),
       };
-    case "too_many_editors":
-      return {
-        title: tooManyEditors(obj.editors, obj.seats),
-        hint: t(
-          "The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
-        ),
-      };
     default:
       return {
         title: t("This workspace has no subscription"),
@@ -237,16 +218,6 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
         ),
       };
   }
-}
-
-function tooManyEditors(editors: unknown, seats: unknown): string {
-  if (typeof editors !== "number" || typeof seats !== "number") {
-    return t("This workspace has more editors than paid seats");
-  }
-  return t(
-    "{seats, plural, one {This workspace has {editors} editors and pays for # seat} other {This workspace has {editors} editors and pays for # seats}}",
-    { editors, seats },
-  );
 }
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
@@ -268,31 +239,6 @@ function creditsHint(day: string | undefined, canBuy: boolean): string | undefin
   }
   if (day) return t("The next credits come on {day}.", { day });
   return canBuy ? t("The owner can get more on the Billing page.") : undefined;
-}
-
-/** The plan's limit and the workspace's count, when the envelope carries them. */
-function limitCounts(obj: Record<string, unknown>): { limit: number; current: number } | undefined {
-  const limit = typeof obj.limit === "number" ? obj.limit : undefined;
-  if (limit === undefined) return undefined;
-  return { limit, current: typeof obj.current === "number" ? obj.current : limit };
-}
-
-function editorSeatsTitle(obj: Record<string, unknown>): string {
-  const counts = limitCounts({ limit: obj.paid, current: obj.current });
-  if (!counts) return t("This workspace has no free editor seat");
-  return t(
-    "{limit, plural, one {This workspace pays for # editor seat, and this change needs {current}} other {This workspace pays for # editor seats, and this change needs {current}}}",
-    counts,
-  );
-}
-
-function plannedSeatsTitle(obj: Record<string, unknown>): string {
-  const counts = limitCounts({ limit: obj.planned, current: obj.current });
-  if (!counts) return t("This workspace has no free editor seat");
-  return t(
-    "{limit, plural, one {A change to # editor seat is planned, and this change needs {current}} other {A change to # editor seats is planned, and this change needs {current}}}",
-    counts,
-  );
 }
 
 /** The weekday of an instant, in the UI language. */

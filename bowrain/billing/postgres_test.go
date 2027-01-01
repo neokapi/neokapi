@@ -66,12 +66,10 @@ func TestSubscription_FieldDefaults(t *testing.T) {
 		StripeCustomerID: "cus_test",
 		Plan:             PlanNone,
 		Status:           "active",
-		SeatCount:        1,
 	}
 
 	assert.Equal(t, PlanNone, sub.Plan)
 	assert.Equal(t, "active", sub.Status)
-	assert.Equal(t, 1, sub.SeatCount)
 	assert.Nil(t, sub.CancelAt)
 }
 
@@ -165,7 +163,6 @@ func TestPlatformMetrics_Fields(t *testing.T) {
 func TestUpsellOpportunity_Signals(t *testing.T) {
 	signals := []string{
 		"credit_exhaustion",
-		"seat_pressure",
 		"feature_gate_hits",
 		"high_usage",
 		"dormant_paid",

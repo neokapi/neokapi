@@ -21,15 +21,6 @@ function useWorkspaceRoute() {
   return useRouteContext({ strict: false }) as WorkspaceRouteContext;
 }
 
-/** Opens the Billing page. Only the owner can buy a seat, so nobody else has it. */
-function useOpenBilling(): (() => void) | undefined {
-  const navigate = useNavigate();
-  const { activeWorkspace } = useWorkspaceRoute();
-  if (activeWorkspace.role !== "owner") return undefined;
-  const params = { workspace: activeWorkspace.slug };
-  return () => void navigate({ to: "/$workspace/settings/billing", params });
-}
-
 /** The people of the workspace, and what they may do. */
 export function WorkspacePeopleRoute() {
   const navigate = useNavigate();
@@ -39,7 +30,6 @@ export function WorkspacePeopleRoute() {
   const { activeWorkspace, sendsEmail } = useWorkspaceRoute();
   const params = { workspace: activeWorkspace.slug };
   const manages = activeWorkspace.role === "owner" || activeWorkspace.role === "admin";
-  const openBilling = useOpenBilling();
 
   // The route reads the reader's role from the list of workspaces.
   const changeRole = async (role: Workspace["role"]) => {
@@ -55,11 +45,7 @@ export function WorkspacePeopleRoute() {
         workspace={activeWorkspace}
         onHandedOver={(role) => void changeRole(role)}
       />
-      <InviteManager
-        workspace={activeWorkspace}
-        sendsEmail={sendsEmail}
-        onOpenBilling={openBilling}
-      />
+      <InviteManager workspace={activeWorkspace} sendsEmail={sendsEmail} />
       <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
         {manages && (
           <SettingsLink
@@ -88,7 +74,6 @@ export function ProjectPeopleRoute() {
   const api = useApi();
   const { activeWorkspace } = useWorkspaceRoute();
   const { projectId, stream } = useProjectScope();
-  const openBilling = useOpenBilling();
   const { data: project } = useSuspenseQuery(
     projectQueryOptions(api, activeWorkspace.slug, projectId!, stream),
   );
@@ -99,7 +84,6 @@ export function ProjectPeopleRoute() {
         workspace={activeWorkspace}
         projectId={project.id}
         projectLanguages={project.target_languages}
-        onOpenBilling={openBilling}
       />
     </SettingsPage>
   );

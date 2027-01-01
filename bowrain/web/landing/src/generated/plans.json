@@ -5,19 +5,18 @@
   "trialGrantCredits": 200000,
   "paymentOpen": false,
   "creditPack": {
-    "credits": 500000,
-    "priceCents": 500
+    "credits": 1000000,
+    "priceCents": 1500
   },
   "plans": [
     {
       "id": "team",
       "name": "Team",
-      "priceCents": 2000,
-      "monthlyCredits": 3000000,
+      "priceCents": 4900,
+      "monthlyCredits": 2000000,
       "maxMarkets": 25,
       "maxBrands": 3,
       "features": ["connectors-git", "connectors-custom", "api-access"],
-      "perSeat": true,
       "selfServe": true
     },
     {
@@ -28,7 +27,6 @@
       "maxMarkets": -1,
       "maxBrands": -1,
       "features": ["connectors-git", "connectors-custom", "api-access", "sso-saml"],
-      "perSeat": false,
       "selfServe": false
     }
   ]

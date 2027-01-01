@@ -13,11 +13,11 @@ import (
 // 004). A workspace draws from three buckets:
 //
 //   - The credits of its plan. A subscription in Stripe gives them with each paid
-//     invoice (SourcePayment, GrantPaidCredits), for the seats of the invoice. They
-//     last until the next payment, and what is left then expires. A plan that was
-//     given without a payment has its credits for each calendar month (SourcePlan,
-//     EnsureMonthlyAllocation). GetCurrentAllocation returns the ones that apply. A
-//     trial, and a workspace without a plan, have none.
+//     invoice (SourcePayment, GrantPaidCredits). They last until the next payment, and
+//     what is left then expires. A plan that was given without a payment has its
+//     credits for each calendar month (SourcePlan, EnsureMonthlyAllocation).
+//     GetCurrentAllocation returns the ones that apply. A trial, and a workspace
+//     without a plan, have none.
 //   - SourceTrial: the one-time trial grant of an account, in the first workspace
 //     that it creates (FreeTrialGrantCredits, StartTrial). Non-expiring. Every
 //     other workspace has this bucket with 0 credits, so an account without a
@@ -113,19 +113,15 @@ func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceI
 	if CreditsForPlan(plan) == 0 {
 		return nil, nil
 	}
-	seats := MinSeats
 	sub, err := store.GetSubscription(ctx, workspaceID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		// The allowance is for the seats, so the next request tries again.
+		// The record tells whether the plan is paid, so the next request tries again.
 		return nil, fmt.Errorf("read the workspace's subscription: %w", err)
 	}
-	if err == nil && sub != nil {
-		if sub.Status == "trialing" || sub.paysByInvoice() {
-			return nil, nil
-		}
-		seats = sub.SeatCount
+	if err == nil && sub != nil && (sub.Status == "trialing" || sub.paysByInvoice()) {
+		return nil, nil
 	}
-	credits := MonthlyAllowance(plan, seats)
+	credits := CreditsForPlan(plan)
 	if credits < 0 {
 		credits = UnlimitedCredits
 	}

@@ -49,7 +49,6 @@ const operationLabels: Record<string, () => string> = {
   expire: () => t("Expired"),
   plan_reset: () => t("Monthly reset"),
   payment: () => t("Plan credits"),
-  seats: () => t("Seats added"),
   withdrawal: () => t("Withdrawn purchase"),
   refund: () => t("Refunded payment"),
 };

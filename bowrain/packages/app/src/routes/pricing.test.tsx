@@ -6,6 +6,9 @@ import { describe, expect, it } from "vite-plus/test";
 import catalog from "../generated/plans.json";
 import { PricingRoute } from "./pricing";
 
+/** A number of credits as the page shows it, such as "1M". */
+const compact = (n: number) => (n >= 1_000_000 ? n / 1_000_000 + "M" : n / 1000 + "K");
+
 const NO_END = "Payment is not open yet. Until then, your trial does not end.";
 
 /** Shows the page of a server that takes payments, or does not. */
@@ -39,13 +42,17 @@ describe("the pricing page", () => {
     await show(true);
 
     expect(screen.getByText(price)).toBeTruthy();
-    expect(screen.getByText("per seat per month")).toBeTruthy();
-    const monthly = (team?.monthlyCredits ?? 0) / 1_000_000 + "M";
+    expect(screen.getByText("a month for each workspace")).toBeTruthy();
+    const monthly = compact(team?.monthlyCredits ?? 0);
     expect(
-      screen.getByText(monthly + " AI credits per seat each month, shared by the workspace"),
+      screen.getByText(monthly + " AI credits each month, shared by the workspace"),
     ).toBeTruthy();
-    const editors = within(screen.getByRole("row", { name: /^Editors/ }));
-    expect(editors.getByText(price + " per seat per month")).toBeTruthy();
+    const prices = within(screen.getByRole("row", { name: /^Price/ }));
+    expect(prices.getByText(price + " a month for each workspace")).toBeTruthy();
+    expect(screen.getByText("Everyone included")).toBeTruthy();
+    expect(await answer("What do you pay for on Team?")).toContain(
+      "You pay " + price + " a month for each workspace",
+    );
     const aiCredits = within(screen.getByRole("row", { name: /^AI credits/ }));
     expect(aiCredits.getByText("Agreed with you")).toBeTruthy();
     expect(screen.getByText("Additional AI credits")).toBeTruthy();
@@ -54,10 +61,10 @@ describe("the pricing page", () => {
       screen.getByText("Start with " + catalog.trialDays + " free days. You need a card."),
     ).toBeTruthy();
     expect(await answer("How does the trial work?")).toContain(
-      catalog.trialDays + " days of Team and " + catalog.trialGrantCredits / 1000 + "K AI credits",
+      catalog.trialDays + " days of Team and " + compact(catalog.trialGrantCredits) + " AI credits",
     );
     expect(await answer("What happens when the credits run out?")).toContain(
-      credits / 1000 + "K credits for $" + priceCents / 100,
+      compact(credits) + " credits for $" + priceCents / 100,
     );
   });
 

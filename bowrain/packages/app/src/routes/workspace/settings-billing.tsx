@@ -12,10 +12,8 @@ import {
   ALL_OPERATIONS,
   operationLabel,
   ModelUsageTable,
-  editorSeatsKey,
   formatCredits,
   parseAppError,
-  useSeatPrice,
   type BillingActions,
   type BillingMode,
   type BillingOverview,
@@ -76,19 +74,14 @@ function hasNoBilling(err: unknown): boolean {
 
 /** Whether the workspace waits for a payment that is on its way. */
 function waitsForPayment(account: BillingAccount | null): boolean {
-  const sub = account?.subscription;
-  return Boolean(sub?.waiting || sub?.openInvoice);
+  return account?.subscription?.openInvoice !== undefined;
 }
 
 /** Whether the overview has the plan that the account has. */
 function samePlan(overview: BillingOverview, account: BillingAccount): boolean {
   const sub = account.subscription;
   if (!sub) return overview.stripeSubscriptionId === undefined;
-  return (
-    overview.subscription.status === sub.status &&
-    overview.subscription.seatCount === sub.seats &&
-    overview.stripeSubscriptionId !== undefined
-  );
+  return overview.subscription.status === sub.status && overview.stripeSubscriptionId !== undefined;
 }
 
 export function SettingsBillingRoute() {
@@ -138,7 +131,6 @@ export function SettingsBillingRoute() {
   const [failed, setFailed] = useState<unknown>(null);
 
   const mode = modeOf(isOwner, desktop, overview, plans);
-  const editors = useSeatPrice(ws)?.seats;
   const readsAccount = mode === "page" || mode === "stripe" || mode === "browser";
 
   const readOverview = useCallback(async () => {
@@ -217,7 +209,6 @@ export function SettingsBillingRoute() {
         readInvoices().catch(() => {}),
         readPurchases().catch(() => {}),
         api.billingGetPlans(ws).then(setPlans, () => {}),
-        queryClient.invalidateQueries({ queryKey: editorSeatsKey(ws) }),
         // The strip above the pages of a read-only workspace comes from here.
         queryClient.invalidateQueries({ queryKey: ["caller-permissions", ws] }),
       ]);
@@ -260,8 +251,7 @@ export function SettingsBillingRoute() {
   const actions = useMemo<BillingActions>(() => {
     const page = `${window.location.origin}/${ws}/settings/billing`;
     return {
-      preview: (choice) => api.billingPreviewChange(ws, choice),
-      change: (confirmed, startNow) => api.billingChangePlan(ws, confirmed, startNow),
+      preview: (plan) => api.billingPreviewPlan(ws, plan),
       cancel: () => api.billingCancelPlan(ws),
       keep: () => api.billingKeepPlan(ws),
       pay: () => api.billingPayInvoice(ws),
@@ -270,7 +260,7 @@ export function SettingsBillingRoute() {
         void navigate({
           to: "/$workspace/settings/billing/pay",
           params: { workspace: ws },
-          search: request.kind === "plan" ? { seats: request.seats } : {},
+          search: request.kind === "plan" ? { plan: request.plan } : {},
         }),
       openCardForm: (look) =>
         // Stripe replaces the text in braces with the id of the form.
@@ -293,14 +283,7 @@ export function SettingsBillingRoute() {
             ? await api.billingCreatePortal(ws, page)
             : what === "credits"
               ? await api.billingBuyCredits(ws, `${page}?credits=purchased`, page, startNow)
-              : await api.billingCreateCheckout(
-                  ws,
-                  what.plan,
-                  `${page}?success=true`,
-                  page,
-                  what.seats,
-                  startNow,
-                );
+              : await api.billingCreateCheckout(ws, what, `${page}?success=true`, page, startNow);
         window.location.href = url;
       },
       openInBrowser: async () => {
@@ -308,8 +291,6 @@ export function SettingsBillingRoute() {
         if (!base) throw new Error(t("The address of the server is unknown"));
         platform.openExternal(`${base.replace(/\/$/, "")}/${ws}/settings/billing`);
       },
-      openPeople: () =>
-        void navigate({ to: "/$workspace/settings/people", params: { workspace: ws } }),
     };
   }, [api, navigate, platform, publishableKey, refresh, ws]);
 
@@ -356,7 +337,6 @@ export function SettingsBillingRoute() {
         invoices={invoices}
         purchases={purchases}
         user={user ?? undefined}
-        seats={editors}
         returnedForm={returnedForm}
         bought={bought}
         actions={actions}

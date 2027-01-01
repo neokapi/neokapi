@@ -13,7 +13,7 @@ import (
 // a server that sells none. An empty value sets no plan: a workspace then has a
 // trial or a subscription.
 //
-// Enterprise is the only plan for it, because the seats of Team come from a payment.
+// Enterprise is the only plan for it, because the credits of Team come from a payment.
 // For the same reason the setting cannot be used together with Stripe.
 func ParseWorkspacePlan(value string, sells bool) (Plan, error) {
 	switch plan := Plan(value); {
@@ -31,7 +31,7 @@ func ParseWorkspacePlan(value string, sells bool) (Plan, error) {
 // GivePlan puts a new workspace on a plan without a payment. A failure is logged,
 // and MoveWorkspacesToPlan does the same at the next start of the server.
 func GivePlan(ctx context.Context, store BillingStore, workspaceID string, plan Plan, syncer WorkspacePlanSyncer) {
-	err := store.UpsertSubscription(ctx, &Subscription{WorkspaceID: workspaceID, Plan: plan, Status: "active", SeatCount: 1})
+	err := store.UpsertSubscription(ctx, &Subscription{WorkspaceID: workspaceID, Plan: plan, Status: "active"})
 	if err == nil && syncer != nil {
 		err = syncer.SyncWorkspacePlan(ctx, workspaceID, string(plan), "")
 	}
@@ -46,9 +46,9 @@ func (s *PgBillingStore) MoveWorkspacesToPlan(ctx context.Context, plan Plan) (i
 	res, err := s.db.ExecContext(ctx,
 		`WITH moved AS (
 			INSERT INTO subscriptions AS s
-				(id, workspace_id, stripe_subscription_id, plan, status, seat_count,
+				(id, workspace_id, stripe_subscription_id, plan, status,
 				 current_period_start, current_period_end, created_at, updated_at)
-			SELECT gen_random_uuid()::text, id, '', $1, 'active', 1, $2, $2, $3, $3 FROM workspaces
+			SELECT gen_random_uuid()::text, id, '', $1, 'active', $2, $2, $3, $3 FROM workspaces
 			ON CONFLICT (workspace_id) DO UPDATE
 			   SET plan = $1, status = 'active', trial_ends_at = NULL, cancel_at = NULL, updated_at = $3
 			 WHERE COALESCE(s.stripe_subscription_id, '') = ''

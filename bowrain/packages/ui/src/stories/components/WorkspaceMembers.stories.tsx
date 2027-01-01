@@ -3,7 +3,6 @@ import { WorkspaceMembers } from "../../components/WorkspaceMembers";
 import { createProvidersDecorator } from "../decorators";
 import type { Membership } from "../../types/api";
 import { sampleWorkspace, viewerWorkspace } from "./fixtures";
-import { editorSeats } from "../billing/billingFixtures";
 
 const member = (id: string, name: string, role: Membership["role"]): Membership => ({
   user_id: id,
@@ -50,28 +49,11 @@ export const ReadOnly: Story = {
   decorators: [
     createProvidersDecorator(undefined, {
       listMembers: async () => [ada, member("u-2", "Sam Okafor", "member")],
-      billingGetEditors: async () => editorSeats(1),
       getWorkspacePermissions: async () => ({
         permissions: [],
         languages: [],
         suggests_voices: false,
         read_only: { reason: "trial_ended", message: "" },
-      }),
-    }),
-  ],
-};
-
-/** With more editors than paid seats, the owner changes roles and removes people. */
-export const TooManyEditors: Story = {
-  decorators: [
-    createProvidersDecorator(undefined, {
-      listMembers: async () => [ada, member("u-2", "Sam Okafor", "admin")],
-      billingGetEditors: async () => editorSeats(2, { paidSeats: 1 }),
-      getWorkspacePermissions: async () => ({
-        permissions: [],
-        languages: [],
-        suggests_voices: false,
-        read_only: { reason: "too_many_editors", message: "", editors: 2, seats: 1 },
       }),
     }),
   ],

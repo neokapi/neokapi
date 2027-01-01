@@ -23,8 +23,7 @@ import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { CoordinateLine } from "../context-hub/profiles/Coordinates";
 import { memberLabel } from "../hooks/useMembersApi";
-import { RoleItem, SeatNote } from "./billing/SeatChoice";
-import { makesEditor, seatCost, useSeatPrice, useSeatsChanged } from "./billing/seatPrice";
+import { usePermissionsChanged } from "../hooks/useWorkspacePermissions";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsTableShape } from "./skeletons";
 import { Users, UserPlus, Trash2, Pencil } from "./icons";
@@ -34,18 +33,15 @@ interface ProjectMemberManagerProps {
   workspace: Workspace;
   projectId: string;
   projectLanguages: string[];
-  /** Opens the Billing page. Absent for a person who cannot buy a seat. */
-  onOpenBilling?: () => void;
 }
 
 export function ProjectMemberManager({
   workspace,
   projectId,
   projectLanguages,
-  onOpenBilling,
 }: ProjectMemberManagerProps) {
   const api = useApi();
-  const seatsChanged = useSeatsChanged(workspace.slug);
+  const permissionsChanged = usePermissionsChanged(workspace.slug);
   const [members, setMembers] = useState<ProjectMembership[]>([]);
   const [roleTemplates, setRoleTemplates] = useState<RoleTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,7 +119,7 @@ export function ProjectMemberManager({
         setMembers((prev) => [added, ...prev]);
       }
       resetDialog();
-      void seatsChanged();
+      void permissionsChanged();
     } catch (e: unknown) {
       setError({ title: "Couldn't save the member", cause: e });
     } finally {
@@ -135,7 +131,7 @@ export function ProjectMemberManager({
     try {
       await api.removeProjectMember(workspace.slug, projectId, memberId);
       setMembers((prev) => prev.filter((m) => m.user_id !== memberId));
-      void seatsChanged();
+      void permissionsChanged();
     } catch (e: unknown) {
       setError({ title: "Couldn't remove the member", cause: e });
     }
@@ -194,10 +190,7 @@ export function ProjectMemberManager({
   };
 
   const canManage = workspace.role === "owner" || workspace.role === "admin";
-  const seats = useSeatPrice(canManage ? workspace.slug : "");
   const role = roleTemplates.find((r) => r.id === roleId);
-  const costOf = (template: RoleTemplate) =>
-    makesEditor(template.permission_names) ? seatCost(seats, userId) : undefined;
 
   if (!canManage) return null;
 
@@ -359,18 +352,12 @@ export function ProjectMemberManager({
                 </SelectTrigger>
                 <SelectContent>
                   {roleTemplates.map((tmpl) => (
-                    <RoleItem
-                      key={tmpl.id}
-                      value={tmpl.id}
-                      label={tmpl.display_name || tmpl.name}
-                      cost={costOf(tmpl)}
-                    />
+                    <SelectItem key={tmpl.id} value={tmpl.id}>
+                      {tmpl.display_name || tmpl.name}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {makesEditor(role?.permission_names) && (
-                <SeatNote known={seats} userId={userId} onOpenBilling={onOpenBilling} />
-              )}
             </div>
             <div>
               <Label className="text-muted-foreground">Languages</Label>

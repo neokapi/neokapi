@@ -18,9 +18,9 @@ import type { RoleTemplate, Workspace, PermissionName } from "../types/api";
 import { ALL_PERMISSIONS, PERMISSION_LABELS } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
+import { usePermissionsChanged } from "../hooks/useWorkspacePermissions";
 import { Pencil, Trash2, Plus } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
-import { useSeatsChanged } from "./billing/seatPrice";
 import { SettingsTableShape } from "./skeletons";
 
 interface RoleTemplateManagerProps {
@@ -45,7 +45,7 @@ const emptyForm: RoleFormData = {
 
 export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerProps) {
   const api = useApi();
-  const seatsChanged = useSeatsChanged(workspace.slug);
+  const permissionsChanged = usePermissionsChanged(workspace.slug);
   const [roles, setRoles] = useState<RoleTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
@@ -118,7 +118,7 @@ export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerPro
         });
       }
       setShowDialog(false);
-      void seatsChanged();
+      void permissionsChanged();
       // The server orders the roles, so the list is read again.
       await loadRoles();
     } catch (e: unknown) {

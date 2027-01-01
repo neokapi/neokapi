@@ -39,10 +39,10 @@ func TestMoveWorkspacesToPlan(t *testing.T) {
 	for id, plan := range map[string]string{"bare": "free", "free": "free", "trial": "free", "paid": "team"} {
 		seedWorkspace(t, store, id, plan)
 	}
-	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "free", Plan: PlanNone, Status: "active", SeatCount: 1}))
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "free", Plan: PlanNone, Status: "active"}))
 	startTrial(t, store, "trial")
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", SeatCount: 2, StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1",
+		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1",
 	}))
 
 	moved, err := store.MoveWorkspacesToPlan(ctx, PlanEnterprise)

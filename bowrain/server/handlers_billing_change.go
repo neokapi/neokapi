@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -19,15 +18,14 @@ import (
 // Only the owner may use them. Stripe has the plan, and each route reads it there
 // before a change and after it, so a late webhook event leaves nothing outdated.
 
-// Error codes that the Billing page handles.
-const (
-	codeCardDeclined    = "card_declined"
-	codePreviewOutdated = "preview_outdated"
-)
+// codeCardDeclined is an error code that the Billing page handles.
+const codeCardDeclined = "card_declined"
 
 var (
 	// errNoPaidPlan is returned for a change of a workspace that pays for no plan.
 	errNoPaidPlan = refusal.New("the workspace has no paid plan")
+	// errHasPaidPlan is returned for the price of a plan that the workspace has.
+	errHasPaidPlan = refusal.New("the workspace has a paid plan already")
 	// errPaymentNotFinished is returned for a payment form that is open or
 	// expired.
 	errPaymentNotFinished = refusal.New("the payment is not complete")
@@ -77,9 +75,6 @@ func billingErr(c *echo.Context, err error) error {
 	if declined, ok := errors.AsType[*billing.CardError](err); ok {
 		return c.JSON(http.StatusPaymentRequired, ErrorResponse{Error: codeCardDeclined, Message: declined.Message})
 	}
-	if errors.Is(err, billing.ErrPreviewOutdated) {
-		return apiErr(c, http.StatusConflict, codePreviewOutdated)
-	}
 	if errors.Is(err, billing.ErrNoStripeSubscription) {
 		err = errNoPaidPlan
 	}
@@ -104,8 +99,8 @@ func (s *Server) billingReady(c *echo.Context) (*stripeAccount, *billing.Subscri
 }
 
 // HandleGetBillingAccount returns the paid plan of a workspace as Stripe has it:
-// its price, the next payment, the card, and a change or a cancellation that has
-// a date. It updates the workspace's plan when Stripe has another one.
+// its price, the next payment, the card, and the date of a cancellation. It updates the
+// workspace's plan when Stripe has another one.
 //
 // The card is null when Stripe gives none, which it may do as the seller.
 // GET /api/v1/:ws/billing/account
@@ -116,10 +111,6 @@ func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	editors, err := s.editorsOf(ctx, wsID)
-	if err != nil {
-		return serverErr(c, err)
-	}
 	var account billing.Account
 	if sub != nil && sub.StripeCustomerID != "" {
 		var state billing.StripeSubscription
@@ -131,38 +122,7 @@ func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
 			stripeAccount.sync(ctx, wsID, state.ID)
 		}
 	}
-	account.Editors = len(editors)
 	return c.JSON(http.StatusOK, account)
-}
-
-// planChange is the body of a preview and of a change.
-type planChange struct {
-	Plan          billing.Plan `json:"plan"`
-	Seats         int          `json:"seats"`
-	ProrationDate int64        `json:"proration_date"`
-	DueNow        int64        `json:"due_now"`
-	StartNow      bool         `json:"start_now"`
-}
-
-// bindPlanChange reads the plan and the seats of a request. Each editor of the
-// workspace takes a seat, so a request for fewer seats than editors is rejected.
-func (s *Server) bindPlanChange(c *echo.Context, account *stripeAccount) (planChange, string, error) {
-	var req planChange
-	if err := c.Bind(&req); err != nil {
-		return req, "", answered(c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"}))
-	}
-	priceID, err := purchasablePlan(c, account, req.Plan)
-	if err != nil {
-		return req, "", err
-	}
-	if _, err = planSeats(req.Seats); err == nil {
-		wsID, _ := c.Get("workspace_id").(string)
-		req.Seats, err = s.checkoutSeats(c.Request().Context(), wsID, req.Seats)
-	}
-	if err != nil {
-		return req, "", answered(refusedOr(c, http.StatusBadRequest, err))
-	}
-	return req, priceID, nil
 }
 
 // errUnknownPlan refuses a plan that nobody can buy.
@@ -181,83 +141,38 @@ func purchasablePlan(c *echo.Context, account *stripeAccount, plan billing.Plan)
 	return priceID, nil
 }
 
-// planSeats checks a wanted number of seats.
-func planSeats(wanted int) (int, error) {
-	if wanted < billing.MinSeats || wanted > billing.MaxSeats {
-		return 0, refusal.Newf("seats must be from %d to %d", billing.MinSeats, billing.MaxSeats)
-	}
-	return wanted, nil
-}
-
-// HandlePreviewPlanChange returns what a plan with its seats costs, what is due
-// at once, and when it starts. Nothing changes.
+// HandlePreviewPlan returns what a plan costs, what is due at once, and when it starts,
+// for a workspace that pays for none. Nothing changes.
 // POST /api/v1/:ws/billing/preview
-func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
+func (s *Server) HandlePreviewPlan(c *echo.Context) error {
 	account, sub, err := s.billingReady(c)
 	if err != nil {
 		return err
 	}
-	req, priceID, err := s.bindPlanChange(c, account)
+	var req struct {
+		Plan billing.Plan `json:"plan"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	}
+	priceID, err := purchasablePlan(c, account, req.Plan)
 	if err != nil {
 		return err
 	}
-	ctx := c.Request().Context()
+	if hasPaidPlan(sub) {
+		return billingErr(c, errHasPaidPlan)
+	}
 	wsID, _ := c.Get("workspace_id").(string)
-	var subscriptionID string
-	if sub != nil {
-		subscriptionID = sub.StripeSubscriptionID
-	}
-	change := billing.ChangeRequest{SubscriptionID: subscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats}
-	var preview billing.ChangePreview
-	if change.SubscriptionID == "" {
-		if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
-			return err
-		}
-		change.TrialDays = s.trialDays(sub)
-		preview, err = account.client.PreviewFirstPayment(ctx, change)
-	} else {
-		preview, err = account.client.PreviewChange(ctx, change)
-	}
-	if err != nil {
-		return billingErr(c, err)
-	}
-	return c.JSON(http.StatusOK, preview)
-}
-
-// HandleChangePlan changes the plan or the seats of the workspace's subscription
-// as the owner confirmed them. The status in the response is "confirm" when the card's
-// bank asks the owner to confirm the payment, and the change starts after that.
-// POST /api/v1/:ws/billing/change
-func (s *Server) HandleChangePlan(c *echo.Context) error {
-	account, sub, err := s.billingReady(c)
-	if err != nil {
+	if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
 		return err
 	}
-	req, priceID, err := s.bindPlanChange(c, account)
-	if err != nil {
-		return err
-	}
-	// More seats are a purchase, except in a trial, where they cost nothing yet.
-	if hasPaidPlan(sub) && req.Seats > sub.SeatCount && sub.Status != "trialing" {
-		if err := s.startNow(c, billing.PurchaseSeats, req.StartNow); err != nil {
-			return err
-		}
-	}
-	outcome, err := s.changeBilling(c, account, func(ctx context.Context, sub *billing.Subscription) (billing.PaymentOutcome, error) {
-		if req.Seats < sub.SeatCount {
-			if err := s.planSeatsFor(ctx, sub, req.Seats); err != nil {
-				return billing.PaymentOutcome{}, err
-			}
-		}
-		return account.client.ChangePlan(ctx, billing.ChangeRequest{
-			SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats,
-			ProrationDate: time.Unix(req.ProrationDate, 0), DueNow: req.DueNow,
-		})
+	price, err := account.client.PreviewFirstPayment(c.Request().Context(), billing.FirstPaymentRequest{
+		Plan: req.Plan, PriceID: priceID, TrialDays: s.trialDays(sub),
 	})
 	if err != nil {
 		return billingErr(c, err)
 	}
-	return c.JSON(http.StatusOK, outcome)
+	return c.JSON(http.StatusOK, price)
 }
 
 // HandleCancelPlan ends the paid plan at the end of the paid period.
@@ -266,8 +181,7 @@ func (s *Server) HandleCancelPlan(c *echo.Context) error {
 	return s.settlePlan(c, (*billing.StripeClient).CancelPlan)
 }
 
-// HandleKeepPlan keeps the plan and the seats of today: it undoes a cancellation
-// and a change that has not started.
+// HandleKeepPlan undoes a cancellation.
 // POST /api/v1/:ws/billing/keep
 func (s *Server) HandleKeepPlan(c *echo.Context) error {
 	return s.settlePlan(c, (*billing.StripeClient).KeepPlan)
@@ -317,7 +231,6 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	var body struct {
 		Kind      billing.PaymentKind `json:"kind"`
 		Plan      billing.Plan        `json:"plan"`
-		Seats     int                 `json:"seats"`
 		ReturnURL string              `json:"return_url"`
 		StartNow  bool                `json:"start_now"`
 		Look      billing.FormLook    `json:"look"`
@@ -338,9 +251,6 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 			return err
 		}
 		req.Plan, req.PriceID = body.Plan, priceID
-		if req.Seats, err = s.checkoutSeats(ctx, wsID, body.Seats); err != nil {
-			return refusedOr(c, http.StatusBadRequest, err)
-		}
 	case billing.PayCredits:
 		if req.PriceID = account.creditPriceID; req.PriceID == "" {
 			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
@@ -384,7 +294,6 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		s.trackPersonEvent(ctx, userID, analytics.EventCheckoutStarted, map[string]any{
 			"workspace_id": wsID,
 			"plan":         string(req.Plan),
-			"seats":        req.Seats,
 			"page":         "form",
 		})
 	}

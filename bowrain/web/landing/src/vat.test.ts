@@ -3,13 +3,13 @@ import { browserZone, countryName, formatDollars, guessCountry, VAT_RATES, withV
 
 describe("the price with VAT", () => {
   it.each([
-    ["NO", "$25"],
-    ["DE", "$23.80"],
-    ["FI", "$25.10"],
-    ["CH", "$21.62"],
-    ["", "$20"],
-  ])("of a $20 seat in %j is %s", (country, want) => {
-    expect(formatDollars(withVat(20, country))).toBe(want);
+    ["NO", "$61.25"],
+    ["DE", "$58.31"],
+    ["FI", "$61.50"],
+    ["CH", "$52.97"],
+    ["", "$49"],
+  ])("of $49 in %j is %s", (country, want) => {
+    expect(formatDollars(withVat(49, country))).toBe(want);
   });
 });
 

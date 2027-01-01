@@ -114,11 +114,11 @@ func TestHold_TheCreditsOfANewMonthReleaseWork(t *testing.T) {
 	h.workerBilling.Store = bill
 	const ws = "ws-month"
 	require.NoError(t, bill.UpsertSubscription(ctx, &billing.Subscription{
-		WorkspaceID: ws, Plan: billing.PlanTeam, Status: "active", SeatCount: 2,
+		WorkspaceID: ws, Plan: billing.PlanTeam, Status: "active",
 	}))
 	_, err = bill.GrantTrialCredits(ctx, ws, 0)
 	require.NoError(t, err)
-	require.NoError(t, bill.DeductCredits(ctx, ws, 2*billing.TeamCreditsPerEditor, "ai_translation", "earlier work"))
+	require.NoError(t, bill.DeductCredits(ctx, ws, billing.TeamMonthlyCredits, "ai_translation", "earlier work"))
 	p := h.projectIn("month", ws)
 
 	r := h.await(h.start(h.s, p).ID)
@@ -139,7 +139,7 @@ func TestHold_TheCreditsOfANewMonthReleaseWork(t *testing.T) {
 	assert.Empty(t, h.held(p, StallNeedsCredits))
 	alloc, err := bill.GetCurrentAllocation(ctx, ws)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2*billing.TeamCreditsPerEditor), alloc.CreditsTotal)
+	assert.Equal(t, int64(billing.TeamMonthlyCredits), alloc.CreditsTotal)
 }
 
 // switchPlan is a billing store whose workspaces have no plan until a test gives

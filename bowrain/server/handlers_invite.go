@@ -3,13 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/auth"
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -58,14 +61,6 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
-
-	// The seat is taken when the person joins. An invitation that nobody could
-	// accept now is refused here, where the person who sends it can act on it.
-	release, err := s.guardMember(c, invited, role)
-	if err != nil {
-		return err
-	}
-	release()
 
 	maxUses := req.MaxUses
 	if maxUses <= 0 {
@@ -197,7 +192,7 @@ func (s *Server) HandleAcceptInvite(c *echo.Context) error {
 	ctx := c.Request().Context()
 	accepted, err := s.Services.Auth.AcceptInvite(ctx, code, userID)
 	if refused, ok := errors.AsType[*service.NotAdmittedError](err); ok {
-		return seatsRefused(c, refused.WorkspaceID, refused.Err)
+		return joinRefused(c, refused)
 	}
 	if err != nil {
 		return refusedOr(c, http.StatusBadRequest, err)
@@ -232,4 +227,28 @@ type AcceptInviteResponse struct {
 	WorkspaceSlug string `json:"workspace_slug"`
 	WorkspaceName string `json:"workspace_name"`
 	Role          string `json:"role"`
+}
+
+// admitMember lets a person who accepts an invitation into a workspace. Nobody joins one
+// that is read-only: the error is a *billing.ReadOnlyError.
+func (s *Server) admitMember(ctx context.Context, wsID string) error {
+	why, err := s.writeGate().Check(ctx, wsID)
+	if err != nil {
+		return fmt.Errorf("read the workspace's plan: %w", err)
+	}
+	if why != nil {
+		return why
+	}
+	return nil
+}
+
+// joinRefused writes the response for an invitation that admitMember did not let through.
+func joinRefused(c *echo.Context, err *service.NotAdmittedError) error {
+	why, readOnly := errors.AsType[*billing.ReadOnlyError](err)
+	if !readOnly {
+		return serverErr(c, err)
+	}
+	details := why.Details()
+	details["joining"] = true
+	return apierror.WriteSentence(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, details)
 }

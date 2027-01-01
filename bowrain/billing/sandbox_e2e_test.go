@@ -13,7 +13,7 @@ import (
 // TestSandboxE2E_RealCheckoutSessions drives the app's OWN Stripe client against a
 // Stripe sandbox (test mode) — the real seam that the constructed-event webhook
 // tests can't cover: does our CreateCustomer + subscription Checkout, with our
-// metadata and seat quantity, actually work against a real key + real Price IDs?
+// metadata, actually work against a real key + real Price IDs?
 //
 // Env-gated: it SKIPS in CI and without credentials. Supply out-of-band (never
 // committed), e.g.:
@@ -44,10 +44,9 @@ func TestSandboxE2E_RealCheckoutSessions(t *testing.T) {
 	const okURL = "https://app.bowrain.cloud/settings/billing?ok=1"
 	const cancelURL = "https://app.bowrain.cloud/settings/billing"
 
-	// Team: per-seat plan — the seat count rides as the subscription quantity.
 	teamURL, err := client.CreateCheckoutSessionWithOptions(ctx, cust, teamPrice, okURL, cancelURL,
-		CheckoutOptions{Quantity: 5, Metadata: map[string]string{"workspace_id": "ws-sandbox", "plan": "team", "seats": "5"}})
+		CheckoutOptions{Metadata: map[string]string{"workspace_id": "ws-sandbox", "plan": "team"}})
 	require.NoError(t, err, "create Team checkout session")
 	assert.Contains(t, teamURL, "checkout.stripe.com", "Team checkout URL")
-	t.Logf("Team (5 seats) checkout: %s", teamURL)
+	t.Logf("Team checkout: %s", teamURL)
 }

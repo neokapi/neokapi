@@ -44,7 +44,7 @@ export function TrialOffer({ plans, onStart, now = new Date() }: TrialOfferProps
                 })}
               </Fact>
               <Fact label={t("From {day}", { day })} value={formatMoney(amount, currency, true)}>
-                {t("per seat per month, plus VAT where it applies")}
+                {t("a month for the whole workspace, plus VAT where it applies")}
               </Fact>
             </dl>
             <p className="text-sm text-muted-foreground">

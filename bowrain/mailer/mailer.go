@@ -334,21 +334,19 @@ func (m *Mailer) SendTrialEnding(ctx context.Context, to, locale string, data Tr
 // PurchaseData holds the dynamic values for the emails that confirm a purchase and a
 // withdrawal. Each kind of purchase has a template of its own, which uses some of them.
 type PurchaseData struct {
-	// Kind is what was bought: trial, plan, seats or credit_pack.
+	// Kind is what was bought: trial, plan or credit_pack.
 	Kind string
 	// WorkspaceName is the human-readable workspace name.
 	WorkspaceName string
 	// BoughtOn is the day of the purchase, in the form of the reader's language.
 	BoughtOn string
-	// Seats is the number of seats of the subscription, or the number that was added.
-	Seats string
 	// Credits is the number of credits in a pack.
 	Credits string
 	// Amount is what the customer paid, or gets back, with VAT and the currency. It is
 	// empty when nothing was paid.
 	Amount string
-	// SeatPrice is the price of a seat for a month without VAT, with the currency.
-	SeatPrice string
+	// Price is the price of the plan for a month without VAT, with the currency.
+	Price string
 	// TrialEnds is the day of the first payment after a trial.
 	TrialEnds string
 	// WithdrawUntil is the last day for a withdrawal.
@@ -363,10 +361,9 @@ func (d PurchaseData) escaped() map[string]string {
 	return map[string]string{
 		"WorkspaceName": html.EscapeString(d.WorkspaceName),
 		"BoughtOn":      html.EscapeString(d.BoughtOn),
-		"Seats":         html.EscapeString(d.Seats),
 		"Credits":       html.EscapeString(d.Credits),
 		"Amount":        html.EscapeString(d.Amount),
-		"SeatPrice":     html.EscapeString(d.SeatPrice),
+		"Price":         html.EscapeString(d.Price),
 		"TrialEnds":     html.EscapeString(d.TrialEnds),
 		"WithdrawUntil": html.EscapeString(d.WithdrawUntil),
 		"WithdrawnAt":   html.EscapeString(d.WithdrawnAt),

@@ -49,8 +49,8 @@ describe("intended-plan cookie survives the auth round-trip", () => {
     expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 
-  it("ignores the seat count of an earlier version's cookie", () => {
-    document.cookie = `bowrain_intended_plan=${encodeURIComponent("plan=team&seats=3")}; path=/`;
+  it("ignores everything but the plan in the cookie", () => {
+    document.cookie = `bowrain_intended_plan=${encodeURIComponent("plan=team&from=ad")}; path=/`;
     expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 

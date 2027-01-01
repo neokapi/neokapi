@@ -1,10 +1,7 @@
 package server
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,52 +75,4 @@ func TestScopeUnreadable_RefusedWithItsOwnAnswer(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer))
 	assert.Equal(t, codePermissionsScopeUnreadable, answer.Error)
 	assert.Contains(t, answer.Message, "workspace admin must repair")
-}
-
-// accessFails is an auth store that cannot read who may do what in a workspace.
-type accessFails struct{ auth.AuthStore }
-
-func (accessFails) WorkspaceAccess(context.Context, string) (*platauth.WorkspaceAccess, error) {
-	return nil, errors.New("connection refused")
-}
-
-// A role that makes somebody an editor is refused when the editors cannot be
-// counted. Another member's stored scope that does not parse does not stop the
-// count, because an editor of one part takes a seat like every other.
-func TestEditors_RefusedWhenTheyCannotBeCounted(t *testing.T) {
-	f := onTeam(t, 2)
-	srv, owner, wsSlug, wsID, pid := f.srv, f.owner, f.slug, f.ws, f.pid
-	ctx := t.Context()
-
-	newMember := func(email string) string {
-		u := &platauth.User{Email: email, Name: email}
-		require.NoError(t, srv.AuthStore.CreateUser(ctx, u))
-		require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, u.ID, platauth.RoleMember))
-		return u.ID
-	}
-	other := newMember("other@example.com")
-	candidate := newMember("candidate@example.com")
-
-	members := "/api/v1/" + wsSlug + "/" + pid + "/members"
-	rec := membersRequest(t, srv, http.MethodPost, members, owner, map[string]any{
-		"user_id": other, "role_id": roleIDNamed(t, srv, wsID, "reviewer"),
-	})
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	damageScope(t, srv, pid, other)
-
-	grant := map[string]any{
-		"user_id": candidate, "role_id": roleIDNamed(t, srv, wsID, "project-admin"),
-		"coordinates": map[string]string{"brand": "acme"},
-	}
-	stored := srv.AuthStore
-	srv.AuthStore = accessFails{stored}
-	rec = membersRequest(t, srv, http.MethodPost, members, owner, grant)
-	require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), codeEditorCountFailed)
-	_, err := stored.GetProjectMembership(ctx, pid, candidate)
-	require.ErrorIs(t, err, sql.ErrNoRows)
-
-	srv.AuthStore = stored
-	rec = membersRequest(t, srv, http.MethodPost, members, owner, grant)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }

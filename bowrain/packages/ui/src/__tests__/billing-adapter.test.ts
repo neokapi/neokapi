@@ -51,7 +51,6 @@ describe("billingGetOverview", () => {
         workspace_id: "ws-1",
         plan: "team",
         status: "active",
-        seat_count: 3,
         stripe_customer_id: "cus_123",
         stripe_subscription_id: "sub_123",
         trial_ends_at: "2026-07-25T00:00:00Z",
@@ -61,7 +60,6 @@ describe("billingGetOverview", () => {
     const overview = await adapter().billingGetOverview("acme");
 
     expect(overview.subscription.plan).toBe("team");
-    expect(overview.subscription.seatCount).toBe(3);
     expect(overview.subscription.trialEndsAt).toBe("2026-07-25T00:00:00Z");
     // The credit card renders only when this is defined — it never was.
     expect(overview.credits.creditsTotal).toBe(2_000_000);
@@ -89,13 +87,12 @@ describe("billingGetOverview", () => {
       trial_credits: 200_000,
       credits_from: "2026-07-14T09:00:00Z",
       next_credits_at: "2026-08-14T09:00:00Z",
-      subscription: { workspace_id: "ws-1", plan: "free", status: "active", seat_count: 0 },
+      subscription: { workspace_id: "ws-1", plan: "free", status: "active" },
     });
 
     const overview = await adapter().billingGetOverview("acme");
 
     expect(overview.subscription.plan).toBe("free");
-    expect(overview.subscription.seatCount).toBe(1);
     expect(overview.spendableCredits).toBe(200_000);
     expect(overview.trialCredits).toBe(200_000);
     expect(overview.stripeCustomerId).toBeUndefined();
@@ -199,14 +196,13 @@ describe("checkout", () => {
       "team",
       "https://ok",
       "https://no",
-      5,
       true,
     );
 
     const [path, init] = fetchMock.mock.calls[0];
     expect(path).toContain("/billing/checkout");
     const body = JSON.parse((init as RequestInit).body as string);
-    expect(body).toMatchObject({ plan: "team", seats: 5, start_now: true });
+    expect(body).toMatchObject({ plan: "team", start_now: true });
     expect(body.price_id).toBeUndefined();
     // The response key is checkout_url; reading `url` from it yielded undefined,
     // so the browser navigated to "undefined".
@@ -248,13 +244,11 @@ describe("the paid plan in the page", () => {
       subscription: {
         plan: "team",
         status: "active",
-        seats: 2,
-        amount: 4000,
+        amount: 4900,
         currency: "usd",
         period_end: "2027-02-01T00:00:00Z",
       },
       card: { brand: "visa", last4: "4242", exp_month: 4, exp_year: 2030 },
-      editors: 1,
     });
     const got = await adapter().billingGetAccount("acme");
     expect(got.subscription?.periodEnd).toBe("2027-02-01T00:00:00Z");
@@ -274,8 +268,8 @@ describe("the paid plan in the page", () => {
           kind: "credit_pack",
           bought_at: "2027-01-12T09:00:00Z",
           withdraw_until: "2027-01-26",
-          credits: 500_000,
-          amount: 625,
+          credits: 1_000_000,
+          amount: 1875,
           currency: "usd",
         },
       ],
@@ -284,9 +278,8 @@ describe("the paid plan in the page", () => {
     expect(sent(request).url).toBe("http://server/api/v1/acme/billing/purchases");
     expect(purchase).toMatchObject({
       kind: "credit_pack",
-      credits: 500_000,
-      seats: 0,
-      amount: 625,
+      credits: 1_000_000,
+      amount: 1875,
     });
     // The last day is the same day in every time zone.
     expect(new Date(purchase.withdrawUntil).getDate()).toBe(26);
@@ -300,68 +293,31 @@ describe("the paid plan in the page", () => {
     });
   });
 
-  it("reads the editors and the seats", async () => {
-    const request = mockFetch({
-      editors: [
-        { user_id: "u1", name: "Ada", role: "owner", projects: null },
-        {
-          user_id: "u2",
-          name: "Sam",
-          projects: [{ project_id: "p1", project_name: "Website", role: "Project Admin" }],
-        },
-      ],
-      paid_seats: 3,
-      trial: false,
-      roles: ["owner", "admin"],
-    });
-    expect(await adapter().billingGetEditors("acme")).toMatchObject({
-      editors: [
-        { userId: "u1", role: "owner", projects: [] },
-        { userId: "u2", projects: [{ projectName: "Website", role: "Project Admin" }] },
-      ],
-      paidSeats: 3,
-      roles: ["owner", "admin"],
-    });
-    expect(sent(request).url).toBe("http://server/api/v1/acme/billing/editors");
-  });
-
-  it("changes the plan with the amount and the time of the preview", async () => {
+  it("reads what the first payment of a plan costs", async () => {
     const preview = mockFetch({
       plan: "team",
-      seats: 3,
-      at_once: true,
       starts_at: "2027-01-16T10:00:00Z",
-      due_now: 1000,
-      credit: 0,
-      credits_now: 1_500_000,
-      monthly_credits: 9_000_000,
-      amount: 6000,
+      due_now: 0,
+      credits_now: 200_000,
+      monthly_credits: 2_000_000,
+      amount: 4900,
       currency: "usd",
-      proration_date: 1800093600,
+      trial_ends_at: "2027-01-30T10:00:00Z",
     });
-    const confirmed = await adapter().billingPreviewChange("acme", { plan: "team", seats: 3 });
-    expect(confirmed).toMatchObject({ creditsNow: 1_500_000, monthlyCredits: 9_000_000 });
+    expect(await adapter().billingPreviewPlan("acme", "team")).toEqual({
+      plan: "team",
+      startsAt: "2027-01-16T10:00:00Z",
+      dueNow: 0,
+      creditsNow: 200_000,
+      monthlyCredits: 2_000_000,
+      amount: 4900,
+      currency: "usd",
+      trialEndsAt: "2027-01-30T10:00:00Z",
+    });
     expect(sent(preview)).toEqual({
       url: "http://server/api/v1/acme/billing/preview",
       method: "POST",
-      body: { plan: "team", seats: 3 },
-    });
-
-    const change = mockFetch({ status: "confirm", client_secret: "pi_1_secret" });
-    expect(await adapter().billingChangePlan("acme", confirmed, true)).toEqual({
-      status: "confirm",
-      clientSecret: "pi_1_secret",
-    });
-    expect(sent(change)).toEqual({
-      url: "http://server/api/v1/acme/billing/change",
-      method: "POST",
-      body: {
-        plan: "team",
-        seats: 3,
-        proration_date: 1800093600,
-        due_now: 1000,
-        start_now: true,
-      },
+      body: { plan: "team" },
     });
   });
 

@@ -9,21 +9,11 @@ export interface ReadOnlyNoticeProps extends Omit<WorkspaceReadOnly, "message"> 
   owner?: boolean;
   /** Opens the Billing page for the owner. Absent on that page. */
   onSubscribe?: () => void;
-  /** Opens the People page for the owner of a workspace with too many editors. */
-  onOpenPeople?: () => void;
 }
 
 /** The strip above every page of a workspace that accepts no changes. */
-export function ReadOnlyNotice({
-  reason,
-  editors,
-  seats,
-  owner = false,
-  onSubscribe,
-  onOpenPeople,
-}: ReadOnlyNoticeProps) {
-  const { title, hint } = readOnlyPhrase({ reason, editors, seats });
-  const tooManyEditors = reason === "too_many_editors";
+export function ReadOnlyNotice({ reason, owner = false, onSubscribe }: ReadOnlyNoticeProps) {
+  const { title, hint } = readOnlyPhrase({ reason });
   return (
     <section
       aria-label={t("Read-only workspace")}
@@ -34,31 +24,18 @@ export function ReadOnlyNotice({
         <Lock aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span>
           <span className="font-medium">{title}.</span>{" "}
-          <span className="text-muted-foreground">{owner ? ownerText(reason) : hint}</span>
+          <span className="text-muted-foreground">
+            {owner ? t("You can still read and export everything.") : hint}
+          </span>
         </span>
       </p>
-      {owner && (
-        <span className="flex flex-wrap gap-2 empty:hidden">
-          {tooManyEditors && onOpenPeople && (
-            <Button size="sm" variant="outline" onClick={onOpenPeople}>
-              {t("Remove editors")}
-            </Button>
-          )}
-          {onSubscribe && (
-            <Button size="sm" onClick={onSubscribe}>
-              {subscribeText(reason)}
-            </Button>
-          )}
-        </span>
+      {owner && onSubscribe && (
+        <Button size="sm" onClick={onSubscribe}>
+          {subscribeText(reason)}
+        </Button>
       )}
     </section>
   );
-}
-
-function ownerText(reason: WorkspaceReadOnly["reason"]): string {
-  return reason === "too_many_editors"
-    ? t("It is read-only until each editor has a seat. You can still read and export everything.")
-    : t("You can still read and export everything.");
 }
 
 function subscribeText(reason: WorkspaceReadOnly["reason"]): string {
@@ -67,8 +44,6 @@ function subscribeText(reason: WorkspaceReadOnly["reason"]): string {
       return t("Open Billing");
     case "trial_offered":
       return t("Start your trial");
-    case "too_many_editors":
-      return t("Add seats");
     default:
       return t("Subscribe");
   }

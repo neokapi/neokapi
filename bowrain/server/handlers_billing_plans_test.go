@@ -155,8 +155,7 @@ func TestListPlans_PurchasableFollowsConfiguredPrices(t *testing.T) {
 	assert.True(t, plans[billing.PlanTeam].Purchasable)
 	assert.False(t, plans[billing.PlanEnterprise].Purchasable, "enterprise is sold by hand")
 
-	assert.Equal(t, int64(billing.TeamCreditsPerEditor), plans[billing.PlanTeam].MonthlyCredits)
-	assert.True(t, plans[billing.PlanTeam].PerSeat)
+	assert.Equal(t, int64(billing.TeamMonthlyCredits), plans[billing.PlanTeam].MonthlyCredits)
 }
 
 // With no Stripe at all (self-hosted, or prod before provisioning) nothing is

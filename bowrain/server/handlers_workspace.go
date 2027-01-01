@@ -409,11 +409,6 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
-	release, err := s.guardMember(c, req.UserID, role)
-	if err != nil {
-		return err
-	}
-	defer release()
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
@@ -461,11 +456,6 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireMemberToChange(c, may, w.ID, c.Param("uid")); err != nil {
 		return err
 	}
-	release, err := s.guardMember(c, c.Param("uid"), role)
-	if err != nil {
-		return err
-	}
-	defer release()
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		WorkspaceID:  w.ID,
@@ -617,10 +607,9 @@ func checkCreateKey(id, key string) error {
 // Any workspace member may create a project. Changing or deleting one needs
 // PermManageProject (HandleUpdateEditorProject, HandleDeleteEditorProject,
 // HandlePermanentlyDeleteProject), which a member holds only on a project
-// they made, and there only with an editor's seat (addProjectCreatorMembership). A
-// new project is empty, so an
-// unwanted one costs only an archive; a project others' work hangs off is
-// not theirs to rename or remove.
+// they made (addProjectCreatorMembership). A new project is empty, so an unwanted one
+// costs only an archive; a project others' work hangs off is not theirs to rename or
+// remove.
 //
 // WorkspaceAccessMiddleware has already refused a non-member, and
 // requireRole refuses a caller whose workspace role never resolved. The

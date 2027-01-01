@@ -28,7 +28,7 @@ func TestPaymentSwitch_NeedsWhatASaleNeeds(t *testing.T) {
 	t.Cleanup(empty.Close)
 	other := stripetest.New()
 	t.Cleanup(other.Close)
-	other.AddPrice("price_team", "enterprise", 2000)
+	other.AddPrice("price_team", "enterprise", 4900)
 
 	for name, c := range map[string]struct {
 		change func(*Config)
@@ -184,8 +184,8 @@ func TestPurchases_WhilePaymentIsClosed(t *testing.T) {
 	purchases := map[string]string{
 		"checkout":    `{"plan":"team","start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
 		"buy-credits": `{"start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
-		"preview":     `{"plan":"team","seats":1}`,
-		"payments":    `{"kind":"plan","plan":"team","seats":1,"start_now":true,"return_url":"https://app.test/billing"}`,
+		"preview":     `{"plan":"team"}`,
+		"payments":    `{"kind":"plan","plan":"team","start_now":true,"return_url":"https://app.test/billing"}`,
 	}
 	plans := func() (bool, bool) {
 		t.Helper()
@@ -213,7 +213,7 @@ func TestPurchases_WhilePaymentIsClosed(t *testing.T) {
 
 	// Somebody who subscribed before payment was closed again.
 	w.PlatformConfig = openedPayment()
-	w.buy(t, "team", 1, stripetest.CardWorks)
+	w.buy(t, stripetest.CardWorks)
 	w.PlatformConfig = platformconfig.NewInMemoryService(platformconfig.Defaults{DefaultPlan: "team", TrialDays: 14}, nil)
 	assert.Equal(t, http.StatusOK, w.call(t, http.MethodPost, "cancel", `{}`).Code)
 	assert.Equal(t, http.StatusOK, w.call(t, http.MethodPost, "keep", `{}`).Code)

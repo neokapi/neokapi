@@ -63,10 +63,7 @@ const (
 
 // PlanLimits defines numeric plan limits; -1 means unlimited.
 //
-// The number of editors is no limit of a plan. An editor is a person who may change
-// the voice or the terms, in the workspace or in any of its projects
-// (principal.Editors), and a workspace on Team pays for a seat for each of them.
-// Every other member is free, and so are machine tokens.
+// A plan is for the whole workspace, so the number of its members is no limit.
 //
 // The prices are PriceCents and CreditPackPriceCents.
 var PlanLimits = map[Plan]map[string]int{
@@ -77,42 +74,40 @@ var PlanLimits = map[Plan]map[string]int{
 // The credit allowances. Every surface (the allocations, the plans response, the
 // pricing pages) derives its numbers from them.
 const (
-	// TeamCreditsPerEditor is the monthly allowance that each editor's seat adds
-	// on Team. The workspace shares the credits of all its seats.
-	TeamCreditsPerEditor = 3_000_000
+	// TeamMonthlyCredits is the monthly allowance of a workspace on Team.
+	TeamMonthlyCredits = 2_000_000
 	// FreeTrialGrantCredits is the one-time, non-expiring credit grant of an
 	// account, in the first workspace that it creates (source='trial'). A trial has
 	// no monthly allowance, so an account that pays nothing costs at most one grant.
 	FreeTrialGrantCredits = 200_000
 )
 
-// MonthlyCredits defines the monthly AI credit allowance per plan, for each seat
-// on a plan with a price per seat. A value of -1 means unlimited (Enterprise); 0
-// means no recurring allowance, which a workspace without a plan has.
+// MonthlyCredits defines the monthly AI credit allowance of a workspace per plan. A
+// value of -1 means unlimited (Enterprise); 0 means no recurring allowance, which a
+// workspace without a plan has.
 var MonthlyCredits = map[Plan]int64{
 	PlanNone:       0,
-	PlanTeam:       TeamCreditsPerEditor,
+	PlanTeam:       TeamMonthlyCredits,
 	PlanEnterprise: -1,
 }
 
-// PriceCents is the price of a plan for one month in US cents, without VAT. A
-// plan with a price per seat has it for each seat. Enterprise has no price here,
-// because it is sold by hand.
+// PriceCents is the price of a plan for one workspace and one month in US cents,
+// without VAT. Enterprise has no price here, because it is sold by hand.
 //
 // These amounts and CreditPackPriceCents are the only place in the code with a
 // price. cmd/stripe-provision puts them into Stripe, and plans.json has them for
 // the pricing pages. A buyer pays the amount in Stripe (DECISIONS L4), and the
 // Billing page reads it there.
 var PriceCents = map[Plan]int64{
-	PlanTeam: 2000,
+	PlanTeam: 4900,
 }
 
 // One purchase of a credit pack adds CreditPackCredits for CreditPackPriceCents.
 // The credits do not expire. The workspace uses them after the monthly allowance
 // and the trial grant (the order is in credits.go).
 const (
-	CreditPackCredits    = 500_000
-	CreditPackPriceCents = 500
+	CreditPackCredits    = 1_000_000
+	CreditPackPriceCents = 1500
 )
 
 // CreditPackDollars returns what a number of credits costs at the price of a
@@ -120,21 +115,6 @@ const (
 func CreditPackDollars(credits int64) float64 {
 	return float64(credits) / CreditPackCredits * CreditPackPriceCents / 100
 }
-
-// PerSeatPlans are the plans priced per seat: the quantity of the Stripe
-// subscription is the number of editors the workspace pays for, and each seat adds
-// the plan's monthly credits.
-var PerSeatPlans = map[Plan]bool{
-	PlanTeam: true,
-}
-
-// MinSeats is the smallest number of seats to buy for a plan with a price per
-// seat. The server and the Billing page use it.
-const MinSeats = 1
-
-// MaxSeats is the largest quantity of a price in Stripe. The plans set no limit
-// of their own.
-const MaxSeats = 999_999
 
 // SelfServePlans are the plans a workspace owner can buy in the app. Enterprise is
 // sold by hand.
@@ -151,23 +131,18 @@ var PlanDisplayNames = map[Plan]string{
 type PlanInfo struct {
 	ID   Plan   `json:"id"`
 	Name string `json:"name"`
-	// MonthlyCredits is the monthly allowance, for each editor on a plan with a
-	// price per seat. -1 = unlimited, 0 = no recurring allowance.
+	// MonthlyCredits is the monthly allowance. -1 = unlimited, 0 = no recurring
+	// allowance.
 	MonthlyCredits int64 `json:"monthly_credits"`
 	// MaxMarkets is the headline number: how much of the world this plan
 	// covers. -1 = unlimited.
 	MaxMarkets int `json:"max_markets"`
 	// MaxBrands is the coarser boundary. -1 = unlimited.
-	MaxBrands int  `json:"max_brands"`
-	PerSeat   bool `json:"per_seat"` // the Stripe quantity is the number of editors
-	// MinSeats is the smallest number of seats to buy, on a plan with a price per
-	// seat.
-	MinSeats    int  `json:"min_seats,omitempty"`
+	MaxBrands   int  `json:"max_brands"`
 	Purchasable bool `json:"purchasable"`
 	Current     bool `json:"current"`
-	// Price is the price per month in Stripe, for one editor on a plan with a
-	// price per seat. It is nil for a plan that is not purchasable, and when the
-	// price could not be read.
+	// Price is the price per month in Stripe. It is nil for a plan that is not
+	// purchasable, and when the price could not be read.
 	Price *Price `json:"price"`
 }
 
@@ -175,20 +150,15 @@ type PlanInfo struct {
 // decided by the caller, which knows whether the plan's Stripe price is
 // configured in this deployment.
 func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
-	info := PlanInfo{
+	return PlanInfo{
 		ID:             plan,
 		Name:           cmp.Or(PlanDisplayNames[plan], string(plan)),
 		MonthlyCredits: CreditsForPlan(plan),
 		MaxMarkets:     GetLimit(plan, LimitMaxMarkets),
 		MaxBrands:      GetLimit(plan, LimitMaxBrands),
-		PerSeat:        PerSeatPlans[plan],
 		Purchasable:    purchasable,
 		Current:        current,
 	}
-	if info.PerSeat {
-		info.MinSeats = MinSeats
-	}
-	return info
 }
 
 // Plans are the plans, from the lowest to the highest.
@@ -224,20 +194,10 @@ func MinimumPlanFor(feature Feature) Plan {
 	return ""
 }
 
-// CreditsForPlan returns the monthly credit allowance of a plan, for one seat on a
-// plan with a price per seat. It returns -1 for unlimited (Enterprise) and 0 for
-// no recurring allowance, which a workspace without a plan has.
+// CreditsForPlan returns the monthly credit allowance of a workspace on a plan. It
+// returns -1 for unlimited (Enterprise) and 0 for no recurring allowance, which a
+// workspace without a plan has.
 func CreditsForPlan(plan Plan) int64 { return MonthlyCredits[plan] }
-
-// MonthlyAllowance returns the monthly credit allowance of a workspace on a plan
-// with a number of seats. The workspace shares it.
-func MonthlyAllowance(plan Plan, seats int) int64 {
-	each := CreditsForPlan(plan)
-	if each <= 0 || !PerSeatPlans[plan] {
-		return each
-	}
-	return each * int64(max(seats, MinSeats))
-}
 
 // GetLimit returns a numeric limit for a plan. Returns -1 if the limit
 // is not defined (treated as unlimited).

@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { PlanChangePreview, PurchaseRequest } from "@neokapi/bowrain-client";
+import type { PlanPreview, PurchaseRequest } from "@neokapi/bowrain-client";
 import { Button, PageContainer, PageHeader } from "@neokapi/ui-primitives";
 import type { BillingPlansResponse } from "../../types/api";
 import { formatCredits, formatDay, formatMoney, monthText } from "./format";
@@ -11,7 +11,7 @@ import { TestModeNotice } from "./TestModeNotice";
 
 /** What a person can buy on the payment page. */
 export type Order =
-  | { kind: "plan"; name: string; preview: PlanChangePreview }
+  | { kind: "plan"; name: string; preview: PlanPreview }
   | { kind: "credit_pack"; pack: BillingPlansResponse["credit_pack"] };
 
 /** What the person has bought. The Billing page confirms it. */
@@ -111,15 +111,13 @@ function OrderSummary({ order }: { order: Order }) {
   );
 }
 
-function PlanRows({ name, preview }: { name: string; preview: PlanChangePreview }) {
+function PlanRows({ name, preview }: { name: string; preview: PlanPreview }) {
   const { trialEndsAt, currency } = preview;
   const today = formatMoney(preview.dueNow, currency);
   const monthly = formatMoney(preview.amount, currency);
   return (
     <>
-      <Row label={name}>
-        {t("{count, plural, one {# seat} other {# seats}}", { count: preview.seats })}
-      </Row>
+      <Row label={name}>{t("The whole workspace, everyone included")}</Row>
       <Row label={t("Today")} strong>
         {trialEndsAt ? today : plusVat(today)}
       </Row>

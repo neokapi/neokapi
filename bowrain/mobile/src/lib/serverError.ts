@@ -3,16 +3,13 @@
 //
 // App Store Review Guidelines 3.1.1(a): outside the US storefront, an app has no
 // call to action for a purchase outside the app. Some sentences of the server tell
-// the owner how to subscribe, pay or add a seat. For each of these codes the app has
-// a sentence of its own, which has the fact and no way to buy.
+// the owner how to subscribe or pay. For each of these codes the app has a sentence of
+// its own, which has the fact and no way to buy.
 import { ApiError } from "@neokapi/bowrain-client";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { entryOf } from "./labels";
 import type { ReadOnly } from "./readOnly";
-
-const noMoreEditors = () =>
-  t("No more people can change the voice and the terms in this workspace.");
 
 /** A day as the reader's language writes it, "28 February". */
 function dayOf(iso: string): string | undefined {
@@ -32,8 +29,6 @@ const OWN: Record<string, (body: { resets_at?: unknown }) => string> = {
       : t("This workspace has no AI credits left.");
   },
   upgrade_required: () => t("This workspace does not include this feature."),
-  editor_seats_reached: noMoreEditors,
-  editor_seats_planned: noMoreEditors,
 };
 
 /** The app's own sentence for an error, where the server's one leads to a purchase. */

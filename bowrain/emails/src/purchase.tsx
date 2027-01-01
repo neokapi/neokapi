@@ -34,7 +34,7 @@ import {
 } from "./theme";
 
 /** What was bought. Each kind is a template of its own (scripts/templates.tsx). */
-export type PurchaseKind = "trial" | "plan" | "seats" | "credit_pack";
+export type PurchaseKind = "trial" | "plan" | "credit_pack";
 
 export interface PurchaseEmailProps {
   kind: PurchaseKind;
@@ -42,14 +42,12 @@ export interface PurchaseEmailProps {
   workspaceName: string;
   /** The day of the purchase. */
   boughtOn: string;
-  /** The seats of the subscription, or the number that was added. */
-  seats: string;
   /** The credits in a pack. */
   credits: string;
   /** What was paid, with VAT and the currency. */
   amount: string;
-  /** The price of a seat for a month without VAT. */
-  seatPrice: string;
+  /** The price of the plan for a month without VAT. */
+  price: string;
   /** The day of the first payment after a trial. */
   trialEnds: string;
   /** The last day for a withdrawal. */
@@ -61,8 +59,6 @@ export interface PurchaseEmailProps {
 /** What was bought, in a row of the table and in the withdrawal form. */
 export const Bought = ({ kind }: { kind: PurchaseKind }) => {
   switch (kind) {
-    case "seats":
-      return <>Bowrain Team, added seats</>;
     case "credit_pack":
       return <>Bowrain, AI credits</>;
     default:
@@ -70,13 +66,12 @@ export const Bought = ({ kind }: { kind: PurchaseKind }) => {
   }
 };
 
-/** The number of seats or credits, and the workspace, as rows of the table. */
+/** What was bought, and the workspace, as rows of the table. */
 export const BoughtRows = ({
   kind,
   workspaceName,
-  seats,
   credits,
-}: Pick<PurchaseEmailProps, "kind" | "workspaceName" | "seats" | "credits">) => (
+}: Pick<PurchaseEmailProps, "kind" | "workspaceName" | "credits">) => (
   <>
     <Row>
       <Column style={factLabel}>Purchase</Column>
@@ -84,15 +79,10 @@ export const BoughtRows = ({
         <Bought kind={kind} />
       </Column>
     </Row>
-    {kind === "credit_pack" ? (
+    {kind === "credit_pack" && (
       <Row>
         <Column style={factLabel}>Credits</Column>
         <Column style={factValue}>{credits}</Column>
-      </Row>
-    ) : (
-      <Row>
-        <Column style={factLabel}>Seats</Column>
-        <Column style={factValue}>{seats}</Column>
       </Row>
     )}
     <Row>
@@ -116,10 +106,9 @@ export const PurchaseEmail = ({
   kind,
   workspaceName,
   boughtOn,
-  seats,
   credits,
   amount,
-  seatPrice,
+  price,
   trialEnds,
   withdrawUntil,
   billingURL,
@@ -147,11 +136,6 @@ export const PurchaseEmail = ({
               Your Team subscription has started
             </Heading>
           )}
-          {kind === "seats" && (
-            <Heading as="h1" style={h1}>
-              You added seats
-            </Heading>
-          )}
           {kind === "credit_pack" && (
             <Heading as="h1" style={h1}>
               You bought AI credits
@@ -159,7 +143,7 @@ export const PurchaseEmail = ({
           )}
 
           <Section style={facts}>
-            <BoughtRows kind={kind} workspaceName={workspaceName} seats={seats} credits={credits} />
+            <BoughtRows kind={kind} workspaceName={workspaceName} credits={credits} />
             <Row>
               <Column style={factLabel}>Date</Column>
               <Column style={factValue}>{boughtOn}</Column>
@@ -187,9 +171,9 @@ export const PurchaseEmail = ({
             <Text style={paragraph}>This is a single payment. The credits do not expire.</Text>
           ) : (
             <Text style={paragraph}>
-              Each seat costs <strong>{seatPrice}</strong> per month, plus VAT where it applies. The
-              subscription renews each month until you cancel it. You can cancel at any time under
-              Billing.
+              Team costs <strong>{price}</strong> per month for the workspace, plus VAT where it
+              applies. The subscription renews each month until you cancel it. You can cancel at any
+              time under Billing.
             </Text>
           )}
 

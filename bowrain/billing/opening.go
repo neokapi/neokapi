@@ -158,9 +158,9 @@ func openTrials(ctx context.Context, e platformconfig.Execer, trial Trial, works
 	res, err := e.ExecContext(ctx,
 		`WITH opened AS (
 			INSERT INTO subscriptions AS s
-				(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
+				(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status,
 				 current_period_start, current_period_end, trial_ends_at, created_at, updated_at)
-			SELECT gen_random_uuid()::text, id, '', '', $1, 'trialing', 1, $2, $2, $3, $4, $4
+			SELECT gen_random_uuid()::text, id, '', '', $1, 'trialing', $2, $2, $3, $4, $4
 			  FROM workspaces WHERE plan = $5 AND ($6 = '' OR id = $6)
 			ON CONFLICT (workspace_id) DO UPDATE
 			   SET plan = $1, status = 'trialing', trial_ends_at = $3, cancel_at = NULL, updated_at = $4

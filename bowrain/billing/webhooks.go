@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/stripe/stripe-go/v87"
@@ -78,7 +77,6 @@ type WebhookHandler struct {
 	tracker       EventTracker
 	creditsAdded  func(ctx context.Context, workspaceID string)
 	purchases     PurchaseStore
-	seatsApplied  func(ctx context.Context, workspaceID string)
 	deleted       func(ctx context.Context, workspaceID string) (bool, error)
 	webhookSecret string
 	sandbox       bool
@@ -121,12 +119,6 @@ func (h *WebhookHandler) SetNotifier(notifier *BillingNotifier) {
 // workspace, such as releasing work held for want of credits.
 func (h *WebhookHandler) SetCreditsAdded(fn func(ctx context.Context, workspaceID string)) {
 	h.creditsAdded = fn
-}
-
-// SetSeatsApplied configures what runs after a subscription from Stripe is stored with
-// its seats, such as a count of the editors. The caller has the billing lock.
-func (h *WebhookHandler) SetSeatsApplied(fn func(ctx context.Context, workspaceID string)) {
-	h.seatsApplied = fn
 }
 
 // SetDeletedWorkspaces configures what reports a workspace that was deleted. An
@@ -381,7 +373,7 @@ func (h *WebhookHandler) recordIn(ctx context.Context, workspaceID string) (*Sub
 // while that is its current one. So the order of the events does not matter: an invoice
 // can come before its subscription is known here, or after it has ended.
 func (h *WebhookHandler) addPaidCredits(ctx context.Context, workspaceID string, paid PaidCredits) (bool, error) {
-	if paid.WorkspaceID != workspaceID || (paid.Period <= 0 && paid.Seats <= 0) {
+	if paid.WorkspaceID != workspaceID || paid.Credits <= 0 {
 		return false, nil
 	}
 	granted, err := h.store.GrantPaidCredits(ctx, paid)
@@ -565,10 +557,9 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 	state := StripeSubscription{
 		WorkspaceID: workspaceID,
 		Status:      stripe.SubscriptionStatusActive,
-		// The checkout handler stamped the plan and the seats it asked Stripe for.
-		// They apply when the subscription itself cannot be read.
-		Plan:  planFromMetadata(sess.Metadata),
-		Seats: seatsFromMetadata(sess.Metadata),
+		// The checkout handler stamped the plan it asked Stripe for. It applies when the
+		// subscription itself cannot be read.
+		Plan: planFromMetadata(sess.Metadata),
 	}
 	if sess.Customer != nil {
 		state.CustomerID = sess.Customer.ID
@@ -590,12 +581,11 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 	h.track(workspaceID, analytics.EventCheckoutCompleted, map[string]any{
 		"workspace_id": workspaceID,
 		"plan":         string(after.Plan),
-		"seats":        after.SeatCount,
 	})
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: workspaceID,
 		EventType:   "subscription_created",
-		Detail:      fmt.Sprintf("Checkout completed, plan=%s, seats=%d, customer=%s", after.Plan, after.SeatCount, after.StripeCustomerID),
+		Detail:      fmt.Sprintf("Checkout completed, plan=%s, customer=%s", after.Plan, after.StripeCustomerID),
 	})
 }
 
@@ -669,9 +659,6 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 		return recordChange{}, fmt.Errorf("upsert subscription: %w", err)
 	}
 	h.syncPlan(ctx, workspaceID, after.Plan, after.StripeCustomerID)
-	if h.seatsApplied != nil {
-		h.seatsApplied(ctx, workspaceID)
-	}
 	if err := h.startsTrial(ctx, after); err != nil {
 		return recordChange{}, err
 	}
@@ -777,7 +764,6 @@ func recordOf(workspaceID string, s StripeSubscription) *Subscription {
 			StripeCustomerID: s.CustomerID,
 			Plan:             PlanNone,
 			Status:           "canceled",
-			SeatCount:        1,
 		}
 	}
 	plan := PlanNone
@@ -790,8 +776,6 @@ func recordOf(workspaceID string, s StripeSubscription) *Subscription {
 		StripeSubscriptionID: s.ID,
 		Plan:                 plan,
 		Status:               string(s.Status),
-		SeatCount:            max(s.Seats, 1),
-		PlannedSeats:         s.PlannedSeats,
 		CurrentPeriodStart:   s.PeriodStart,
 		CurrentPeriodEnd:     s.PeriodEnd,
 		CancelAt:             s.CancelAt,
@@ -828,17 +812,6 @@ func planFromMetadata(md map[string]string) Plan {
 	return PlanTeam
 }
 
-// seatsFromMetadata reads the seat count the checkout handler stamped (the
-// Stripe subscription quantity it requested). Seats are re-derived from the
-// subscription item quantity on every subsequent subscription event.
-func seatsFromMetadata(md map[string]string) int {
-	n, err := strconv.Atoi(md["seats"])
-	if err != nil || n < 1 {
-		return 1
-	}
-	return n
-}
-
 func (h *WebhookHandler) handleSubscriptionUpdated(ctx context.Context, event stripe.Event) error {
 	state, err := subscriptionOf(event)
 	if err != nil {
@@ -865,7 +838,7 @@ func (h *WebhookHandler) handleSubscriptionUpdated(ctx context.Context, event st
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: after.WorkspaceID,
 		EventType:   "subscription_updated",
-		Detail:      fmt.Sprintf("Plan=%s, status=%s, seats=%d", after.Plan, after.Status, after.SeatCount),
+		Detail:      fmt.Sprintf("Plan=%s, status=%s", after.Plan, after.Status),
 	})
 }
 
@@ -890,8 +863,8 @@ func (h *WebhookHandler) handleSubscriptionDeleted(ctx context.Context, event st
 		return h.store.RecordBillingEvent(ctx, &BillingEvent{
 			WorkspaceID: after.WorkspaceID,
 			EventType:   "subscription_updated",
-			Detail: fmt.Sprintf("Subscription %s ended, and %s takes its place. Plan=%s, status=%s, seats=%d",
-				state.ID, after.StripeSubscriptionID, after.Plan, after.Status, after.SeatCount),
+			Detail: fmt.Sprintf("Subscription %s ended, and %s takes its place. Plan=%s, status=%s",
+				state.ID, after.StripeSubscriptionID, after.Plan, after.Status),
 		})
 	}
 	return h.recordEnd(ctx, change)

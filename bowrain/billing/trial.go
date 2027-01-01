@@ -66,7 +66,6 @@ func StartTrial(ctx context.Context, store BillingStore, userID, workspaceID str
 		WorkspaceID: workspaceID,
 		Plan:        trial.Plan,
 		Status:      "trialing",
-		SeatCount:   MinSeats,
 		TrialEndsAt: &ends,
 	}, FreeTrialGrantCredits)
 	if err != nil {
