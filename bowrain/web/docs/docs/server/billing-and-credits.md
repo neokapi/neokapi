@@ -139,7 +139,7 @@ than its own length suggests. The other blocks are not translated again.
 
 Editing, reviewing, checks, and reading content memory or terms use no credits.
 
-**Billing** lists each use, with its date and the credits left.
+Under **Billing**, **Show usage** lists each use, with its date and the credits left.
 
 ### Which credits are used first {#top-up-packs}
 
@@ -221,7 +221,8 @@ your own AI key. The rest of this section is for the time when payment is open.
 | First payment | It is on the day the trial ends, for each seat. **Billing** shows the day and the amount before you enter the card. Link sends you an email when the trial starts and one before the payment |
 | AI credits | You have the 200K credits. The monthly credits of Team start with the first payment |
 | Editors | Each one takes a seat. A seat that you add during the trial costs nothing before the first payment |
-| Cancel | You select **Cancel plan** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team** undoes it |
+| Days left | The owner sees them at the top of every page. Select them to open **Billing** |
+| Cancel | You select **Cancel trial** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team** undoes it. To end the trial at once, choose **Now** |
 
 Each account has one trial, and gets the 200K credits once. If you only accept an
 invitation, you need no trial, and it stays for the first workspace that you create. When
@@ -284,7 +285,8 @@ browser**.
 | Reduce the seats | Lower **Editor seats**, and confirm | At the end of the month you have paid for |
 | Undo a change that has not started | **Undo change** | At once |
 | Change the card | **Change card**, and enter the new one | At once. The old card stays until you complete the form |
-| Cancel | **Cancel plan** | At the end of the month you have paid for. The workspace is then [read-only](#read-only) |
+| Cancel | **Cancel plan**, or **Cancel trial** | At the end of the month you have paid for, or of the trial. The workspace is then [read-only](#read-only) |
+| Cancel with your money back | **Cancel plan**, then **Now** | At once, for 14 days after the purchase. This is a [withdrawal](#withdraw) |
 | Stay on Team after you cancelled it | **Keep Team** | At once |
 
 When you [delete the workspace](/server/workspaces#deleting-a-workspace), the subscription
@@ -306,16 +308,16 @@ The credits of a purchase are there at once, so you ask for that start when you 
 of the credits that you have used by the day of the withdrawal is taken off. When half of the
 credits are used, you get back half of what you paid.
 
-Only the owner can do this. Under **Billing**, each purchase of the last 14 days has the
-button **Withdraw from purchase** with its last day. The next step shows the used credits and
-the amount that you get back. Select **Confirm withdrawal** to complete it.
+Only the owner can do this. Under **Billing**, each purchase of the last 14 days has a button
+with its last day and the amount that you get back. The next step also shows the used credits.
+Select **Confirm withdrawal** to complete it.
 
-| You withdraw from | What happens at once |
-| --- | --- |
-| The trial | The trial ends, and no payment follows. The workspace is [read-only](#read-only) |
-| The subscription | It ends with its credits. The workspace is read-only until you subscribe again |
-| Added seats | The seats and what is left of their credits are removed. The subscription continues |
-| AI credits | What is left of the credits is removed. The plan stays as it is |
+| You withdraw from | The button | What happens at once |
+| --- | --- | --- |
+| The trial | **Withdraw from contract**, in **Your plan** | The trial ends, and no payment follows. The workspace is [read-only](#read-only) |
+| The subscription | **Withdraw from contract**, in **Your plan** | It ends with its credits. The workspace is read-only until you subscribe again |
+| Added seats | **Withdraw from purchase**, in **Editors** | The seats and what is left of their credits are removed. The subscription continues |
+| AI credits | **Withdraw from purchase**, in **AI credits** | What is left of the credits is removed. The plan stays as it is |
 
 The 14 days start again with the first payment after a trial. A monthly renewal does not
 start them again.

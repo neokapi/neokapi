@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -48,6 +51,37 @@ type WorkspacePermissionsResponse struct {
 	// ReadOnly is there while the workspace is read-only, whatever the caller's
 	// permissions are.
 	ReadOnly *readOnlyState `json:"read_only,omitempty"`
+	// PlanNotice is there for the owner while the plan needs their attention.
+	PlanNotice *planNotice `json:"plan_notice,omitempty"`
+}
+
+// planNotice is what the owner of a workspace sees about its plan on every page. One of
+// the fields is set.
+type planNotice struct {
+	// TrialEndsAt is the last moment of the trial.
+	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
+	// PaymentFailed reports that the last payment of the plan failed.
+	PaymentFailed bool `json:"payment_failed,omitempty"`
+}
+
+// planNoticeOf returns nil for a plan that needs nothing. A record that cannot be read is
+// logged, and the page then has no notice.
+func (s *Server) planNoticeOf(ctx context.Context, wsID string) *planNotice {
+	sub, err := s.billingRecord(ctx, wsID)
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read the plan of a workspace for its owner", "workspace", wsID, "error", err)
+		return nil
+	}
+	if sub = s.shownSubscription(sub); sub == nil {
+		return nil
+	}
+	switch {
+	case sub.Status == "trialing" && sub.TrialEndsAt != nil:
+		return &planNotice{TrialEndsAt: sub.TrialEndsAt}
+	case sub.Status == "past_due", sub.Status == "unpaid":
+		return &planNotice{PaymentFailed: true}
+	}
+	return nil
 }
 
 // HandleGetWorkspacePermissions answers with what the caller may do in the
@@ -62,11 +96,17 @@ func (s *Server) HandleGetWorkspacePermissions(c *echo.Context) error {
 	if p, err = s.withLogProjects(c, p); err != nil {
 		return err
 	}
+	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
+	var notice *planNotice
+	if role, _ := c.Get("workspace_role").(platauth.Role); role == platauth.RoleOwner {
+		notice = s.planNoticeOf(ctx, wsID)
+	}
 	return c.JSON(http.StatusOK, WorkspacePermissionsResponse{
 		CallerPermissionsResponse: permissionsOf(p, p.At("")),
 		SuggestsVoices:            admission.SuggestsVoices(p),
-		ReadOnly:                  s.readOnlyState(c.Request().Context(), wsID),
+		ReadOnly:                  s.readOnlyState(ctx, wsID),
+		PlanNotice:                notice,
 	})
 }
 

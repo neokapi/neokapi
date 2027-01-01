@@ -6,7 +6,6 @@ import {
   SettingsSkeleton,
   Card,
   CardContent,
-  SectionHeading,
   BillingUnavailable,
   BillingView,
   CreditLedger,
@@ -15,7 +14,6 @@ import {
   ModelUsageTable,
   editorSeatsKey,
   formatCredits,
-  formatDay,
   parseAppError,
   useSeatPrice,
   type BillingActions,
@@ -333,6 +331,9 @@ export function SettingsBillingRoute() {
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .map(([op]) => op);
 
+  // A new workspace has no transaction yet.
+  const hasUsage = ledgerOperations.length > 0 || modelUsage.length > 0 || runnerUsage.length > 0;
+
   if (!activeWorkspace) return null;
   if (!loaded) return <SettingsSkeleton />;
 
@@ -360,51 +361,50 @@ export function SettingsBillingRoute() {
         bought={bought}
         actions={actions}
       >
-        <section className="space-y-3">
-          <SectionHeading>
-            {t("Usage since {day}", { day: formatDay(overview.credits.from) })}
-          </SectionHeading>
-          {usageRows.length > 0 && (
+        {hasUsage && (
+          <>
+            {usageRows.length > 0 && (
+              <Card>
+                <CardContent>
+                  {usageRows.map(([op, value]) => (
+                    <UsageBreakdownRow key={op} label={operationLabel(op)} value={value} />
+                  ))}
+                  <div className="mt-1 flex items-center justify-between border-t border-border pt-2 font-medium">
+                    <span className="text-sm text-foreground">{t("Total")}</span>
+                    <span className="font-mono text-sm text-foreground">
+                      {formatCredits(usageTotal)}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            {(modelUsage.length > 0 || runnerUsage.length > 0) && (
+              <Card>
+                <CardContent>
+                  <ModelUsageTable entries={modelUsage} runnerEntries={runnerUsage} />
+                </CardContent>
+              </Card>
+            )}
             <Card>
               <CardContent>
-                {usageRows.map(([op, value]) => (
-                  <UsageBreakdownRow key={op} label={operationLabel(op)} value={value} />
-                ))}
-                <div className="mt-1 flex items-center justify-between border-t border-border pt-2 font-medium">
-                  <span className="text-sm text-foreground">{t("Total")}</span>
-                  <span className="font-mono text-sm text-foreground">
-                    {formatCredits(usageTotal)}
-                  </span>
-                </div>
+                <CreditLedger
+                  entries={ledgerPage?.entries ?? []}
+                  operations={ledgerOperations}
+                  operation={ledgerOperation}
+                  onOperationChange={(op) => {
+                    setLedgerOperation(op);
+                    setLedgerOffset(0);
+                  }}
+                  total={ledgerPage?.total ?? 0}
+                  limit={ledgerPage?.limit || LEDGER_PAGE_SIZE}
+                  offset={ledgerPage?.offset ?? 0}
+                  onOffsetChange={setLedgerOffset}
+                  loading={ledgerLoading}
+                />
               </CardContent>
             </Card>
-          )}
-          {(modelUsage.length > 0 || runnerUsage.length > 0) && (
-            <Card>
-              <CardContent>
-                <ModelUsageTable entries={modelUsage} runnerEntries={runnerUsage} />
-              </CardContent>
-            </Card>
-          )}
-          <Card>
-            <CardContent>
-              <CreditLedger
-                entries={ledgerPage?.entries ?? []}
-                operations={ledgerOperations}
-                operation={ledgerOperation}
-                onOperationChange={(op) => {
-                  setLedgerOperation(op);
-                  setLedgerOffset(0);
-                }}
-                total={ledgerPage?.total ?? 0}
-                limit={ledgerPage?.limit || LEDGER_PAGE_SIZE}
-                offset={ledgerPage?.offset ?? 0}
-                onOffsetChange={setLedgerOffset}
-                loading={ledgerLoading}
-              />
-            </CardContent>
-          </Card>
-        </section>
+          </>
+        )}
       </BillingView>
     </SettingsPage>
   );

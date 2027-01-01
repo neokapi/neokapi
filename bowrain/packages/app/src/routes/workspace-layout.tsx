@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react";
 import { usePlatform } from "../platform";
 import { setPendingSavesUser } from "../pendingSaves";
 import { useSignOut } from "../useSignOut";
@@ -40,6 +40,7 @@ import { queueTotal } from "@neokapi/project-screens";
 import { useUIStore } from "../stores/ui-store";
 import { pageFromPath, pageTarget } from "./places";
 import { allProjects, inProject, usePickedSearch, useProjectScope } from "./project-scope";
+import { PlanNoticeOf } from "./plan-notice";
 import { ReadOnlyStrip, ReadOnlyWorkspace } from "./read-only";
 import {
   currentUserQueryOptions,
@@ -77,11 +78,13 @@ function ConnectedTopBar({
   onSignOut,
   onSettings,
   workspaceSlug,
+  planNotice,
 }: {
   user: User | null;
   onSignOut?: () => void;
   onSettings?: () => void;
   workspaceSlug: string;
+  planNotice?: ReactNode;
 }) {
   const connectivity = useConnectivity();
   const notifications = useNotifications(workspaceSlug);
@@ -89,6 +92,7 @@ function ConnectedTopBar({
   return (
     <TopBar
       {...notifications}
+      leftSlot={planNotice}
       user={user}
       onSignOut={onSignOut}
       onSettings={onSettings}
@@ -418,6 +422,10 @@ export function WorkspaceLayout() {
                         : undefined
                     }
                     workspaceSlug={ws}
+                    planNotice={
+                      // Billing shows the same.
+                      serverMode === "server" && tab !== "billing" && <PlanNoticeOf slug={ws} />
+                    }
                   />
                 }
                 noticeSlot={

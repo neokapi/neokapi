@@ -108,7 +108,8 @@ describe("the plan of a workspace", () => {
   it("shows the price, the seats, the next payment and the card", () => {
     show(paying(paid({ seats: 3 }), 2));
     expect(screen.getByText("$60 a month plus VAT")).toBeInTheDocument();
-    expect(screen.getByText("2 of 3 taken")).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(3);
+    expect(screen.getByText("2 editors now · at least 2 seats")).toBeInTheDocument();
     expect(screen.getByText("$75.00 in total on February 1, 2027")).toBeInTheDocument();
     expect(screen.getByText("4242")).toBeInTheDocument();
   });
@@ -119,6 +120,24 @@ describe("the plan of a workspace", () => {
     expect(end).toHaveTextContent("January 24, 2027");
     expect(end).toHaveTextContent("the workspace is read-only until you subscribe");
     expect(screen.queryByText(/Payment is not open yet/)).toBeNull();
+  });
+
+  it("shows the days that are left of a trial", () => {
+    vi.useFakeTimers({ now: new Date("2027-01-15T10:00:00Z"), toFake: ["Date"] });
+    try {
+      const { unmount } = show({ overview: inTrial });
+      expect(screen.getByTestId("plan-summary")).toHaveTextContent("TeamTrial9 days left");
+      unmount();
+      vi.setSystemTime(new Date("2027-01-24T08:00:00Z"));
+      const last = show({ overview: inTrial });
+      expect(screen.getByTestId("plan-summary")).toHaveTextContent("1 day left");
+      last.unmount();
+      vi.setSystemTime(new Date("2027-01-24T10:00:00Z"));
+      show({ overview: inTrial });
+      expect(screen.getByTestId("plan-summary")).toHaveTextContent("Ends today");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows a workspace that pays with test cards", () => {
@@ -144,17 +163,37 @@ describe("the plan of a workspace", () => {
     expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
   });
 
-  it.each([
-    ["trial_ended", "page", "read-only until you subscribe."],
-    ["no_subscription", "member", "read-only until the owner subscribes."],
-    ["payment_failed", "page", "read-only until the open invoice is paid."],
-  ] as const)("shows what a read-only workspace needs: %s, %s", (reason, mode, text) => {
-    show({ overview: readOnly(reason), mode });
-    const plan = screen.getByText("Plan").nextElementSibling;
-    expect(plan).toHaveTextContent("No plan");
-    expect(plan).toHaveTextContent(text);
-    expect(plan).toHaveTextContent("Nothing is deleted.");
-    expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
+  // The strip above the pages of a read-only workspace has the reason.
+  it.each(["trial_ended", "no_subscription"] as const)(
+    "starts with what the owner can subscribe to: %s",
+    (reason) => {
+      show({ overview: { ...readOnly(reason), spendableCredits: 0 } });
+      expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"))).toEqual([
+        screen.getByText("Subscribe to Team").id,
+      ]);
+      expect(screen.queryByText("No plan")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
+    },
+  );
+
+  it("shows a member that the workspace has no plan", () => {
+    show({ overview: readOnly("no_subscription"), mode: "member", account: undefined });
+    expect(screen.getByTestId("plan-summary")).toHaveTextContent("No plan");
+    expect(screen.getByText("The workspace owner manages the plan")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers nothing before the account is read", () => {
+    show({ overview: readOnly("trial_ended"), account: undefined });
+    expect(screen.queryByText("No plan")).toBeNull();
+    expect(screen.queryByText("Subscribe to Team")).toBeNull();
+  });
+
+  it("keeps the last plan of a read-only workspace while its owner can withdraw", () => {
+    show({ overview: readOnly("subscription_ended"), purchases: [purchases[2]] });
+    const plan = within(screen.getByRole("region", { name: "Your plan" }));
+    expect(plan.getByText("Withdraw from contract")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Subscribe to Team" })).toBeInTheDocument();
   });
 
   it("leads a workspace with too many editors to the seats that it needs", async () => {
@@ -162,10 +201,6 @@ describe("the plan of a workspace", () => {
     const { user } = show(
       { ...paying(sub, 3), overview: tooManyEditors(3, 1) },
       actionsWith({ preview: vi.fn(previewOf(sub)) }),
-    );
-    const plan = screen.getByText("Plan").nextElementSibling;
-    expect(plan).toHaveTextContent(
-      "The workspace is read-only until each editor has a seat. Nothing is deleted.",
     );
     expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(1);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
@@ -210,11 +245,14 @@ describe("the editors of a workspace", () => {
   });
 
   it("are listed in a read-only workspace too, because each takes a seat of a subscription", () => {
-    show({ overview: readOnly("trial_ended"), seats: editorSeats(2) });
+    const { unmount } = show({ overview: readOnly("trial_ended"), seats: editorSeats(2) });
     expect(reasons()).toEqual([
       expect.stringMatching(/Mika AaltonenOwner$/),
       expect.stringMatching(/Tove LundProject Admin in Website$/),
     ]);
+    unmount();
+    show({ overview: readOnly("trial_ended"), seats: editorSeats(1) });
+    expect(screen.queryByTestId("editor-list")).toBeNull();
   });
 
   it("show no project that the reader may not open", () => {
@@ -447,8 +485,7 @@ describe("a trial with a card", () => {
   it("shows the first payment with its day, and leads to the card", async () => {
     const actions = actionsWith({ preview: vi.fn(trialPreview) });
     const { user } = show({ overview: offered() }, actions);
-    expect(screen.getByText("The workspace is read-only until the trial starts.")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Start your trial" })).toBeInTheDocument();
+    expect(screen.getByRole("region")).toHaveAccessibleName("Start your trial");
     const effect = await screen.findByTestId("plan-change-effect");
     expect(effect).toHaveTextContent("Each month from January 24, 2027");
     expect(effect).toHaveTextContent("Price$0.00$20.00 plus VAT");
@@ -474,11 +511,9 @@ describe("a trial with a card", () => {
 
   it("shows the first payment, and what further seats add to it", async () => {
     const { user } = show(trialWithCard(), actionsWith({ preview: vi.fn(trialPreview) }));
-    expect(screen.getByText("Trial ends").nextElementSibling).toHaveTextContent(
-      "January 24, 2027The plan goes on after that, with the first payment.",
-    );
+    expect(screen.queryByText("Trial ends")).toBeNull();
     expect(screen.getByText("First payment").nextElementSibling).toHaveTextContent(
-      "$25.00 in total on January 24, 2027",
+      "$25.00 in total on January 24, 2027When the trial ends. Cancel before that, and you pay nothing.",
     );
     await user.click(screen.getByRole("button", { name: "One seat more" }));
     const effect = await screen.findByTestId("plan-change-effect");
@@ -504,11 +539,15 @@ describe("a trial with a card", () => {
   });
 
   it("can be cancelled without a payment, and goes on to its last day", async () => {
-    const { user, unmount } = show(trialWithCard());
-    await user.click(screen.getByRole("button", { name: "Cancel plan" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Your trial goes on until January 24, 2027, and you pay nothing.",
+    const { user, actions, unmount } = show(trialWithCard());
+    await user.click(screen.getByRole("button", { name: "Cancel trial" }));
+    const dialog = screen.getByRole("dialog", { name: "Cancel your trial?" });
+    expect(dialog).toHaveTextContent(
+      "It ends on January 24, 2027. You keep your trial until then, and you pay nothing.",
     );
+    await user.click(within(dialog).getByRole("button", { name: "Cancel trial" }));
+    expect(await screen.findByText("Your trial is cancelled")).toBeInTheDocument();
+    expect(actions.cancel).toHaveBeenCalledOnce();
     unmount();
     show(trialWithCard({ cancelAt: "2027-01-24T09:00:00Z" }));
     expect(screen.getByText("Trial ends").nextElementSibling).toHaveTextContent(
@@ -557,11 +596,57 @@ describe("the end of a plan", () => {
     const { user, actions } = show(paying(paid()));
     await user.click(screen.getByRole("button", { name: "Cancel plan" }));
     const dialog = await screen.findByRole("dialog", { name: "Cancel Team?" });
-    expect(dialog).toHaveTextContent("until February 1, 2027");
+    expect(dialog).toHaveTextContent(
+      "It ends on February 1, 2027. You keep Team until then, and no payment follows.",
+    );
+    expect(dialog).toHaveTextContent("the workspace is read-only until you subscribe");
     expect(actions.cancel).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Cancel plan" }));
     expect(await screen.findByText("Your plan is cancelled")).toBeInTheDocument();
     expect(actions.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("is the last day, or now with the money back, while the owner can withdraw", async () => {
+    const { user, actions } = show({ ...paying(paid({ seats: 3 })), purchases });
+    await user.click(screen.getByRole("button", { name: "Cancel plan" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Cancel Team?" }));
+    expect(dialog.getByRole("radio", { name: "On February 1, 2027" })).toBeChecked();
+    expect(dialog.queryByText("You get back")).toBeNull();
+    await user.click(dialog.getByRole("radio", { name: "Now, with $37.50 back" }));
+    expect(dialog.getByText("You get back").nextElementSibling).toHaveTextContent("$37.50");
+    expect(dialog.queryByRole("button", { name: "Cancel plan" })).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Confirm withdrawal" }));
+    expect(actions.withdraw).toHaveBeenCalledWith("in_2");
+    expect(actions.cancel).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the last day when the dialog opens again", async () => {
+    const { user, actions } = show({ ...trialWithCard(), purchases: [trialPurchase] });
+    await user.click(screen.getByRole("button", { name: "Cancel trial" }));
+    await user.click(await screen.findByRole("radio", { name: "Now" }));
+    await user.click(screen.getByRole("button", { name: "Keep Team" }));
+    await user.click(screen.getByRole("button", { name: "Cancel trial" }));
+    expect(await screen.findByRole("radio", { name: "On January 24, 2027" })).toBeChecked();
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Cancel trial" }));
+    expect(actions.cancel).toHaveBeenCalledOnce();
+    expect(actions.withdraw).not.toHaveBeenCalled();
+  });
+
+  // The plan ends at once then, and only a withdrawal pays back.
+  it("is a withdrawal when a payment is open and the owner can withdraw", async () => {
+    const late = paid({ status: "past_due", openInvoice: { amount: 2500 } });
+    const { user, actions, unmount } = show({ ...paying(late), purchases });
+    await user.click(screen.getByRole("button", { name: "Cancel plan" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm withdrawal" }));
+    expect(actions.withdraw).toHaveBeenCalledWith("in_2");
+    unmount();
+    const other = show(paying(late));
+    await user.click(screen.getByRole("button", { name: "Cancel plan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("It ends now.");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel plan" }));
+    expect(other.actions.cancel).toHaveBeenCalledOnce();
   });
 
   it("can be undone, and offers no other change until then", async () => {
@@ -816,35 +901,43 @@ describe("who can change the plan", () => {
 describe("a withdrawal", () => {
   const mika = { name: "Mika Aaltonen", email: "mika@acme.example" };
 
-  it("is offered for each purchase until its last day", () => {
+  const region = (name: string) => within(screen.getByRole("region", { name }));
+
+  it("is offered beside each purchase until its last day", () => {
     show({ ...paying(paid({ seats: 3 })), purchases, user: mika });
-    const section = within(screen.getByRole("region", { name: "Withdraw from a purchase" }));
-    expect(section.getAllByRole("term").map((term) => term.textContent)).toEqual([
-      "500K credits",
-      "1 added seat",
-      "Team, 2 seats",
-    ]);
-    expect(section.getByText("You can withdraw until January 18, 2027")).toBeInTheDocument();
-    expect(section.getAllByText("Withdraw from purchase")).toHaveLength(3);
+    const plan = region("Your plan");
+    expect(plan.getByText("You can withdraw until January 18, 2027 · $37.50 back")).toBeVisible();
+    expect(plan.getByText("Withdraw from contract")).toBeVisible();
+    const seats = region("Editors");
+    expect(seats.getByText(/^1 added seat, bought on January 9, 2027/)).toBeVisible();
+    expect(seats.getByText("You can withdraw until January 23, 2027 · $16.13 back")).toBeVisible();
+    expect(seats.getByText("Withdraw from purchase")).toBeVisible();
+    const credits = region("AI credits");
+    expect(credits.getByText(/^500K credits, bought on January 12, 2027/)).toBeVisible();
+    expect(credits.getByText("Withdraw from purchase")).toBeVisible();
   });
 
   it("shows the money and the address, and needs a confirmation", async () => {
     const { user, actions } = show({ ...paying(paid({ seats: 3 })), purchases, user: mika });
-    await user.click(screen.getByRole("button", { name: "Withdraw from purchase: Team, 2 seats" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(screen.getByRole("button", { name: "Withdraw from contract: Team, 2 seats" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Withdraw from the contract?" }),
+    );
     const row = (name: string) => dialog.getByText(name).nextElementSibling;
     expect(row("You paid")).toHaveTextContent("$50.00");
     expect(row("Used credits")).toHaveTextContent("-$12.501.5M credits of this purchase");
     expect(row("You get back")).toHaveTextContent("$37.50");
     expect(dialog.getByText("Mika Aaltonen")).toBeInTheDocument();
     expect(dialog.getByText("mika@acme.example")).toBeInTheDocument();
-    expect(dialog.getByText(/The workspace is read-only until you subscribe again/)).toBeVisible();
+    expect(dialog.getByText(/the workspace is read-only until you subscribe/)).toBeVisible();
+    // The person has chosen already, so nothing leads them to another end.
+    expect(dialog.queryByRole("radio")).toBeNull();
     expect(actions.withdraw).not.toHaveBeenCalled();
 
     await user.click(dialog.getByRole("button", { name: "Confirm withdrawal" }));
     expect(actions.withdraw).toHaveBeenCalledWith("in_2");
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "You have withdrawn from the purchase. You get an email that confirms it.",
+      "You have withdrawn. You get an email that confirms it.",
     );
     expect(actions.refresh).toHaveBeenCalled();
   });
@@ -867,21 +960,61 @@ describe("a withdrawal", () => {
     );
   });
 
-  it("shows no amount for a trial", async () => {
+  it("shows no amount for a trial without a payment", async () => {
     const { user } = show({ ...trialWithCard(), purchases: [trialPurchase], user: mika });
     await user.click(screen.getByRole("button", { name: /Trial of Team/ }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/Your trial ends now/)).toBeVisible();
+    expect(dialog.getByText(/The trial and its credits end at once/)).toBeVisible();
     expect(dialog.queryByText("You get back")).toBeNull();
+  });
+
+  it("shows the money back for a trial that was paid", async () => {
+    const paidTrial = { ...trialPurchase, paid: 2500, amount: 2500 };
+    const { user } = show({ ...paying(paid()), purchases: [paidTrial], user: mika });
+    expect(screen.getByText("You can withdraw until January 18, 2027 · $25.00 back")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Withdraw from contract: Team, 1 seat" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("You get back").nextElementSibling).toHaveTextContent("$25.00");
+    expect(dialog.getByText(/The plan and its credits end at once/)).toBeVisible();
+  });
+
+  it("is offered once for a trial and the first payment after it", () => {
+    show({ ...paying(paid()), purchases: [purchases[2], trialPurchase] });
+    expect(screen.getAllByText("Withdraw from contract")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Team, 2 seats/ })).toBeInTheDocument();
   });
 
   it.each(["stripe", "browser"] as const)("is there in the mode %s", (mode) => {
     show({ ...paying(paid()), purchases, mode });
-    expect(screen.getAllByText("Withdraw from purchase")).toHaveLength(3);
+    expect(screen.getByText("Withdraw from contract")).toBeInTheDocument();
+    expect(screen.getAllByText("Withdraw from purchase")).toHaveLength(2);
   });
 
   it("is not there without a purchase", () => {
     show({ ...paying(paid()), purchases: [] });
-    expect(screen.queryByText("Withdraw from a purchase")).toBeNull();
+    expect(screen.queryByText(/withdraw/i)).toBeNull();
+  });
+
+  it("is not there for a member", () => {
+    show({ overview: overview("team"), account: undefined, mode: "member", purchases });
+    expect(screen.queryByText(/withdraw/i)).toBeNull();
+  });
+});
+
+describe("the usage of credits", () => {
+  it("opens on request, below the credits", async () => {
+    const { user } = show({ ...paying(paid()), children: <p>Translation 1.1M</p> });
+    expect(screen.getByText("Translation 1.1M")).not.toBeVisible();
+    const toggle = screen.getByRole("button", { name: "Show usage" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(screen.getByText("Translation 1.1M")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Hide usage" }));
+    expect(screen.getByText("Translation 1.1M")).not.toBeVisible();
+  });
+
+  it("has no button before the first transaction", () => {
+    show(paying(paid()));
+    expect(screen.queryByRole("button", { name: "Show usage" })).toBeNull();
   });
 });

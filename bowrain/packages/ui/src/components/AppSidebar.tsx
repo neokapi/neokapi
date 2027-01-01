@@ -150,6 +150,7 @@ export function AppSidebar({
             activeWorkspace={activeWorkspace}
             onSelectWorkspace={onSelectWorkspace}
             onCreateWorkspace={onCreateWorkspace}
+            onOpenBilling={activeWorkspace ? () => onOpen("settings", "billing") : undefined}
           />
         </SidebarHeader>
         <SidebarContent>
@@ -169,6 +170,7 @@ export function AppSidebar({
           activeWorkspace={activeWorkspace}
           onSelectWorkspace={onSelectWorkspace}
           onCreateWorkspace={onCreateWorkspace}
+          onOpenBilling={activeWorkspace ? () => onOpen("settings", "billing") : undefined}
         />
       </SidebarHeader>
       <SidebarContent className="[&_svg]:stroke-[1.5]">

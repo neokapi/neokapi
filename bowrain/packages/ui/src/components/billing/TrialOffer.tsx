@@ -6,7 +6,7 @@ import { SellerNote } from "./SellerNote";
 
 export interface TrialOfferProps {
   plans: BillingPlansResponse;
-  /** Opens the Billing page, where the owner enters a card. */
+  /** Opens the page where the owner enters a card. */
   onStart: () => void;
   /** The time the trial would start. The present one, except in a story or a test. */
   now?: Date;

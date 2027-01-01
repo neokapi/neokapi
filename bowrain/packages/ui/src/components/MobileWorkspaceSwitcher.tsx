@@ -10,15 +10,18 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { Workspace } from "../types/api";
 import { WorkspaceIcon } from "./WorkspaceIcon";
-import { ChevronsUpDown, Plus } from "./icons";
+import { ChevronsUpDown, CreditCard, Plus } from "./icons";
 
 interface MobileWorkspaceSwitcherProps {
   workspaces: Workspace[];
   activeWorkspace: Workspace | null;
   onSelectWorkspace: (ws: Workspace) => void;
   onCreateWorkspace?: () => void;
+  /** Opens Billing of the active workspace. */
+  onOpenBilling?: () => void;
 }
 
 export function MobileWorkspaceSwitcher({
@@ -26,6 +29,7 @@ export function MobileWorkspaceSwitcher({
   activeWorkspace,
   onSelectWorkspace,
   onCreateWorkspace,
+  onOpenBilling,
 }: MobileWorkspaceSwitcherProps) {
   const { setOpenMobile } = useSidebar();
 
@@ -85,6 +89,23 @@ export function MobileWorkspaceSwitcher({
                 <span className="flex-1 truncate">{ws.name}</span>
               </DropdownMenuItem>
             ))}
+            {onOpenBilling && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => {
+                    onOpenBilling();
+                    setOpenMobile(false);
+                  }}
+                  className="gap-2 p-2"
+                >
+                  <div className="flex size-6 items-center justify-center">
+                    <CreditCard className="size-4" />
+                  </div>
+                  <span className="font-medium">{t("Billing")}</span>
+                </DropdownMenuItem>
+              </>
+            )}
             {onCreateWorkspace && (
               <>
                 <DropdownMenuSeparator />

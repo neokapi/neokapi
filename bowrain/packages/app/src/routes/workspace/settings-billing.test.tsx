@@ -153,6 +153,40 @@ describe("the seats on the billing page", () => {
   });
 });
 
+describe("the usage on the billing page", () => {
+  const withLedger = (net: Record<string, number>) =>
+    openPage({
+      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetPlans: async () => plansOf(),
+      billingGetAccount: async () => accountOf(paid(1)),
+      billingGetInvoices: async () => [],
+      billingGetLedgerPage: async () => ({
+        entries: [],
+        total: 0,
+        limit: 25,
+        offset: 0,
+        net_by_operation: net,
+        usage_by_operation: Object.fromEntries(
+          Object.entries(net).filter(([, value]) => value > 0),
+        ),
+      }),
+    });
+
+  it("opens below the credits", async () => {
+    const user = userEvent.setup();
+    withLedger({ translate: 1_100_000 });
+    await user.click(await screen.findByRole("button", { name: "Show usage" }));
+    expect(screen.getByText("Total").parentElement?.textContent).toContain("1.1M");
+  });
+
+  it("is not there before the first transaction", async () => {
+    const calls = withLedger({});
+    await screen.findByText("Your plan");
+    await waitFor(() => expect(calls).toContain("billingGetLedgerPage"));
+    expect(screen.queryByRole("button", { name: "Show usage" })).toBeNull();
+  });
+});
+
 describe("a payment on the billing page", () => {
   it("shows the new plan when Stripe reports the payment after a few seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -182,7 +216,9 @@ describe("a payment on the billing page", () => {
     });
     await vi.waitFor(() => expect(calls).toContain("billingFinishPayment"));
     await vi.advanceTimersByTimeAsync(5000);
-    expect(await screen.findByText("1 of 2 taken")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveProperty("value", "2"),
+    );
     expect(screen.getByText("Your purchase is complete")).toBeTruthy();
     expect(calls.filter((c) => c === "billingFinishPayment")).toHaveLength(1);
   });
@@ -202,7 +238,7 @@ describe("a payment on the billing page", () => {
       throw new Error("Stripe is not available");
     });
     openPage({
-      billingGetOverview: async () => overviewOf("free", 1, false),
+      billingGetOverview: async () => overviewOf("team", 1, false),
       billingGetPlans: async () => plansOf(),
       billingGetAccount: async () => accountOf(),
       billingGetInvoices: async () => [],
@@ -338,9 +374,9 @@ describe("a withdrawal", () => {
           : [],
       billingWithdraw: withdraw,
     });
-    await user.click(await screen.findByRole("button", { name: /Withdraw from purchase/ }));
+    await user.click(await screen.findByRole("button", { name: /Withdraw from contract/ }));
     await user.click(await screen.findByRole("button", { name: "Confirm withdrawal" }));
-    await screen.findByText(/You have withdrawn from the purchase/);
+    await screen.findByText(/You have withdrawn\. You get an email/);
     expect(withdraw).toHaveBeenCalledWith("acme", "in_1");
     expect(screen.queryByText("Withdraw from a purchase")).toBeNull();
     expect(screen.getByText("Subscribe to Team")).toBeTruthy();

@@ -8,9 +8,11 @@ import {
   hasTrialOffer,
   readOnlyPhrase,
   useApi,
+  useSeatPrice,
   workspacePermissionsQueryOptions,
   type Workspace,
 } from "@neokapi/ui";
+import { usePlatform } from "../platform";
 import { billingPlansQueryOptions } from "../queries";
 
 /** Why the workspace `slug` accepts no changes. Undefined while it accepts them. */
@@ -34,16 +36,32 @@ export function ReadOnlyStrip({ workspace }: { workspace: Workspace }) {
   const why = useReadOnly(workspace.slug);
   const reason = why?.reason;
   const owner = workspace.role === "owner";
-  const offered = reason === "trial_offered" && owner && pathname === `/${workspace.slug}`;
+  const startsTrial = reason === "trial_offered" && owner;
+  const offered = startsTrial && pathname === `/${workspace.slug}`;
   const plans = useQuery({
     ...billingPlansQueryOptions(useApi(), workspace.slug),
-    enabled: offered,
+    enabled: startsTrial,
   });
+  const editors = useSeatPrice(startsTrial ? workspace.slug : "")?.seats.editors.length;
+  const web = usePlatform().kind === "web";
   if (!why || (offered && plans.isPending)) return null;
   const billing = `/${workspace.slug}/settings/billing`;
   const people = `/${workspace.slug}/settings/people`;
   const params = { workspace: workspace.slug };
-  const subscribe = () => void navigate({ to: "/$workspace/settings/billing", params });
+  const openBilling = () => void navigate({ to: "/$workspace/settings/billing", params });
+  // The offer has the price and the dates, so the owner goes on to the card.
+  const seatsToPay =
+    web && plans.data?.publishable_key && editors
+      ? Math.max(editors, plans.data.plans.find((p) => p.per_seat)?.min_seats ?? 1)
+      : undefined;
+  const subscribe = seatsToPay
+    ? () =>
+        void navigate({
+          to: "/$workspace/settings/billing/pay",
+          params,
+          search: { seats: seatsToPay },
+        })
+    : openBilling;
   const openPeople = () => void navigate({ to: "/$workspace/settings/people", params });
   if (offered && plans.data && hasTrialOffer(plans.data)) {
     return <TrialOffer plans={plans.data} onStart={subscribe} />;

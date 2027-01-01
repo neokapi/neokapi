@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { PaidSubscription, PlanChangePreview, PlanChoice } from "@neokapi/bowrain-client";
 import { Button, Card, CardContent, SettingsRow, Skeleton } from "@neokapi/ui-primitives";
@@ -33,6 +33,8 @@ export interface PlanChangeProps {
   /** The days of the trial that the subscription starts with, for one that has a trial. */
   trialDays?: number;
   busy?: boolean;
+  /** What stands below the change, such as the people who take a seat. */
+  children?: ReactNode;
 }
 
 /** How long the seats must rest before the price is read, in milliseconds. */
@@ -52,6 +54,7 @@ export function PlanChange({
   onOpenPeople,
   trialDays,
   busy = false,
+  children,
 }: PlanChangeProps) {
   const pays = current?.plan === plan.id;
   // Each editor takes a seat. The server rejects fewer seats than editors.
@@ -70,6 +73,8 @@ export function PlanChange({
           label={t("Editor seats")}
           help={t("One for each person who may change the voice or the terms, the owner included.")}
           htmlFor={ids.seats}
+          // The columns of a Fact, which the other cards of the page have.
+          className="md:grid-cols-[minmax(8rem,14rem)_minmax(0,1fr)] md:gap-6"
         >
           <SeatsField
             id={ids.seats}
@@ -140,6 +145,7 @@ export function PlanChange({
             </Button>
           </div>
         )}
+        {children}
       </CardContent>
     </Card>
   );

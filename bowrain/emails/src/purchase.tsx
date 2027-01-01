@@ -216,10 +216,17 @@ export const PurchaseEmail = ({
               taken off the money that you get back.
             </Text>
           )}
-          <Text style={small}>
-            Open Billing and select <strong>Withdraw from purchase</strong>, or send us an email.
-            You can use this form, but you do not have to:
-          </Text>
+          {kind === "trial" || kind === "plan" ? (
+            <Text style={small}>
+              Open Billing and select <strong>Withdraw from contract</strong>, or send us an email.
+              You can use this form, but you do not have to:
+            </Text>
+          ) : (
+            <Text style={small}>
+              Open Billing and select <strong>Withdraw from purchase</strong>, or send us an email.
+              You can use this form, but you do not have to:
+            </Text>
+          )}
           <Section style={form}>
             <Text style={small}>
               To {SELLER.company}, {SELLER.address}, {SELLER.email}:

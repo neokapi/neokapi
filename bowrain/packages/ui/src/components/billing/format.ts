@@ -28,6 +28,14 @@ export function formatDay(iso: string): string {
   });
 }
 
+/** The days until a moment, such as "9 days left". A day that has begun counts. */
+export function timeLeft(iso: string): string {
+  const days = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
+  return days > 0
+    ? t("{count, plural, one {# day left} other {# days left}}", { count: days })
+    : t("Ends today");
+}
+
 /**
  * Whether a number of credits is the allowance of a plan without a limit. The
  * server grants 2^62 - 1 credits for one, far more than any workspace can use.

@@ -161,8 +161,8 @@ Use a workspace of your own and a real card.
       cancel again.
 - [ ] The email about each purchase has come from Bowrain, with the last day for a
       withdrawal.
-- [ ] Under **Billing**, select **Withdraw from purchase** for the credit pack and then for the
-      subscription. The dialog shows the price of the credits that you used, and Stripe
+- [ ] Under **Billing**, select **Withdraw from purchase** for the credit pack, and then
+      **Withdraw from contract** for the subscription. The dialog shows the price of the credits that you used, and Stripe
       shows the rest of both payments as refunded. The workspace is read-only, and the two
       confirmations have come by email.
 
@@ -182,7 +182,8 @@ Then try the trial of a new customer, with an account that has no workspace yet:
       pay", and the card is charged nothing. **Billing** shows the first payment with its day.
 - [ ] The workspace accepts changes, and has 200K AI credits.
 - [ ] The email about the start of the trial has come from Link.
-- [ ] Add a seat and remove it. Both cost nothing. Then cancel, so that no payment follows.
+- [ ] Add a seat and remove it. Both cost nothing. Then select **Cancel trial**, so
+      that no payment follows.
 
 ## 4. Publish the texts
 

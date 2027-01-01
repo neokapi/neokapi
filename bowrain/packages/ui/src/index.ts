@@ -197,6 +197,7 @@ export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
 export { ReadOnlyNotice, type ReadOnlyNoticeProps } from "./components/ReadOnlyNotice";
+export { PlanNotice, type PlanNoticeProps } from "./components/billing/PlanNotice";
 export { TrialOffer, hasTrialOffer, type TrialOfferProps } from "./components/billing/TrialOffer";
 export { ConnectAssistant } from "./components/ConnectAssistant";
 export { EmailSwitches } from "./components/EmailSwitches";
@@ -919,6 +920,7 @@ export type {
   PermissionName,
   WorkspacePermissions,
   WorkspaceReadOnly,
+  WorkspacePlanNotice,
 } from "./types/api";
 
 // Brand knowledge graph (AD-021) — concepts, graph, markets, change-sets
