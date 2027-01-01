@@ -109,7 +109,8 @@ your seats at that time, plus VAT. There is no minimum period.
 
 You can cancel at any time, in any of these ways:
 
-- In the app: open **Settings**, then **Billing**, and select **Cancel plan**.
+- In the app: open **Settings**, then **Billing**, and select **Cancel plan**, or **Cancel trial**
+  during a trial.
 - In your account at [link.com](https://link.com).
 - By email to [{{email}}](mailto:{{email}}).
 
@@ -148,9 +149,10 @@ you pay for the credits that you have used by the day you withdraw. The price is
 payment: when you have used half of the credits, you get half of the payment back. We take nothing
 else off. Without your request for that start, you get everything back.
 
-**To withdraw**, tell us before the 14 days are over. An email to
-[{{email}}](mailto:{{email}}) is enough. You can use the [form in Annex A](#withdrawal-form), but you
-do not have to. You can also contact [Link's support](https://support.link.com/topics/sold-through-link)
+**To withdraw**, tell us before the 14 days are over. In the app, open **Settings**, then
+**Billing**. **Withdraw from contract** is there for a trial or a subscription, and **Withdraw from
+purchase** for seats and AI credits. An email to [{{email}}](mailto:{{email}}) is enough too. You can
+use the [form in Annex A](#withdrawal-form), but you do not have to. You can also contact [Link's support](https://support.link.com/topics/sold-through-link)
 and give "cooling off period" as the reason.
 
 We confirm by email that your notice has arrived. You get the money back within 14 days after that,
