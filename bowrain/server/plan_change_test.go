@@ -390,7 +390,7 @@ func TestMemberLimit_ChangeDuringJoining(t *testing.T) {
 		"invited": func(w *stripeWorkspace) error {
 			err := w.admit(t)
 			if _, full := errors.AsType[*billing.MemberLimitError](err); !full {
-				return fmt.Errorf("not the member limit: %v", err)
+				return fmt.Errorf("not the member limit: %w", err)
 			}
 			return nil
 		},

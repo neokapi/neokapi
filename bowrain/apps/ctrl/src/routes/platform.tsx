@@ -35,7 +35,7 @@ import {
   type PlatformConfigUpdate,
 } from "../api";
 import { PaymentCard } from "../components/PaymentCard";
-import { PLANS } from "../plans";
+import { PLANS, planName } from "../plans";
 import { PlatformShape } from "../components/shapes";
 
 // Known gated features (mirrors billing.Feature). An instance-wide flag layers
@@ -622,7 +622,7 @@ function WorkspaceDefaultsCard({
             <SelectContent>
               {PLANS.map((p) => (
                 <SelectItem key={p.value} value={p.value}>
-                  {p.label}
+                  {planName(p.value)}
                 </SelectItem>
               ))}
             </SelectContent>

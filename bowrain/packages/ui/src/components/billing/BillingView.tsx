@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ExternalLink } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -195,11 +203,12 @@ export function BillingView({
   const offered = overview.subscription.status === "trial_offered";
 
   // The focus follows what happened: to the result, or back to the button that
-  // opened the form for a card.
-  useEffect(() => {
+  // opened the form for a card. It moves with the change of the page, so a key
+  // pressed right after it does not reach the element from before.
+  useLayoutEffect(() => {
     if (failure || message) status.current?.focus();
   }, [failure, message]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (newCard) return;
     opener.current?.focus();
     opener.current = null;
