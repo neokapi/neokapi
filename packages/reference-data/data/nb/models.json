@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
-  "asOf": "2026-11-15",
+  "generatedAt": "2027-01-01T22:56:10Z",
+  "asOf": "2027-01-01",
   "note": "Generated from providers/ai/models.json via scripts/gen-refs. Do not edit here; edit the catalog and run `make generate-reference-docs`.",
   "models": [
     {
-      "id": "claude-opus-5-5",
+      "id": "claude-opus-5-6",
       "provider": "anthropic",
       "providerLabel": "Anthropic",
-      "label": "Claude Opus 5.5",
+      "label": "Claude Opus 5.6",
       "aliases": [
         "opus"
       ],
@@ -15,7 +15,34 @@
       "maxOutputTokens": 128000,
       "contextWindow": 1000000,
       "status": "active",
+      "introduced": "2027-01-01",
+      "note": "1M context is standard, with no long-context surcharge. Anthropic requires 30-day data retention for this model, except for eligible organizations."
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Sonnet 5.6",
+      "aliases": [
+        "sonnet"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "active",
+      "introduced": "2027-01-01"
+    },
+    {
+      "id": "claude-opus-5-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Opus 5.5",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
       "introduced": "2026-11-15",
+      "supersededBy": "claude-opus-5-6",
       "note": "En kontekst på 1 million er standard, uten pristillegg for lang kontekst."
     },
     {
@@ -23,9 +50,6 @@
       "provider": "anthropic",
       "providerLabel": "Anthropic",
       "label": "Claude Sonnet 5.5",
-      "aliases": [
-        "sonnet"
-      ],
       "defaultFor": [
         "anthropic"
       ],
@@ -59,7 +83,7 @@
       "contextWindow": 1000000,
       "status": "superseded",
       "introduced": "2026-08-27",
-      "supersededBy": "claude-opus-5-5",
+      "supersededBy": "claude-opus-5-6",
       "note": "Et kontekstvindu på 1 million token er standard, uten pristillegg for lang kontekst."
     },
     {
@@ -72,7 +96,7 @@
       "contextWindow": 1000000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "claude-opus-5-5",
+      "supersededBy": "claude-opus-5-6",
       "note": "Et kontekstvindu på 1 million er standard, uten pristillegg for lang kontekst."
     },
     {
@@ -85,13 +109,13 @@
       "contextWindow": 1000000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "claude-sonnet-5-5"
+      "supersededBy": "claude-sonnet-5-6"
     },
     {
-      "id": "claude-fable-5",
+      "id": "claude-fable-5-2",
       "provider": "anthropic",
       "providerLabel": "Anthropic",
-      "label": "Claude Fable 5",
+      "label": "Claude Fable 5.2",
       "aliases": [
         "fable"
       ],
@@ -99,7 +123,20 @@
       "maxOutputTokens": 128000,
       "contextWindow": 1000000,
       "status": "active",
-      "introduced": "2026-07-14"
+      "introduced": "2027-01-01",
+      "note": "Anthropic requires 30-day data retention for this model, except for eligible organizations."
+    },
+    {
+      "id": "claude-fable-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Fable 5",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "claude-fable-5-2"
     },
     {
       "id": "claude-haiku-4-5",
@@ -123,7 +160,7 @@
       "contextWindow": 200000,
       "status": "superseded",
       "introduced": "2026-04-03",
-      "supersededBy": "claude-sonnet-5-5",
+      "supersededBy": "claude-sonnet-5-6",
       "note": "Tilgjengelig i produksjon via Bedrock-inferensprofilen eu.anthropic.claude-sonnet-4-6."
     },
     {
@@ -136,7 +173,8 @@
       "contextWindow": 200000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "claude-opus-5-5"
+      "supersededBy": "claude-opus-5-6",
+      "note": "Fallback ceilings for any Claude Opus 4 id without a more specific entry. Anthropic retires claude-opus-4-5 on 2027-01-22."
     },
     {
       "id": "gpt-6.1-terra",
@@ -154,6 +192,18 @@
       "note": "Prompter med over 272 000 inndatatokener faktureres etter et høyere pristrinn."
     },
     {
+      "id": "gpt-6.2-sol",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6.2 Sol",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2027-01-01",
+      "note": "Prompts over 272k input tokens are billed at a higher tier."
+    },
+    {
       "id": "gpt-6.1-sol",
       "provider": "openai",
       "providerLabel": "OpenAI",
@@ -161,9 +211,22 @@
       "recommended": true,
       "maxOutputTokens": 128000,
       "contextWindow": 1050000,
-      "status": "active",
+      "status": "superseded",
       "introduced": "2026-11-15",
+      "supersededBy": "gpt-6.2-sol",
       "note": "Ledetekster med over 272 000 inndata-tokens faktureres etter en høyere sats."
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6.3 Astra",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2027-01-01",
+      "note": "Prompts over 272k input tokens are billed at a higher tier."
     },
     {
       "id": "gpt-6-astra",
@@ -173,8 +236,9 @@
       "recommended": false,
       "maxOutputTokens": 128000,
       "contextWindow": 1050000,
-      "status": "active",
-      "introduced": "2026-11-15"
+      "status": "superseded",
+      "introduced": "2026-11-15",
+      "supersededBy": "gpt-6.3-astra"
     },
     {
       "id": "gpt-6-luna",
@@ -197,7 +261,7 @@
       "contextWindow": 1050000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "gpt-6.1-sol",
+      "supersededBy": "gpt-6.2-sol",
       "note": "Samsvarer med gpt-5.6-sol og gpt-5.6-luna; gpt-5.6-terra har en egen oppføring."
     },
     {
@@ -216,14 +280,14 @@
       "id": "gpt-5",
       "provider": "openai",
       "providerLabel": "OpenAI",
-      "label": "GPT-5",
+      "label": "GPT-5 (family default)",
       "recommended": true,
       "maxOutputTokens": 128000,
       "contextWindow": 400000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "gpt-6.1-sol",
-      "retirementDate": "2026-12-11"
+      "supersededBy": "gpt-6.2-sol",
+      "note": "Fallback ceilings for any GPT-5.x id without a more specific entry. OpenAI shut down gpt-5 itself on 2026-12-11, and Azure retires it on 2027-02-09."
     },
     {
       "id": "gpt-4.1",
@@ -236,7 +300,8 @@
       "status": "superseded",
       "introduced": "2026-07-14",
       "supersededBy": "gpt-6-luna",
-      "retirementDate": "2027-01-14"
+      "retirementDate": "2027-01-14",
+      "note": "The retirement date is OpenAI's. Azure retires gpt-4.1 on 2027-04-14."
     },
     {
       "id": "gpt-4o",
@@ -256,18 +321,26 @@
       "note": "Er erstattet i OpenAI API-et, men er fortsatt standardvalget for Azure OpenAI. Azure-distribusjoner ligger etter det offentlige API-et, og standardvalget er bevisst konservativt. Utfasedatoen er OpenAIs; Azure fastsetter sin egen."
     },
     {
-      "id": "o3",
-      "provider": "openai",
-      "providerLabel": "OpenAI",
-      "label": "OpenAI o3",
+      "id": "gemini-helium",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini Helium",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini Carbon",
       "recommended": false,
-      "maxOutputTokens": 100000,
-      "contextWindow": 200000,
-      "status": "superseded",
-      "introduced": "2026-06-22",
-      "supersededBy": "gpt-6.1-sol",
-      "retirementDate": "2026-12-11",
-      "note": "Resonneringsmodell, beholdt for kallere som angir den eksplisitt."
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
     },
     {
       "id": "gemini-3.8-flash",
@@ -281,6 +354,17 @@
       "introduced": "2026-11-15"
     },
     {
+      "id": "gemini-3.6-flash",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.6 Flash",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
+    },
+    {
       "id": "gemini-3.5-flash",
       "provider": "gemini",
       "providerLabel": "Gemini",
@@ -291,9 +375,21 @@
       "recommended": true,
       "maxOutputTokens": 65536,
       "contextWindow": 1048576,
-      "status": "active",
+      "status": "superseded",
       "introduced": "2026-07-14",
+      "supersededBy": "gemini-3.6-flash",
       "note": "Google håndterer denne ID-en ved å rute den til gemini-3.6-flash."
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.5 Flash-Lite",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
     },
     {
       "id": "gemini-3.1-pro",
@@ -315,8 +411,11 @@
       "recommended": true,
       "maxOutputTokens": 64000,
       "contextWindow": 1048576,
-      "status": "active",
-      "introduced": "2026-07-14"
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "gemini-3.5-flash-lite",
+      "retirementDate": "2027-05-07",
+      "note": "The retirement date is the earliest date that Google gives."
     },
     {
       "id": "gemini-3-flash",
@@ -328,7 +427,7 @@
       "contextWindow": 1048576,
       "status": "superseded",
       "introduced": "2026-04-03",
-      "supersededBy": "gemini-3.5-flash"
+      "supersededBy": "gemini-3.6-flash"
     },
     {
       "id": "gemini-3",
@@ -352,7 +451,7 @@
       "contextWindow": 1048576,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "gemini-3.5-flash"
+      "supersededBy": "gemini-3.5-flash-lite"
     },
     {
       "id": "llama3.2",
