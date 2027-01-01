@@ -41,7 +41,7 @@ import type {
 } from "../../types/api";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
-import { CardPanel } from "./CardPanel";
+import { CardDialog } from "./CardDialog";
 import { EditorList } from "./EditorList";
 import { Fact } from "./Fact";
 import { formatCredits, formatDay, formatMoney, isUnlimited, monthText } from "./format";
@@ -469,12 +469,7 @@ export function BillingView({
                   label={t("Card")}
                   action={
                     inPage && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || newCard}
-                        onClick={changeCard}
-                      >
+                      <Button variant="outline" size="sm" disabled={busy} onClick={changeCard}>
                         {t("Change card")}
                       </Button>
                     )
@@ -493,7 +488,7 @@ export function BillingView({
           </CardContent>
         </Card>
         {newCard && plans?.publishable_key && (
-          <CardPanel
+          <CardDialog
             summary={cardSummary(sub)}
             publishableKey={plans.publishable_key}
             open={actions.openCardForm}
