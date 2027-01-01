@@ -78,16 +78,17 @@ func (p *AnthropicProvider) buildRequest(ctx context.Context, messages []Message
 	}, nil
 }
 
-// maxTokens resolves this request's output budget: what the caller asked for,
-// clamped to what the model can actually emit, falling back to the configured
-// default.
+// maxTokens resolves this request's output budget: what the caller asked for the
+// reply, with room for the thinking that the current models do before it, clamped
+// to what the model can actually emit. max_tokens covers both, so a budget sized
+// for the reply alone would be spent before the reply starts.
 func (p *AnthropicProvider) maxTokens(ctx context.Context) int {
 	ceiling := p.Limits().EffectiveMaxOutputTokens()
 	want := maxOutputTokensFrom(ctx, p.config.MaxTokens)
 	if want <= 0 || want > ceiling {
 		return ceiling
 	}
-	return want
+	return withReasoningHeadroom(want, ceiling)
 }
 
 // post sends a request to /v1/messages and decodes the response.
@@ -138,6 +139,9 @@ func (p *AnthropicProvider) Chat(ctx context.Context, messages []Message) (*Chat
 	if err != nil {
 		return nil, err
 	}
+	if err := apiResp.stopError(); err != nil {
+		return nil, err
+	}
 
 	var content strings.Builder
 	for _, block := range apiResp.Content {
@@ -154,51 +158,53 @@ func (p *AnthropicProvider) Chat(ctx context.Context, messages []Message) (*Chat
 	}, nil
 }
 
+// ChatStructured asks for a reply that follows a JSON schema, as a JSON output
+// format. The current Claude models reject a request that forces a tool call
+// (tool_choice "tool" or "any"), and every model the API serves takes the format.
 func (p *AnthropicProvider) ChatStructured(ctx context.Context, messages []Message, schema JSONSchema) (*ChatResponse, error) {
 	body, err := p.buildRequest(ctx, messages)
 	if err != nil {
 		return nil, err
 	}
-
-	toolName := schema.Name
-	if toolName == "" {
-		toolName = "structured_output"
+	format, err := anthropicSchema(schema)
+	if err != nil {
+		return nil, err
 	}
-	body.Tools = []anthropicTool{{
-		Name:        toolName,
-		Description: schema.Description,
-		InputSchema: schema.Schema,
-	}}
-	body.ToolChoice = &anthropicToolChoice{Type: "tool", Name: toolName}
+	body.OutputConfig = &anthropicOutputConfig{
+		Format: anthropicOutputFormat{Type: "json_schema", Schema: format},
+	}
 
 	apiResp, err := p.post(ctx, body)
 	if err != nil {
 		return nil, err
 	}
+	if err := apiResp.stopError(); err != nil {
+		return nil, err
+	}
 
-	// Extract the tool_use input as JSON.
+	// The JSON is in the last text block.
+	var content string
 	for _, block := range apiResp.Content {
-		if block.Type == "tool_use" && block.Name == toolName {
-			inputJSON, err := json.Marshal(block.Input)
-			if err != nil {
-				return nil, fmt.Errorf("anthropic: marshal tool input: %w", err)
-			}
-			return &ChatResponse{
-				Content:   string(inputJSON),
-				Model:     apiResp.Model,
-				Usage:     apiResp.Usage.toTokenUsage(),
-				Truncated: apiResp.truncated(),
-			}, nil
+		if block.Type == "text" {
+			content = block.Text
 		}
 	}
-
-	// A run that asked for more than the model could emit lands here with no
-	// tool_use block at all. Say which of the two happened: the caller can
-	// shrink a batch, but it cannot fix a malformed response.
-	if apiResp.truncated() {
-		return nil, fmt.Errorf("anthropic: %w (max_tokens=%d)", ErrOutputTruncated, body.MaxTokens)
+	if content == "" {
+		// A model that spent the whole budget before the reply returns no text.
+		// The caller can shrink a batch, but it cannot fix a malformed response,
+		// so the two are different errors.
+		if apiResp.truncated() {
+			return nil, fmt.Errorf("anthropic: %w (max_tokens=%d)", ErrOutputTruncated, body.MaxTokens)
+		}
+		return nil, errors.New("anthropic: no text in structured response")
 	}
-	return nil, errors.New("anthropic: no tool_use block in structured response")
+
+	return &ChatResponse{
+		Content:   content,
+		Model:     apiResp.Model,
+		Usage:     apiResp.Usage.toTokenUsage(),
+		Truncated: apiResp.truncated(),
+	}, nil
 }
 
 func (p *AnthropicProvider) Close() error { return nil }
@@ -252,22 +258,19 @@ type anthropicRequest struct {
 	MaxTokens int    `json:"max_tokens"`
 	// Temperature is omitted when the caller did not set one, which leaves the
 	// API's own default in place.
-	Temperature *float64             `json:"temperature,omitempty"`
-	System      string               `json:"system,omitempty"`
-	Messages    []anthropicMessage   `json:"messages"`
-	Tools       []anthropicTool      `json:"tools,omitempty"`
-	ToolChoice  *anthropicToolChoice `json:"tool_choice,omitempty"`
+	Temperature  *float64               `json:"temperature,omitempty"`
+	System       string                 `json:"system,omitempty"`
+	Messages     []anthropicMessage     `json:"messages"`
+	OutputConfig *anthropicOutputConfig `json:"output_config,omitempty"`
 }
 
-type anthropicTool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description,omitempty"`
-	InputSchema map[string]any `json:"input_schema"`
+type anthropicOutputConfig struct {
+	Format anthropicOutputFormat `json:"format"`
 }
 
-type anthropicToolChoice struct {
-	Type string `json:"type"` // "tool"
-	Name string `json:"name"`
+type anthropicOutputFormat struct {
+	Type   string         `json:"type"` // "json_schema"
+	Schema map[string]any `json:"schema"`
 }
 
 type anthropicResponse struct {
@@ -279,6 +282,18 @@ type anthropicResponse struct {
 
 // truncated reports that the model ran into the output cap mid-reply.
 func (r *anthropicResponse) truncated() bool { return r.StopReason == "max_tokens" }
+
+// stopError reports a reply that is a success by its status and has no usable
+// content: a declined request, or output that never matched the schema.
+func (r *anthropicResponse) stopError() error {
+	switch r.StopReason {
+	case "refusal":
+		return errors.New("anthropic: the model declined the request (stop_reason: refusal)")
+	case "schema_enforcement_failed":
+		return errors.New("anthropic: the reply did not match the schema (stop_reason: schema_enforcement_failed)")
+	}
+	return nil
+}
 
 type anthropicUsage struct {
 	InputTokens              int `json:"input_tokens"`
@@ -296,10 +311,9 @@ func (u anthropicUsage) toTokenUsage() TokenUsage {
 	}
 }
 
+// anthropicContentBlock is one block of a reply. Blocks of other types, such as
+// "thinking", have no text here and are skipped.
 type anthropicContentBlock struct {
-	Type  string `json:"type"`            // "text" or "tool_use"
-	Text  string `json:"text,omitempty"`  // for "text" type
-	ID    string `json:"id,omitempty"`    // for "tool_use" type
-	Name  string `json:"name,omitempty"`  // for "tool_use" type
-	Input any    `json:"input,omitempty"` // for "tool_use" type
+	Type string `json:"type"`
+	Text string `json:"text,omitempty"` // type == "text"
 }

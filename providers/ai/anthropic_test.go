@@ -36,8 +36,8 @@ func captureAnthropic(t *testing.T, call func(p *AnthropicProvider) error) anthr
 		resp := anthropicResponse{
 			Model: "claude-sonnet-4-20250514",
 			Content: []anthropicContentBlock{
-				{Type: "text", Text: "ok"},
-				{Type: "tool_use", Name: "structured_output", Input: map[string]any{"ok": true}},
+				{Type: "thinking"},
+				{Type: "text", Text: `{"ok":true}`},
 			},
 		}
 		_ = json.NewEncoder(w).Encode(resp)
@@ -118,4 +118,131 @@ func TestAnthropicOmitsEmptySystem(t *testing.T) {
 
 	assert.Empty(t, got.System)
 	assert.Len(t, got.Messages, 1)
+}
+
+// The current Claude models return a 400 for a request that forces a tool call,
+// so a structured request sends an output format and no tool.
+func TestAnthropicChatStructuredSendsAnOutputFormat(t *testing.T) {
+	t.Parallel()
+
+	var (
+		sent    map[string]any
+		sentErr error
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sentErr = json.NewDecoder(r.Body).Decode(&sent)
+		_, _ = io.WriteString(w, `{"model":"claude-sonnet-5-5","stop_reason":"end_turn",
+			"content":[{"type":"thinking","thinking":""},{"type":"text","text":"{\"translation\":\"Hei\"}"}]}`)
+	}))
+	defer srv.Close()
+
+	p := NewAnthropicProvider(Config{BaseURL: srv.URL, APIKey: "test-key"})
+	resp, err := p.ChatStructured(t.Context(), []Message{TextMessage(RoleUser, "Hi")}, SingleTranslationSchema())
+	require.NoError(t, err)
+	require.NoError(t, sentErr)
+
+	assert.JSONEq(t, `{"translation":"Hei"}`, resp.Content)
+	assert.NotContains(t, sent, "tools")
+	assert.NotContains(t, sent, "tool_choice")
+	assert.Equal(t, map[string]any{"format": map[string]any{
+		"type": "json_schema",
+		"schema": map[string]any{
+			"type":                 "object",
+			"description":          "The translation of the user's text",
+			"properties":           map[string]any{"translation": map[string]any{"type": "string"}},
+			"required":             []any{"translation"},
+			"additionalProperties": false,
+		},
+	}}, sent["output_config"])
+}
+
+func TestAnthropicChatStructuredReplies(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		reply     string
+		content   string
+		truncated bool
+		err       error
+		errText   string
+	}{
+		{
+			name:    "the last text block has the JSON",
+			reply:   `{"stop_reason":"end_turn","content":[{"type":"text","text":"Searching."},{"type":"text","text":"{\"a\":1}"}]}`,
+			content: `{"a":1}`,
+		},
+		{
+			name:      "a reply cut off in the JSON",
+			reply:     `{"stop_reason":"max_tokens","content":[{"type":"text","text":"{\"a\":"}]}`,
+			content:   `{"a":`,
+			truncated: true,
+		},
+		{
+			name:  "a budget spent before the reply",
+			reply: `{"stop_reason":"max_tokens","content":[{"type":"thinking","thinking":""}]}`,
+			err:   ErrOutputTruncated,
+		},
+		{
+			name:    "a declined request",
+			reply:   `{"stop_reason":"refusal","content":[{"type":"text","text":"{\"a\":"}]}`,
+			errText: "declined the request",
+		},
+		{
+			name:    "a reply outside the schema",
+			reply:   `{"stop_reason":"schema_enforcement_failed","content":[{"type":"text","text":"{\"b\":1}"}]}`,
+			errText: "did not match the schema",
+		},
+		{
+			name:    "a reply without text",
+			reply:   `{"stop_reason":"end_turn","content":[]}`,
+			errText: "no text in structured response",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tt.reply)
+			}))
+			defer srv.Close()
+			p := NewAnthropicProvider(Config{BaseURL: srv.URL, APIKey: "test-key"})
+
+			resp, err := p.ChatStructured(t.Context(), []Message{TextMessage(RoleUser, "Hi")}, SingleTranslationSchema())
+			if tt.err != nil {
+				require.ErrorIs(t, err, tt.err)
+				return
+			}
+			if tt.errText != "" {
+				require.ErrorContains(t, err, tt.errText)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.content, resp.Content)
+			assert.Equal(t, tt.truncated, resp.Truncated)
+		})
+	}
+}
+
+// A declined request is a 200 with no usable text, so a plain chat reports it too.
+func TestAnthropicChatReportsADeclinedRequest(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"stop_reason":"refusal","content":[]}`)
+	}))
+	defer srv.Close()
+
+	p := NewAnthropicProvider(Config{BaseURL: srv.URL, APIKey: "test-key"})
+	_, err := p.Chat(t.Context(), []Message{TextMessage(RoleUser, "Hi")})
+	require.ErrorContains(t, err, "declined the request")
+}
+
+// max_tokens covers the thinking as well as the reply.
+func TestAnthropicLeavesRoomForThinking(t *testing.T) {
+	t.Parallel()
+	p := NewAnthropicProvider(Config{APIKey: "test-key"})
+	ceiling := p.Limits().EffectiveMaxOutputTokens()
+
+	assert.Equal(t, min(ceiling, 900+reasoningHeadroomTokens), p.maxTokens(WithMaxOutputTokens(t.Context(), 900)))
+	assert.Equal(t, ceiling, p.maxTokens(WithMaxOutputTokens(t.Context(), ceiling)))
 }

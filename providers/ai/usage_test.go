@@ -149,7 +149,7 @@ func TestAnthropicProviderChatStructuredParsesUsage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resp := map[string]any{
 			"content": []map[string]any{
-				{"type": "tool_use", "id": "call1", "name": "structured_output", "input": map[string]any{"result": "ok"}},
+				{"type": "text", "text": `{"result":"ok"}`},
 			},
 			"model": "claude-sonnet-4-20250514",
 			"usage": map[string]any{
