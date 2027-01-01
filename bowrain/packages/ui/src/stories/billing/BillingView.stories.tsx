@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { fn, screen } from "storybook/test";
 import { PageContainer, PageHeader } from "@neokapi/ui-primitives";
 import {
   BillingView,
@@ -267,12 +267,12 @@ export const TrialHasStarted: Story = {
   args: { ...TrialWithACard.args, bought: "trial" },
 };
 
-/** The form for a new card opens below the present one. */
+/** The form for a new card opens above the page. */
 export const NewCard: Story = {
   ...Team,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Change card" }));
-    await canvas.findByRole("textbox", { name: "Card number" });
+    await screen.findByRole("textbox", { name: "Card number" });
   },
 };
 

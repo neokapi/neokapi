@@ -72,7 +72,7 @@ const inTrial = overview("team", { status: "trialing", trialEndsAt: "2027-01-24T
 
 function show(props: Partial<BillingViewProps> = {}, actions = actionsWith()) {
   const user = userEvent.setup();
-  const { unmount } = render(
+  const { container, unmount } = render(
     <BillingView
       overview={inTrial}
       plans={plans}
@@ -83,7 +83,7 @@ function show(props: Partial<BillingViewProps> = {}, actions = actionsWith()) {
       {...props}
     />,
   );
-  return { user, actions, unmount };
+  return { user, actions, container, unmount };
 }
 
 /** The props and the actions of a workspace that pays for `subscription`. */
@@ -585,28 +585,45 @@ describe("the end of a plan", () => {
 });
 
 describe("the card", () => {
-  it("is changed in the page", async () => {
-    const { user, actions } = show(paying(paid()));
+  it("is changed in a dialog above the page", async () => {
+    const { user, actions, container } = show(paying(paid()));
     await user.click(screen.getByRole("button", { name: "Change card" }));
-    const panel = await screen.findByRole("region", { name: "New card" });
-    expect(panel).toHaveTextContent("You pay nothing now");
-    expect(within(panel).queryByTestId("seller-note")).toBeNull();
-    expect(panel).toHaveFocus();
+    const dialog = await screen.findByRole("dialog", { name: "New card" });
+    expect(dialog).toHaveTextContent("You pay nothing now");
+    expect(within(dialog).queryByTestId("seller-note")).toBeNull();
+    expect(dialog).toHaveFocus();
     expect(actions.openCardForm).toHaveBeenCalledWith({ background: undefined, language: "en" });
-    expect(screen.getByRole("button", { name: "Change card" })).toBeDisabled();
+    expect(container).toHaveProperty("inert", true);
 
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
     expect(await screen.findByText("Your new card is saved")).toBeInTheDocument();
     expect(actions.finishForm).toHaveBeenCalledWith("cs_1");
     expect(actions.refresh).toHaveBeenCalled();
+    expect(container).toHaveProperty("inert", false);
+  });
+
+  it("keeps the form open for a click beside it and for the window of a bank", async () => {
+    const { user } = show(paying(paid()));
+    await user.click(screen.getByRole("button", { name: "Change card" }));
+    await screen.findByRole("button", { name: "Pay with cs_1_secret" });
+    await user.click(screen.getByTestId("card-dialog-backdrop"));
+    expect(screen.getByTestId("card-dialog")).toBeInTheDocument();
+
+    // Stripe adds the window to the document, outside the dialog.
+    const bank = document.body.appendChild(document.createElement("button"));
+    bank.textContent = "Complete";
+    await user.click(bank);
+    expect(bank).toHaveFocus();
+    expect(screen.getByTestId("card-dialog")).toBeInTheDocument();
+    bank.remove();
   });
 
   it("stays the same when the form is closed", async () => {
     const { user, actions } = show(paying(paid()));
     await user.click(screen.getByRole("button", { name: "Change card" }));
-    await screen.findByRole("region", { name: "New card" });
+    await screen.findByRole("dialog", { name: "New card" });
     await user.keyboard("{Escape}");
-    expect(screen.queryByTestId("card-panel")).toBeNull();
+    expect(screen.queryByTestId("card-dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Change card" })).toHaveFocus();
     expect(actions.finishForm).not.toHaveBeenCalled();
   });
@@ -640,9 +657,10 @@ describe("a failed payment", () => {
     expect(alert).toHaveTextContent("The payment of $25.00 failed");
     expect(alert).toHaveTextContent("New monthly credits are added after the payment.");
     await user.click(within(alert).getByRole("button", { name: "Use another card" }));
-    const panel = await screen.findByRole("region", { name: "New card" });
-    expect(panel).toHaveTextContent("It pays the open $25.00 at once");
+    const dialog = await screen.findByRole("dialog", { name: "New card" });
+    expect(dialog).toHaveTextContent("It pays the open $25.00 at once");
     expect(actions.openCardForm).toHaveBeenCalledOnce();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(within(alert).getByRole("button", { name: "Pay $25.00" }));
     await waitFor(() => expect(actions.pay).toHaveBeenCalledOnce());
   });
@@ -676,7 +694,7 @@ describe("a failed payment", () => {
       expect(status).toHaveTextContent("Your new card is saved, and its bank declined the payment"),
     );
     expect(status).toHaveTextContent("Your card has insufficient funds.");
-    expect(screen.queryByTestId("card-panel")).toBeNull();
+    expect(screen.queryByTestId("card-dialog")).toBeNull();
     expect(actions.refresh).toHaveBeenCalled();
   });
 

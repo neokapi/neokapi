@@ -4,7 +4,7 @@ import { uiLocaleTag } from "@neokapi/ui-primitives";
 
 // Stripe.js comes from js.stripe.com, and only when a payment form opens or a
 // bank asks for a confirmation. This module is loaded then too: see
-// PaymentPanel and confirmWithBank.
+// StripePaymentForm and confirmWithBank.
 
 const loaded = new Map<string, Promise<Stripe | null>>();
 
