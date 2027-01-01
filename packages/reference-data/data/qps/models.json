@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
-  "asOf": "2026-11-15",
+  "generatedAt": "2027-01-01T22:56:10Z",
+  "asOf": "2027-01-01",
   "note": "Generated from providers/ai/models.json via scripts/gen-refs. Do not edit here; edit the catalog and run `make generate-reference-docs`.",
   "models": [
     {
-      "id": "claude-opus-5-5",
+      "id": "claude-opus-5-6",
       "provider": "anthropic",
       "providerLabel": "Anthropic",
-      "label": "Claude Opus 5.5",
+      "label": "Claude Opus 5.6",
       "aliases": [
         "opus"
       ],
@@ -15,7 +15,34 @@
       "maxOutputTokens": 128000,
       "contextWindow": 1000000,
       "status": "active",
+      "introduced": "2027-01-01",
+      "note": "▒ 1Ḿ ćöñťéẋť îš šťàñḋàŕḋ, ŵîťĥ ñö ĺöñĝ-ćöñťéẋť šüŕćĥàŕĝé. Àñťĥŕöṕîć ŕéq̇üîŕéš 30-ḋàý ḋàťà ŕéťéñťîöñ ḟöŕ ťĥîš ḿöḋéĺ, éẋćéṕť ḟöŕ éĺîĝîḃĺé öŕĝàñîžàťîöñš. ▒"
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Sonnet 5.6",
+      "aliases": [
+        "sonnet"
+      ],
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "active",
+      "introduced": "2027-01-01"
+    },
+    {
+      "id": "claude-opus-5-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Opus 5.5",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
       "introduced": "2026-11-15",
+      "supersededBy": "claude-opus-5-6",
       "note": "▒ 1Ḿ ćöñťéẋť îš šťàñḋàŕḋ, ŵîťĥ ñö ĺöñĝ-ćöñťéẋť šüŕćĥàŕĝé. ▒"
     },
     {
@@ -23,9 +50,6 @@
       "provider": "anthropic",
       "providerLabel": "Anthropic",
       "label": "Claude Sonnet 5.5",
-      "aliases": [
-        "sonnet"
-      ],
       "defaultFor": [
         "anthropic"
       ],
@@ -59,7 +83,7 @@
       "contextWindow": 1000000,
       "status": "superseded",
       "introduced": "2026-08-27",
-      "supersededBy": "claude-opus-5-5",
+      "supersededBy": "claude-opus-5-6",
       "note": "▒ 1Ḿ ćöñťéẋť îš šťàñḋàŕḋ, ŵîťĥ ñö ĺöñĝ-ćöñťéẋť šüŕćĥàŕĝé. ▒"
     },
     {
@@ -72,7 +96,7 @@
       "contextWindow": 1000000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "claude-opus-5-5",
+      "supersededBy": "claude-opus-5-6",
       "note": "▒ 1Ḿ ćöñťéẋť îš šťàñḋàŕḋ, ŵîťĥ ñö ĺöñĝ-ćöñťéẋť šüŕćĥàŕĝé. ▒"
     },
     {
@@ -85,13 +109,13 @@
       "contextWindow": 1000000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "claude-sonnet-5-5"
+      "supersededBy": "claude-sonnet-5-6"
     },
     {
-      "id": "claude-fable-5",
+      "id": "claude-fable-5-2",
       "provider": "anthropic",
       "providerLabel": "Anthropic",
-      "label": "Claude Fable 5",
+      "label": "Claude Fable 5.2",
       "aliases": [
         "fable"
       ],
@@ -99,7 +123,20 @@
       "maxOutputTokens": 128000,
       "contextWindow": 1000000,
       "status": "active",
-      "introduced": "2026-07-14"
+      "introduced": "2027-01-01",
+      "note": "▒ Àñťĥŕöṕîć ŕéq̇üîŕéš 30-ḋàý ḋàťà ŕéťéñťîöñ ḟöŕ ťĥîš ḿöḋéĺ, éẋćéṕť ḟöŕ éĺîĝîḃĺé öŕĝàñîžàťîöñš. ▒"
+    },
+    {
+      "id": "claude-fable-5",
+      "provider": "anthropic",
+      "providerLabel": "Anthropic",
+      "label": "Claude Fable 5",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1000000,
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "claude-fable-5-2"
     },
     {
       "id": "claude-haiku-4-5",
@@ -123,7 +160,7 @@
       "contextWindow": 200000,
       "status": "superseded",
       "introduced": "2026-04-03",
-      "supersededBy": "claude-sonnet-5-5",
+      "supersededBy": "claude-sonnet-5-6",
       "note": "▒ Ŕéàćĥéḋ îñ ṕŕöḋüćťîöñ ťĥŕöüĝĥ ťĥé Ḃéḋŕöćḱ îñḟéŕéñćé ṕŕöḟîĺé éü.àñťĥŕöṕîć.ćĺàüḋé-šöññéť-4-6. ▒"
     },
     {
@@ -136,7 +173,8 @@
       "contextWindow": 200000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "claude-opus-5-5"
+      "supersededBy": "claude-opus-5-6",
+      "note": "▒ Ḟàĺĺḃàćḱ ćéîĺîñĝš ḟöŕ àñý Ćĺàüḋé Öṕüš 4 îḋ ŵîťĥöüť à ḿöŕé šṕéćîḟîć éñťŕý. Àñťĥŕöṕîć ŕéťîŕéš ćĺàüḋé-öṕüš-4-5 öñ 2027-01-22. ▒"
     },
     {
       "id": "gpt-6.1-terra",
@@ -154,6 +192,18 @@
       "note": "▒ Ṕŕöḿṕťš öṽéŕ 272ḱ îñṕüť ťöḱéñš àŕé ḃîĺĺéḋ àť à ĥîĝĥéŕ ťîéŕ. ▒"
     },
     {
+      "id": "gpt-6.2-sol",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6.2 Sol",
+      "recommended": true,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2027-01-01",
+      "note": "▒ Ṕŕöḿṕťš öṽéŕ 272ḱ îñṕüť ťöḱéñš àŕé ḃîĺĺéḋ àť à ĥîĝĥéŕ ťîéŕ. ▒"
+    },
+    {
       "id": "gpt-6.1-sol",
       "provider": "openai",
       "providerLabel": "OpenAI",
@@ -161,8 +211,21 @@
       "recommended": true,
       "maxOutputTokens": 128000,
       "contextWindow": 1050000,
-      "status": "active",
+      "status": "superseded",
       "introduced": "2026-11-15",
+      "supersededBy": "gpt-6.2-sol",
+      "note": "▒ Ṕŕöḿṕťš öṽéŕ 272ḱ îñṕüť ťöḱéñš àŕé ḃîĺĺéḋ àť à ĥîĝĥéŕ ťîéŕ. ▒"
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "provider": "openai",
+      "providerLabel": "OpenAI",
+      "label": "GPT-6.3 Astra",
+      "recommended": false,
+      "maxOutputTokens": 128000,
+      "contextWindow": 1050000,
+      "status": "active",
+      "introduced": "2027-01-01",
       "note": "▒ Ṕŕöḿṕťš öṽéŕ 272ḱ îñṕüť ťöḱéñš àŕé ḃîĺĺéḋ àť à ĥîĝĥéŕ ťîéŕ. ▒"
     },
     {
@@ -173,8 +236,9 @@
       "recommended": false,
       "maxOutputTokens": 128000,
       "contextWindow": 1050000,
-      "status": "active",
-      "introduced": "2026-11-15"
+      "status": "superseded",
+      "introduced": "2026-11-15",
+      "supersededBy": "gpt-6.3-astra"
     },
     {
       "id": "gpt-6-luna",
@@ -197,7 +261,7 @@
       "contextWindow": 1050000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "gpt-6.1-sol",
+      "supersededBy": "gpt-6.2-sol",
       "note": "▒ Ḿàťćĥéš ĝṕť-5.6-šöĺ àñḋ ĝṕť-5.6-ĺüñà; ĝṕť-5.6-ťéŕŕà ĥàš îťš öŵñ éñťŕý. ▒"
     },
     {
@@ -216,14 +280,14 @@
       "id": "gpt-5",
       "provider": "openai",
       "providerLabel": "OpenAI",
-      "label": "GPT-5",
+      "label": "GPT-5 (family default)",
       "recommended": true,
       "maxOutputTokens": 128000,
       "contextWindow": 400000,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "gpt-6.1-sol",
-      "retirementDate": "2026-12-11"
+      "supersededBy": "gpt-6.2-sol",
+      "note": "▒ Ḟàĺĺḃàćḱ ćéîĺîñĝš ḟöŕ àñý ĜṔŤ-5.ẋ îḋ ŵîťĥöüť à ḿöŕé šṕéćîḟîć éñťŕý. ÖṕéñÀÎ šĥüť ḋöŵñ ĝṕť-5 îťšéĺḟ öñ 2026-12-11, àñḋ Àžüŕé ŕéťîŕéš îť öñ 2027-02-09. ▒"
     },
     {
       "id": "gpt-4.1",
@@ -236,7 +300,8 @@
       "status": "superseded",
       "introduced": "2026-07-14",
       "supersededBy": "gpt-6-luna",
-      "retirementDate": "2027-01-14"
+      "retirementDate": "2027-01-14",
+      "note": "▒ Ťĥé ŕéťîŕéḿéñť ḋàťé îš ÖṕéñÀÎ'š. Àžüŕé ŕéťîŕéš ĝṕť-4.1 öñ 2027-04-14. ▒"
     },
     {
       "id": "gpt-4o",
@@ -253,21 +318,29 @@
       "introduced": "2026-04-03",
       "supersededBy": "gpt-6-luna",
       "retirementDate": "2027-01-14",
-      "note": "▒ Šüṕéŕšéḋéḋ öñ ťĥé ÖṕéñÀÎ ÀṔÎ, ḃüť šťîĺĺ ťĥé Àžüŕé ÖṕéñÀÎ ḋéḟàüĺť, ḃéćàüšé Àžüŕé ḋéṕĺöýḿéñťš ĺàĝ ťĥé ṕüḃĺîć ÀṔÎ àñḋ ťĥé ḋéḟàüĺť îš ḋéĺîḃéŕàťéĺý ćöñšéŕṽàťîṽé. Ťĥé ŕéťîŕéḿéñť ḋàťé îš ÖṕéñÀÎ'š; Àžüŕé šéťš îťš öŵñ. ▒"
+      "note": "▒ Šüṕéŕšéḋéḋ öñ ťĥé ÖṕéñÀÎ ÀṔÎ, àñḋ šťîĺĺ ťĥé Àžüŕé ÖṕéñÀÎ ḋéḟàüĺť. Ťĥé ŕéťîŕéḿéñť ḋàťé îš ÖṕéñÀÎ'š. Àžüŕé ŕéťîŕéš ṽéŕšîöñ 2024-05-13 öñ 2027-01-14, àñḋ ṽéŕšîöñš 2024-08-06 àñḋ 2024-11-20 öñ 2027-04-14. ▒"
     },
     {
-      "id": "o3",
-      "provider": "openai",
-      "providerLabel": "OpenAI",
-      "label": "OpenAI o3",
+      "id": "gemini-helium",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini Helium",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini Carbon",
       "recommended": false,
-      "maxOutputTokens": 100000,
-      "contextWindow": 200000,
-      "status": "superseded",
-      "introduced": "2026-06-22",
-      "supersededBy": "gpt-6.1-sol",
-      "retirementDate": "2026-12-11",
-      "note": "▒ Ŕéàšöñîñĝ ḿöḋéĺ; ḱéṕť ḟöŕ ćàĺĺéŕš ŵĥö ñàḿé îť éẋṕĺîćîťĺý. ▒"
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
     },
     {
       "id": "gemini-3.8-flash",
@@ -281,6 +354,17 @@
       "introduced": "2026-11-15"
     },
     {
+      "id": "gemini-3.6-flash",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.6 Flash",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
+    },
+    {
       "id": "gemini-3.5-flash",
       "provider": "gemini",
       "providerLabel": "Gemini",
@@ -291,9 +375,21 @@
       "recommended": true,
       "maxOutputTokens": 65536,
       "contextWindow": 1048576,
-      "status": "active",
+      "status": "superseded",
       "introduced": "2026-07-14",
-      "note": "▒ Ĝööĝĺé šéŕṽéš ťĥîš îḋ ḃý ŕöüťîñĝ îť ťö ĝéḿîñî-3.6-ḟĺàšĥ. ▒"
+      "supersededBy": "gemini-3.6-flash",
+      "note": "▒ Ĝööĝĺé ĥàš ḋéṕŕéćàťéḋ ťĥîš îḋ àñḋ ŕöüťéš îťš ŕéq̇üéšťš ťö ĝéḿîñî-3.6-ḟĺàšĥ. Ťĥé éñḋṕöîñť šťàýš àćťîṽé. ▒"
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "providerLabel": "Gemini",
+      "label": "Gemini 3.5 Flash-Lite",
+      "recommended": true,
+      "maxOutputTokens": 65536,
+      "contextWindow": 1048576,
+      "status": "active",
+      "introduced": "2027-01-01"
     },
     {
       "id": "gemini-3.1-pro",
@@ -315,8 +411,11 @@
       "recommended": true,
       "maxOutputTokens": 64000,
       "contextWindow": 1048576,
-      "status": "active",
-      "introduced": "2026-07-14"
+      "status": "superseded",
+      "introduced": "2026-07-14",
+      "supersededBy": "gemini-3.5-flash-lite",
+      "retirementDate": "2027-05-07",
+      "note": "▒ Ťĥé ŕéťîŕéḿéñť ḋàťé îš ťĥé éàŕĺîéšť ḋàťé ťĥàť Ĝööĝĺé ĝîṽéš. ▒"
     },
     {
       "id": "gemini-3-flash",
@@ -328,7 +427,7 @@
       "contextWindow": 1048576,
       "status": "superseded",
       "introduced": "2026-04-03",
-      "supersededBy": "gemini-3.5-flash"
+      "supersededBy": "gemini-3.6-flash"
     },
     {
       "id": "gemini-3",
@@ -352,7 +451,7 @@
       "contextWindow": 1048576,
       "status": "superseded",
       "introduced": "2026-07-14",
-      "supersededBy": "gemini-3.5-flash"
+      "supersededBy": "gemini-3.5-flash-lite"
     },
     {
       "id": "llama3.2",

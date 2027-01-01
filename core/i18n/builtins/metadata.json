@@ -2909,6 +2909,12 @@
     }
   },
   "models": {
+    "claude-fable-5-2": {
+      "note": "Anthropic requires 30-day data retention for this model, except for eligible organizations."
+    },
+    "claude-opus-4": {
+      "note": "Fallback ceilings for any Claude Opus 4 id without a more specific entry. Anthropic retires claude-opus-4-5 on 2027-01-22."
+    },
     "claude-opus-4-8": {
       "note": "1M context is standard, with no long-context surcharge."
     },
@@ -2918,20 +2924,32 @@
     "claude-opus-5-5": {
       "note": "1M context is standard, with no long-context surcharge."
     },
+    "claude-opus-5-6": {
+      "note": "1M context is standard, with no long-context surcharge. Anthropic requires 30-day data retention for this model, except for eligible organizations."
+    },
     "claude-sonnet-4": {
       "note": "Reached in production through the Bedrock inference profile eu.anthropic.claude-sonnet-4-6."
     },
     "gemini-3": {
       "note": "Fallback ceilings for any Gemini 3.x id without a more specific entry."
     },
+    "gemini-3.1-flash-lite": {
+      "note": "The retirement date is the earliest date that Google gives."
+    },
     "gemini-3.1-pro": {
       "note": "Prompts over 200k input tokens are billed at a higher tier."
     },
     "gemini-3.5-flash": {
-      "note": "Google serves this id by routing it to gemini-3.6-flash."
+      "note": "Google has deprecated this id and routes its requests to gemini-3.6-flash. The endpoint stays active."
+    },
+    "gpt-4.1": {
+      "note": "The retirement date is OpenAI's. Azure retires gpt-4.1 on 2027-04-14."
     },
     "gpt-4o": {
-      "note": "Superseded on the OpenAI API, but still the Azure OpenAI default, because Azure deployments lag the public API and the default is deliberately conservative. The retirement date is OpenAI's; Azure sets its own."
+      "note": "Superseded on the OpenAI API, and still the Azure OpenAI default. The retirement date is OpenAI's. Azure retires version 2024-05-13 on 2027-01-14, and versions 2024-08-06 and 2024-11-20 on 2027-04-14."
+    },
+    "gpt-5": {
+      "note": "Fallback ceilings for any GPT-5.x id without a more specific entry. OpenAI shut down gpt-5 itself on 2026-12-11, and Azure retires it on 2027-02-09."
     },
     "gpt-5.6": {
       "note": "Matches gpt-5.6-sol and gpt-5.6-luna; gpt-5.6-terra has its own entry."
@@ -2942,11 +2960,14 @@
     "gpt-6.1-terra": {
       "note": "Prompts over 272k input tokens are billed at a higher tier."
     },
+    "gpt-6.2-sol": {
+      "note": "Prompts over 272k input tokens are billed at a higher tier."
+    },
+    "gpt-6.3-astra": {
+      "note": "Prompts over 272k input tokens are billed at a higher tier."
+    },
     "llama3.2": {
       "note": "Runs locally through Ollama; ceilings depend on the pulled quantisation, so none are pinned here."
-    },
-    "o3": {
-      "note": "Reasoning model; kept for callers who name it explicitly."
     }
   }
 }

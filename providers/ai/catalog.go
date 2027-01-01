@@ -54,7 +54,7 @@ type Model struct {
 	// means yes, which is the common case, so only the exceptions carry the field.
 	//
 	// It is set false for a model that is fully supported but not what most users
-	// should reach for: a capable-but-premium model (Opus, Gemini Pro, o3) that is
+	// should reach for: a capable-but-premium model (Opus, Gemini Pro) that is
 	// overkill and dear for faithful content work, or an off-task one (Fable, tuned
 	// for creative writing, where fidelity is the wrong instinct). A non-recommended
 	// model is not hidden or blocked — it stays catalogued, keeps its ceilings, and
