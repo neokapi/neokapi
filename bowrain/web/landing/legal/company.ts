@@ -14,7 +14,10 @@ export const COMPANY = {
   organisationNumber: "933 568 326",
 };
 
-/** The date of the texts. Change it with every change of terms.md or privacy.md. */
+/**
+ * The date of the texts. Change it with every change of terms.md or privacy.md, and with it
+ * CloudTerms in bowrain/server/terms.go: the server records which version somebody accepts.
+ */
 export const VERSION = "2 January 2027";
 
 /** What a business that paid less can claim at most. See section 15 of the terms. */

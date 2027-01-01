@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,6 +31,14 @@ func TestTermsConfig_Check(t *testing.T) {
 		change(&c)
 		assert.Error(t, c.Check(), name)
 	}
+}
+
+// The server records the version of the text that is published.
+func TestCloudTerms_VersionOfThePublishedText(t *testing.T) {
+	require.NoError(t, CloudTerms.Check())
+	company, err := os.ReadFile("../web/landing/legal/company.ts")
+	require.NoError(t, err)
+	assert.Contains(t, string(company), `export const VERSION = "`+CloudTerms.Version+`"`)
 }
 
 func (s signUps) termsOf(t *testing.T, token string) any {

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import plans from "../src/generated/plans.json" with { type: "json" };
-import { COMPANY } from "./company.ts";
+import { COMPANY, VERSION } from "./company.ts";
 import { LEGAL_PAGES, fillFacts, legalSource, renderLegalPage } from "./render.ts";
 import { publishingProblem } from "./vite-plugin.ts";
 
@@ -63,6 +63,14 @@ describe("publishing", () => {
 });
 
 describe("the terms", () => {
+  it("have the version that the server records when somebody accepts them", () => {
+    const server = readFileSync(
+      fileURLToPath(new URL("../../../server/terms.go", import.meta.url)),
+      "utf8",
+    );
+    expect(server).toContain(`"${VERSION}"`);
+  });
+
   it("take the prices from the plan data", () => {
     expect(legalSource("terms")).not.toMatch(/\$\d/);
     const sold = plans.plans.filter((plan) => plan.selfServe);
