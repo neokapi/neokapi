@@ -28,15 +28,10 @@ anybody opens them.
       as the merchant of record, and adds and pays the VAT, also for customers in Norway
       ([terms](https://stripe.com/legal/managed-payments),
       [countries](https://docs.stripe.com/payments/managed-payments/tax-compliance)).
-- [ ] **Practise the seats of an open payment form.** In test mode, the owner opens the form,
-      somebody adds an editor meanwhile, and the owner pays. Stripe charges the seats of the
-      moment when the form opened, and **Billing** shows the same number. The workspace is
-      then read-only, with the reason that it has more editors than paid seats. Add the
-      missing seat, and check that the workspace opens. Then do it again, and remove the
-      editor in place of adding a seat.
-- [ ] **Look at the real cost of a seat.** Compare what the AI provider charges for the
-      credits of a seat with the price of the seat. Use a workspace of ours with real
-      content, for translating and for finding terms.
+- [ ] **Look at the real cost of the credits.** Compare what the AI provider charges for the
+      monthly credits with the price of Team, and for a credit pack with its price. Use a
+      workspace of ours with real content, for translating and for finding terms. Do it
+      again after the first ten customers.
 - [ ] **Look at the phone app.** It has no price, and no button, link or sentence that leads
       to a purchase (Apple's App Store Review Guidelines, 3.1.1). Two tests check the
       texts: `bowrain/mobile/src/__tests__/serverError.test.ts` and
@@ -151,9 +146,9 @@ Look at:
 
 Use a workspace of your own and a real card.
 
-- [ ] Subscribe to Team with one seat, inside the app. The form shows the price of
+- [ ] Subscribe to Team, inside the app. The form shows the price of
       the pricing page plus the VAT.
-- [ ] **Billing** shows Team, the card, the invoice and the credits of the seat.
+- [ ] **Billing** shows Team, the card, the invoice and the monthly credits.
 - [ ] Buy one credit pack. The credits are there after the payment.
 - [ ] The receipt has come by email, from Link.
 - [ ] In Stripe, each event of the webhook has the response 200.
@@ -182,8 +177,7 @@ Then try the trial of a new customer, with an account that has no workspace yet:
       pay", and the card is charged nothing. **Billing** shows the first payment with its day.
 - [ ] The workspace accepts changes, and has 200K AI credits.
 - [ ] The email about the start of the trial has come from Link.
-- [ ] Add a seat and remove it. Both cost nothing. Then select **Cancel trial**, so
-      that no payment follows.
+- [ ] Select **Cancel trial**, so that no payment follows.
 
 ## 4. Publish the texts
 

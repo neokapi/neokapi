@@ -113,15 +113,15 @@ func TestExpireTrials_OnlyDueTrials(t *testing.T) {
 	past := time.Now().UTC().Add(-time.Hour)
 	future := time.Now().UTC().Add(72 * time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-expired", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-expired", Plan: PlanTeam, Status: "trialing", TrialEndsAt: &past,
 	}))
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-live", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &future,
+		WorkspaceID: "ws-live", Plan: PlanTeam, Status: "trialing", TrialEndsAt: &future,
 	}))
 	// A paying customer is not a trial and must never be swept, even though
 	// its plan matches.
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-paid", Plan: PlanTeam, Status: "active", SeatCount: 1,
+		WorkspaceID: "ws-paid", Plan: PlanTeam, Status: "active",
 		StripeCustomerID: "cus_paid", StripeSubscriptionID: "sub_paid",
 	}))
 
@@ -156,7 +156,7 @@ func TestExpireTrials_IsIdempotent(t *testing.T) {
 
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", TrialEndsAt: &past,
 	}))
 
 	first, err := store.ExpireTrials(ctx, time.Now().UTC(), 100)
@@ -179,7 +179,7 @@ func TestExpireTrials_ConvertedTrialIsNotSwept(t *testing.T) {
 
 	// What handleCheckoutCompleted writes on conversion.
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active", SeatCount: 3,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active",
 		StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1",
 	}))
 
@@ -202,7 +202,7 @@ func TestTrialSweeper_SyncsPlanAndRecordsEvent(t *testing.T) {
 	seedWorkspace(t, store, "ws-1", string(PlanTeam))
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", TrialEndsAt: &past,
 	}))
 
 	NewTrialSweeper(store, time.Hour).sweep(ctx)
@@ -228,7 +228,7 @@ func TestExpireTrials_UpdatesPlanCacheAtomically(t *testing.T) {
 	seedWorkspace(t, store, "ws-1", string(PlanTeam))
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", TrialEndsAt: &past,
 	}))
 
 	expired, err := store.ExpireTrials(ctx, time.Now().UTC(), 100)
@@ -249,7 +249,7 @@ func TestTrialSweeper_SweepsOnStartup(t *testing.T) {
 
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", TrialEndsAt: &past,
 	}))
 
 	// An interval far longer than the test: only the startup sweep can fire.
@@ -271,7 +271,7 @@ func TestTrialSweeper_EndsATrialOfAPlanThatIsGone(t *testing.T) {
 	seedWorkspace(t, store, "ws-1", "pro")
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: "pro", Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: "pro", Status: "trialing", TrialEndsAt: &past,
 	}))
 	_, err := store.ExpireTrials(ctx, time.Now().UTC(), 100)
 	require.NoError(t, err)
@@ -369,11 +369,11 @@ func TestStartTrial_KeepsASubscription(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", SeatCount: 3, StripeSubscriptionID: "sub_1",
+		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_1",
 	}))
 	_, err := store.GrantPaidCredits(ctx, PaidCredits{
 		InvoiceID: "in_1", WorkspaceID: "paid", SubscriptionID: "sub_1",
-		From: time.Now(), Until: time.Now().AddDate(0, 1, 0), Period: MonthlyAllowance(PlanTeam, 3),
+		From: time.Now(), Until: time.Now().AddDate(0, 1, 0), Credits: TeamMonthlyCredits,
 	})
 	require.NoError(t, err)
 
@@ -382,8 +382,7 @@ func TestStartTrial_KeepsASubscription(t *testing.T) {
 	sub, err := store.GetSubscription(ctx, "paid")
 	require.NoError(t, err)
 	assert.Equal(t, "active", sub.Status)
-	assert.Equal(t, 3, sub.SeatCount)
-	assert.Equal(t, MonthlyAllowance(PlanTeam, 3), credits(t, store, "paid"), "the credits of its plan and none of a trial")
+	assert.Equal(t, int64(TeamMonthlyCredits), credits(t, store, "paid"), "the credits of its plan and none of a trial")
 	assert.True(t, startsTrial(ctx, store, "kari", "new", NewTrial("", 0), nil))
 	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "new"))
 }

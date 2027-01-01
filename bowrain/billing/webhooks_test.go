@@ -111,7 +111,6 @@ func (r *recordingStore) GetSubscription(_ context.Context, _ string) (*Subscrip
 		StripeCustomerID: "cus_test",
 		Plan:             PlanTeam,
 		Status:           "active",
-		SeatCount:        1,
 	}, nil
 }
 
@@ -127,7 +126,7 @@ func TestPlanFromSubscription(t *testing.T) {
 			PlanNone,
 		},
 		{
-			"metadata bowrain_plan=team, one seat",
+			"metadata bowrain_plan=team",
 			&stripe.Subscription{
 				Items: &stripe.SubscriptionItemList{
 					Data: []*stripe.SubscriptionItem{
@@ -284,7 +283,7 @@ func TestHandleSubscriptionUpdated(t *testing.T) {
 			Data: []*stripe.SubscriptionItem{
 				{
 					Price:              &stripe.Price{Metadata: map[string]string{"bowrain_plan": "team"}},
-					Quantity:           5,
+					Quantity:           1,
 					CurrentPeriodStart: time.Now().Unix(),
 					CurrentPeriodEnd:   time.Now().Add(30 * 24 * time.Hour).Unix(),
 				},
@@ -307,7 +306,6 @@ func TestHandleSubscriptionUpdated(t *testing.T) {
 	sub := store.upsertedSubs[0]
 	assert.Equal(t, "ws-2", sub.WorkspaceID)
 	assert.Equal(t, PlanTeam, sub.Plan)
-	assert.Equal(t, 5, sub.SeatCount)
 	assert.Equal(t, "sub_789", sub.StripeSubscriptionID)
 	assert.NotNil(t, sub.CancelAt)
 	assert.False(t, sub.CurrentPeriodEnd.IsZero())
@@ -340,39 +338,6 @@ func TestHandleSubscriptionUpdated_NoWorkspaceID(t *testing.T) {
 	assert.Empty(t, store.upsertedSubs)
 }
 
-func TestHandleSubscriptionUpdated_MinSeatCount(t *testing.T) {
-	store := &recordingStore{}
-	handler := NewWebhookHandler(store, "whsec_test")
-
-	stripeSub := stripe.Subscription{
-		ID:       "sub_min",
-		Customer: &stripe.Customer{ID: "cus_min"},
-		Status:   stripe.SubscriptionStatusActive,
-		Metadata: map[string]string{"workspace_id": "ws-min"},
-		Items: &stripe.SubscriptionItemList{
-			Data: []*stripe.SubscriptionItem{
-				{
-					Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": "team"}},
-					Quantity: 0, // should clamp to 1
-				},
-			},
-		},
-	}
-	raw, err := json.Marshal(stripeSub)
-	require.NoError(t, err)
-
-	event := stripe.Event{
-		Type: "customer.subscription.updated",
-		Data: &stripe.EventData{Raw: raw},
-	}
-
-	err = handler.handleSubscriptionUpdated(t.Context(), event)
-	require.NoError(t, err)
-
-	require.Len(t, store.upsertedSubs, 1)
-	assert.Equal(t, 1, store.upsertedSubs[0].SeatCount, "seat count should be at least 1")
-}
-
 func TestHandleSubscriptionDeleted(t *testing.T) {
 	store := &recordingStore{}
 	handler := NewWebhookHandler(store, "whsec_test")
@@ -399,7 +364,6 @@ func TestHandleSubscriptionDeleted(t *testing.T) {
 	assert.Equal(t, PlanNone, sub.Plan, "should downgrade to free")
 	assert.Equal(t, "canceled", sub.Status)
 	assert.Empty(t, sub.StripeSubscriptionID)
-	assert.Equal(t, 1, sub.SeatCount)
 
 	require.Len(t, store.recordedEvts, 1)
 	assert.Equal(t, "subscription_deleted", store.recordedEvts[0].EventType)

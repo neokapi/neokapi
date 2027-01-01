@@ -80,7 +80,7 @@ func TestPlanLimits(t *testing.T) {
 		{"enterprise unlimited markets", PlanEnterprise, LimitMaxMarkets, -1},
 		{"enterprise unlimited brands", PlanEnterprise, LimitMaxBrands, -1},
 		{"unknown limit returns -1", PlanTeam, "unknown-limit", -1},
-		{"members are not metered", PlanTeam, "max-seats", -1},
+		{"members are not metered", PlanTeam, "max-members", -1},
 		{"projects are not metered", PlanTeam, "max-projects", -1},
 	}
 
@@ -101,7 +101,7 @@ func TestCreditsForPlan(t *testing.T) {
 		want int64
 	}{
 		{PlanNone, 0},
-		{PlanTeam, TeamCreditsPerEditor},
+		{PlanTeam, TeamMonthlyCredits},
 		{PlanEnterprise, -1},
 	}
 
@@ -124,18 +124,8 @@ func TestCreditsForPlan_Unknown(t *testing.T) {
 // is a conscious edit here and on the pricing surfaces, never an accident.
 func TestMonthlyCreditConstants(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, int64(3_000_000), int64(TeamCreditsPerEditor))
+	assert.Equal(t, int64(2_000_000), int64(TeamMonthlyCredits))
 	assert.Equal(t, int64(200_000), int64(FreeTrialGrantCredits))
-}
-
-func TestMonthlyAllowance(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, int64(0), MonthlyAllowance(PlanNone, 1))
-	assert.Equal(t, int64(3_000_000), MonthlyAllowance(PlanTeam, 1))
-	assert.Equal(t, int64(21_000_000), MonthlyAllowance(PlanTeam, 7), "each editor adds the same credits, and the workspace shares them")
-	assert.Equal(t, int64(3_000_000), MonthlyAllowance(PlanTeam, 0), "a record without a number of seats has one")
-	assert.Equal(t, int64(-1), MonthlyAllowance(PlanEnterprise, 1))
-	assert.Equal(t, int64(0), MonthlyAllowance(Plan("pro"), 1), "a plan that does not exist gives nothing")
 }
 
 // A row can have a plan that no longer exists. It works, gives no feature that
@@ -149,7 +139,6 @@ func TestUnknownPlan(t *testing.T) {
 	assert.Equal(t, -1, GetLimit(old, LimitMaxMarkets))
 	info := DescribePlan(old, false, true)
 	assert.Equal(t, "pro", info.Name)
-	assert.False(t, info.PerSeat)
 }
 
 func TestValidPlans(t *testing.T) {
@@ -158,24 +147,4 @@ func TestValidPlans(t *testing.T) {
 	assert.True(t, ValidPlans[PlanTeam])
 	assert.True(t, ValidPlans[PlanEnterprise])
 	assert.False(t, ValidPlans[Plan("unknown")])
-}
-
-// A plan that includes more starts at once, whatever it costs.
-func TestStartsAtOnce(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name     string
-		from, to Plan
-		seats    [2]int
-		want     bool
-	}{
-		{"a larger plan with fewer seats", PlanTeam, PlanEnterprise, [2]int{5, 1}, true},
-		{"a smaller plan with more seats", PlanEnterprise, PlanTeam, [2]int{1, 5}, false},
-		{"a plan that is gone", "pro", PlanTeam, [2]int{1, 1}, true},
-		{"more seats", PlanTeam, PlanTeam, [2]int{2, 3}, true},
-		{"fewer seats", PlanTeam, PlanTeam, [2]int{3, 2}, false},
-	} {
-		sub := StripeSubscription{Plan: tc.from, Seats: tc.seats[0]}
-		assert.Equal(t, tc.want, sub.startsAtOnce(tc.to, tc.seats[1]), tc.name)
-	}
 }

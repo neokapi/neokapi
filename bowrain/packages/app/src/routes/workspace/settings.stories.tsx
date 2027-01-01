@@ -33,10 +33,10 @@ export const Billing: Story = { args: { path: "/acme/settings/billing" } };
 
 export const StartTrial: Story = {
   args: {
-    path: "/acme/settings/billing/pay?seats=1",
+    path: "/acme/settings/billing/pay?plan=team",
     api: {
       billingGetOverview: async () => offered(),
-      billingPreviewChange: async (_ws, choice) => trialPreview(choice),
+      billingPreviewPlan: async (_ws, plan) => trialPreview(plan),
     },
   },
 };

@@ -32,13 +32,13 @@ func TestPlanCatalog_Prices(t *testing.T) {
 	t.Parallel()
 
 	catalog := BuildPlanCatalog()
-	assert.Equal(t, CatalogPack{Credits: 500_000, PriceCents: 500}, catalog.CreditPack)
+	assert.Equal(t, CatalogPack{Credits: 1_000_000, PriceCents: 1500}, catalog.CreditPack)
 	assert.Equal(t, 14, catalog.TrialDays)
 	assert.Equal(t, PlanTeam, catalog.TrialPlan)
 	prices := map[Plan]*int64{}
 	for _, p := range catalog.Plans {
 		prices[p.ID] = p.PriceCents
 	}
-	assert.Equal(t, map[Plan]*int64{PlanTeam: new(int64(2000)), PlanEnterprise: nil}, prices)
-	assert.InDelta(t, 10.0, CreditPackDollars(1_000_000), 0.0001)
+	assert.Equal(t, map[Plan]*int64{PlanTeam: new(int64(4900)), PlanEnterprise: nil}, prices)
+	assert.InDelta(t, 15.0, CreditPackDollars(1_000_000), 0.0001)
 }

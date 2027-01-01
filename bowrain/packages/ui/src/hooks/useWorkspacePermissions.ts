@@ -1,4 +1,5 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
@@ -20,4 +21,13 @@ export function useWorkspacePermissions() {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   return useQuery(workspacePermissionsQueryOptions(api, activeWorkspace?.slug ?? ""));
+}
+
+/** Reads what the caller may do again, after a change of a role, a team or a rule. */
+export function usePermissionsChanged(workspace: string): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ["caller-permissions", workspace] }),
+    [queryClient, workspace],
+  );
 }

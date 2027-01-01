@@ -170,8 +170,8 @@ func TestSendPlanEmails(t *testing.T) {
 // purchase has a value for every field of an email about a purchase.
 func purchase(kind string) mailer.PurchaseData {
 	return mailer.PurchaseData{
-		Kind: kind, WorkspaceName: `Acme & "Co" <Ltd>`, BoughtOn: "January 11, 2027", Seats: "3", Credits: "500,000",
-		Amount: "$75", SeatPrice: "$20", TrialEnds: "January 24, 2027", WithdrawUntil: "January 25, 2027",
+		Kind: kind, WorkspaceName: `Acme & "Co" <Ltd>`, BoughtOn: "January 11, 2027", Credits: "1,000,000",
+		Amount: "$75", Price: "$49", TrialEnds: "January 24, 2027", WithdrawUntil: "January 25, 2027",
 		WithdrawnAt: "January 14, 2027, 09:30 UTC", BillingURL: "https://app.example.com/acme/settings/billing",
 	}
 }
@@ -188,10 +188,9 @@ func TestSendPurchase(t *testing.T) {
 		has     []string
 		hasNot  []string
 	}{
-		"trial":       {"Your Team trial has started", []string{"January 24, 2027", "$20", "another 14 days"}, []string{"$75"}},
-		"plan":        {"Your Team subscription has started", []string{"$75", "$20", "renews each month"}, []string{"January 24, 2027"}},
-		"seats":       {"You added seats", []string{"$75", "$20", "added seats"}, []string{"January 24, 2027"}},
-		"credit_pack": {"You bought AI credits", []string{"$75", "500,000", "do not expire"}, []string{"renews each month", "$20"}},
+		"trial":       {"Your Team trial has started", []string{"January 24, 2027", "$49", "another 14 days"}, []string{"$75"}},
+		"plan":        {"Your Team subscription has started", []string{"$75", "$49", "renews each month"}, []string{"January 24, 2027"}},
+		"credit_pack": {"You bought AI credits", []string{"$75", "1,000,000", "do not expire"}, []string{"renews each month", "$49"}},
 	} {
 		t.Run(kind, func(t *testing.T) {
 			require.NoError(t, m.SendPurchase(t.Context(), "dana@example.com", "en", purchase(kind)))
@@ -217,7 +216,6 @@ func TestSendWithdrawal(t *testing.T) {
 	for kind, want := range map[string]string{
 		"trial":       "read-only",
 		"plan":        "read-only",
-		"seats":       "The seats are removed",
 		"credit_pack": "What was left of the credits is removed",
 	} {
 		t.Run(kind, func(t *testing.T) {
@@ -407,17 +405,15 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 		},
 		"trial-ending": func(l string) error {
 			return m.SendTrialEnding(t.Context(), "to@example.com", l, mailer.TrialEndingData{
-				WorkspaceName: "Acme", EndDate: "January 11, 2027", Price: "$20",
+				WorkspaceName: "Acme", EndDate: "January 11, 2027", Price: "$49",
 				BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
 		"purchase-trial":       func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("trial")) },
 		"purchase-plan":        func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("plan")) },
-		"purchase-seats":       func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("seats")) },
 		"purchase-credit-pack": func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("credit_pack")) },
 		"withdrawal-trial":     func(l string) error { return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("trial")) },
 		"withdrawal-plan":      func(l string) error { return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("plan")) },
-		"withdrawal-seats":     func(l string) error { return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("seats")) },
 		"withdrawal-credit-pack": func(l string) error {
 			return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("credit_pack"))
 		},

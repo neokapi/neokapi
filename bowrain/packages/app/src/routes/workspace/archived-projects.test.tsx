@@ -24,7 +24,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 it("shows why a project could not be restored", async () => {
   const refusal = Object.assign(
-    new Error('403: {"current":2,"error":"editor_seats_reached","paid":1}'),
+    new Error('403: {"error":"workspace_read_only","reason":"trial_ended"}'),
     { status: 403 },
   );
   const api = {
@@ -57,5 +57,5 @@ it("shows why a project could not be restored", async () => {
   );
   fireEvent.click(await screen.findByRole("button", { name: /Restore/ }));
   expect(await screen.findByText(/The project could not be restored/)).toBeTruthy();
-  expect(screen.getByText(/This workspace pays for 1 editor seat/)).toBeTruthy();
+  expect(screen.getByText(/The trial of this workspace has ended/)).toBeTruthy();
 });

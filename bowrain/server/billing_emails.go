@@ -142,10 +142,9 @@ func (m billingMailer) SendPurchase(ctx context.Context, p billing.Purchase) err
 		Kind:          string(p.Kind),
 		WorkspaceName: to.workspace,
 		BoughtOn:      mailDate(to.locale, p.BoughtAt),
-		Seats:         strconv.Itoa(w.Seats),
 		Credits:       digits(billing.CreditPackCredits),
 		Amount:        money(w.Paid, w.Currency),
-		SeatPrice:     dollars(billing.PriceCents[billing.PlanTeam]),
+		Price:         dollars(billing.PriceCents[billing.PlanTeam]),
 		WithdrawUntil: mailDate(to.locale, p.WithdrawUntil()),
 		BillingURL:    to.billingURL,
 	}

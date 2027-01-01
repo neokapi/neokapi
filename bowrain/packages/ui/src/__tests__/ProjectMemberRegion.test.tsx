@@ -8,7 +8,6 @@ import { ApiProvider } from "../context/ApiContext";
 import { apiErrorFromResponse } from "../errors/ApiError";
 import type { ApiAdapter } from "../api/adapter";
 import type { ProjectMembership, RoleTemplate, Workspace } from "../types/api";
-import { editorSeats, plans } from "../stories/billing/billingFixtures";
 
 const workspace: Workspace = {
   id: "ws-1",
@@ -54,9 +53,6 @@ function renderManager(members: ProjectMembership[]) {
       { user_id: "u2", workspace_id: "ws-1", role: "member", user: { id: "u2", name: "Sam" } },
     ]),
     addProjectMember: vi.fn(async (_ws: string, _p: string, input: object) => member(input)),
-    // u-2 is an editor already.
-    billingGetEditors: vi.fn(async () => editorSeats(2, { paidSeats: 2 })),
-    billingGetPlans: vi.fn(async () => plans),
   } as unknown as ApiAdapter & Record<string, ReturnType<typeof vi.fn>>;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -159,34 +155,5 @@ describe("ProjectMemberManager: adding a person", () => {
         expect.objectContaining({ user_id: "u2", role_id: "role-reviewer" }),
       ),
     );
-  });
-});
-
-describe("ProjectMemberManager: a role that takes an editor seat", () => {
-  const roleTexts = async () => {
-    await userEvent.click(screen.getByTestId("project-member-role-select"));
-    return screen.getAllByRole("option").map((o) => o.textContent);
-  };
-
-  it("has its price before the choice, and reads the seats again after it", async () => {
-    const api = renderManager([member({ user: { id: "u1", name: "Ada" } })]);
-    await userEvent.click(await screen.findByTestId("project-member-edit-btn"));
-    await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
-    expect(await roleTexts()).toEqual([
-      "Reviewer",
-      "Project AdminTakes an editor seat, $20 a month plus VAT",
-    ]);
-    await userEvent.click(screen.getByRole("option", { name: /^Project Admin/ }));
-    expect(screen.getByTestId("project-member-role-select")).toHaveTextContent(/^Project Admin$/);
-    expect(screen.getByTestId("seat-note")).toHaveTextContent("$20 a month plus VAT");
-    await userEvent.click(screen.getByTestId("project-member-save-btn"));
-    await waitFor(() => expect(api.billingGetEditors).toHaveBeenCalledTimes(2));
-  });
-
-  it("costs nothing for a person who is an editor already", async () => {
-    const api = renderManager([member({ user_id: "u-2", user: { id: "u-2", name: "Tove Lund" } })]);
-    await userEvent.click(await screen.findByTestId("project-member-edit-btn"));
-    await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
-    expect(await roleTexts()).toEqual(["Reviewer", "Project Admin"]);
   });
 });

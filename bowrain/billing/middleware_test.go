@@ -72,7 +72,6 @@ func (m *mockBillingStore) GetSubscription(context.Context, string) (*Subscripti
 }
 func (m *mockBillingStore) UpsertSubscription(context.Context, *Subscription) error { return nil }
 func (m *mockBillingStore) SetStripeCustomer(context.Context, string, string) error { return nil }
-func (m *mockBillingStore) SetPlannedSeats(context.Context, string, int) error      { return nil }
 func (m *mockBillingStore) LockBilling(context.Context, string) (func(), error) {
 	return func() {}, nil
 }

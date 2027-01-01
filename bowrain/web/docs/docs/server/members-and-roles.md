@@ -35,7 +35,7 @@ it is used.
 | --- | --- | --- |
 | **Viewer** | Reads along | Read projects and their content |
 | **Member** | Works on the content | Create and edit projects, and push and pull content |
-| **Admin** | Runs the workspace with you | Manage members, settings, tokens and all projects. Takes an [editor seat](/server/billing-and-credits#editors) |
+| **Admin** | Runs the workspace with you | Manage members, settings, tokens and all projects |
 | **Owner** | Answers for it | Everything, with billing and deleting the workspace |
 
 You change a role, or remove somebody, in the same list. Only an owner can
@@ -50,7 +50,7 @@ same, so the roles and deny rules of a team apply again when they come back.
 You can make another member the owner in your place. Only an owner can do this.
 
 - **In the trial, on Team and on Enterprise**, choose **Owner** as their role, and then change
-  your own. On Team, a new owner takes an [editor seat](/server/billing-and-credits#editors).
+  your own.
 - **In a [read-only workspace](/server/billing-and-credits#read-only) without a plan**, choose
   **Owner** as their role. A dialog shows the roles that both of you get. Select **Hand over**, and both
   change at the same time: they become the owner, and you become a **Member**. In a project
@@ -74,9 +74,10 @@ A role in a project is more exact than the one in the workspace. Pick the projec
 | **Reviewer** | Write translations, and approve or reject them |
 | **Editor** | What a reviewer can, and change the terms and the voice |
 | **Developer** | Write translations, edit the original, and manage files, runs, connectors and automation |
-| **Project Admin** | Everything in the project. Takes an [editor seat](/server/billing-and-credits#editors) |
+| **Project Admin** | Everything in the project |
 
-The list of roles shows what a role costs before you give it.
+You can give any role to any number of people. [Everyone is included](/server/billing-and-credits#team-price)
+in the price of the workspace.
 
 Then limit it, if you want:
 
@@ -107,8 +108,6 @@ limit the role to it.
   when no other member can do it.
 - A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
   takes an editor without a limit in every project.
-- Only editors take [a seat](/server/billing-and-credits#editors), and one is enough for
-  several parts. Translators, reviewers and everybody else are free.
 - For a part without an editor of its own, an editor of all the content decides, such as the
   owner.
 

@@ -64,6 +64,6 @@ describe("publishing", () => {
 describe("the terms", () => {
   it("take the prices from the plan data", () => {
     expect(legalSource("terms")).not.toMatch(/\$\d/);
-    expect(html.terms).toContain("$20 for each seat each month");
+    expect(html.terms).toContain("$49 for each workspace each month");
   });
 });

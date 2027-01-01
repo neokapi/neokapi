@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/stripe/stripe-go/v87"
@@ -27,11 +28,9 @@ type PaidCredits struct {
 	PaidAt time.Time
 	// From and Until are the period.
 	From, Until time.Time
-	// Period is the credits of the whole period, for each seat that the invoice pays:
-	// the first payment and each renewal. Seats is the credits of the seats that were
-	// added in the middle of a period, for the days that are left. Both are 0 for an
-	// invoice that is not paid.
-	Period, Seats int64
+	// Credits is the credits of the period. It is 0 for an invoice that is not paid, and
+	// for one that pays for no whole period.
+	Credits int64
 }
 
 // PaidCredits reads an invoice from Stripe.
@@ -66,7 +65,7 @@ func (c *StripeClient) allLines(ctx context.Context, invoiceID string) (*stripe.
 }
 
 // paidCreditsOf returns the credits of an invoice with all of its lines. It is an error
-// when some are missing, because the credits would be too few.
+// when some are missing, because the one for the period could be among them.
 func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 	if inv.Lines != nil && inv.Lines.HasMore {
 		return PaidCredits{}, fmt.Errorf("invoice %s has more lines than the ones that were read", inv.ID)
@@ -87,9 +86,9 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 	p.SubscriptionID, p.Plan = sub.ID, sub.Plan
 	if inv.Status == stripe.InvoiceStatusPaid {
 		lines := creditsOfLines(inv.Lines, sub)
-		p.From, p.Until, p.Period, p.Seats = lines.From, lines.Until, lines.Period, lines.Seats
-		p.AfterTrial = p.Period > 0 && trialEnd > 0 && startsAfter(p.From, time.Unix(trialEnd, 0))
-		p.First = p.AfterTrial || (p.Period > 0 && inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionCreate)
+		p.From, p.Until, p.Credits = lines.From, lines.Until, lines.Credits
+		p.AfterTrial = p.Credits > 0 && trialEnd > 0 && startsAfter(p.From, time.Unix(trialEnd, 0))
+		p.First = p.AfterTrial || (p.Credits > 0 && inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionCreate)
 		if inv.StatusTransitions != nil && inv.StatusTransitions.PaidAt > 0 {
 			p.PaidAt = time.Unix(inv.StatusTransitions.PaidAt, 0).UTC()
 		}
@@ -108,72 +107,35 @@ func startsAfter(period, trialEnd time.Time) bool {
 const longestMonth = 32 * 24 * time.Hour
 
 // creditsOfLines returns the credits that the lines of an invoice give when it is paid,
-// and their period.
-//
-// A line for a whole period gives the credits of a month for each seat. A change of
-// the seats in the middle of a period has two lines for the days that are left: one
-// takes back the seats from before, and one has the new number. Each counts in
-// proportion to those days, so a seat added for 15 of 30 days gives half of its
-// credits.
+// and their period. A line for a whole period gives the credits of a month.
 //
 // A line without an amount is for time that costs nothing, such as a trial, and gives
 // no credits. The total of the invoice does not matter: a discount can make it 0, and
-// the lines keep their amounts.
-//
-// All credits of an invoice are for its latest period. sub is the subscription as
-// Stripe has it now, which can be in a later period already.
+// the lines keep their amounts. A line for a part of a period is a change that somebody
+// made in Stripe, and the workspace has the credits of that period already.
 func creditsOfLines(lines *stripe.InvoiceLineItemList, sub StripeSubscription) PaidCredits {
 	var p PaidCredits
 	if lines == nil || CreditsForPlan(sub.Plan) < 0 { // or the plan has no limit on credits
 		return p
 	}
 	for _, line := range lines.Data {
-		if line.Amount == 0 || line.Period == nil || line.Parent == nil || line.Parent.SubscriptionItemDetails == nil {
+		if line.Amount <= 0 || line.Period == nil || line.Parent == nil || line.Parent.SubscriptionItemDetails == nil ||
+			line.Parent.SubscriptionItemDetails.Proration {
 			continue
 		}
 		start, end := time.Unix(line.Period.Start, 0).UTC(), time.Unix(line.Period.End, 0).UTC()
-		if !end.After(start) {
+		if !end.After(start) || !end.After(p.Until) {
 			continue
 		}
-		from := start
-		if line.Parent.SubscriptionItemDetails.Proration {
-			from = periodStartOf(end, sub)
-			period := end.Unix() - from.Unix()
-			left := min(end.Unix()-start.Unix(), period)
-			part := TeamCreditsPerEditor * line.Quantity * left / period
-			if line.Amount < 0 {
-				part = -part
-			}
-			p.Seats += part
-		} else if line.Amount > 0 {
-			if end.Sub(start) > longestMonth {
-				// Bowrain sells no such price. The credits of a year would need a row for
-				// each of its months.
-				slog.Error("an invoice pays for more than one month, and it gives the credits of one",
-					"subscription", sub.ID, "from", start, "until", end)
-			}
-			p.Period += TeamCreditsPerEditor * line.Quantity
+		if end.Sub(start) > longestMonth {
+			// Bowrain sells no such price. The credits of a year would need a row for
+			// each of its months.
+			slog.Error("an invoice pays for more than one month, and it gives the credits of one",
+				"subscription", sub.ID, "from", start, "until", end)
 		}
-		if end.After(p.Until) || (end.Equal(p.Until) && from.Before(p.From)) {
-			p.From, p.Until = from, end
-		}
+		p.From, p.Until, p.Credits = start, end, TeamMonthlyCredits
 	}
-	p.Seats = max(p.Seats, 0)
 	return p
-}
-
-// periodStartOf returns the start of the paid period with this end.
-//
-// It can be a period before the present one of the subscription. Stripe renews on the
-// same day of each month, and on the last day of a month that is too short. One of two
-// renewals in a row always has the day itself: 28 February and 31 March are of the 31st.
-func periodStartOf(end time.Time, sub StripeSubscription) time.Time {
-	if end.Equal(sub.PeriodEnd) && sub.PeriodStart.Before(end) {
-		return sub.PeriodStart
-	}
-	day := max(end.Day(), sub.PeriodStart.Day(), sub.PeriodEnd.Day())
-	lastOfMonth := end.AddDate(0, 0, -end.Day())
-	return lastOfMonth.AddDate(0, 0, min(day, lastOfMonth.Day())-lastOfMonth.Day())
 }
 
 // paysByInvoice reports whether the credits of a workspace come with its payments
@@ -183,7 +145,7 @@ func periodStartOf(end time.Time, sub StripeSubscription) time.Time {
 //
 // currentPlanCredits has the same rule in SQL.
 func (s *Subscription) paysByInvoice() bool {
-	return s != nil && PerSeatPlans[s.Plan] && s.StripeSubscriptionID != ""
+	return s != nil && slices.Contains(SelfServePlans, s.Plan) && s.StripeSubscriptionID != ""
 }
 
 // CreditDates are the dates of the credits that a workspace gets with its plan.
@@ -251,19 +213,15 @@ func ReadCreditDates(ctx context.Context, store BillingStore, workspaceID string
 	return CreditDatesOf(sub, alloc, now), nil
 }
 
-// The ledger operations of the credits of an invoice. The invoice is the reference.
-const (
-	opPayment = "payment"
-	opSeats   = "seats"
-)
+// opPayment is the ledger operation of the credits of an invoice, which is the reference.
+const opPayment = "payment"
 
 // GrantPaidCredits implements BillingStore. The credits, their ledger entries, their
 // billing events and the purchase are one transaction.
 //
 // Each paid period of a subscription has one allocation, which its first invoice
-// creates. So the invoices of a period can come in every order, and one of an earlier
-// period changes nothing in the present one. The lock on the allocation puts two
-// deliveries at the same time one after the other.
+// creates. So an invoice of an earlier period changes nothing in the present one. The
+// lock on the allocation puts two deliveries at the same time one after the other.
 //
 // A workspace has one allocation for a start and a source. So it is an error when
 // two subscriptions of a workspace start in the same second.
@@ -297,67 +255,33 @@ func (s *PgBillingStore) GrantPaidCredits(ctx context.Context, paid PaidCredits)
 		return false, fmt.Errorf("read the allocation of a paid period: %w", err)
 	}
 
-	granted := false
-	add := func(credits int64, op, event, what string) error {
-		total, granted = total+credits, true
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
-			 VALUES ($1, $2, $3, $4, $5, $6)`,
-			paid.WorkspaceID, allocID, credits, total-used, op, paid.InvoiceID); err != nil {
-			return fmt.Errorf("record the ledger entry of a payment: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO billing_events (workspace_id, event_type, detail) VALUES ($1, $2, $3)`,
-			paid.WorkspaceID, event, fmt.Sprintf("%s, +%d credits", what, credits)); err != nil {
-			return fmt.Errorf("record the event of a payment: %w", err)
-		}
-		return nil
+	// The credits of a period come once, whatever invoice has them.
+	var already bool
+	if err := tx.QueryRowContext(ctx, periodGrantedQuery, allocID).Scan(&already); err != nil {
+		return false, fmt.Errorf("check existing grant: %w", err)
 	}
-
-	bought := func(kind PurchaseKind) error {
-		return recordPurchase(ctx, tx, Purchase{
-			WorkspaceID: paid.WorkspaceID, ID: paid.InvoiceID, Kind: kind,
-			SubscriptionID: paid.SubscriptionID, BoughtAt: paid.PaidAt,
-		})
-	}
-	if paid.Period > 0 {
-		// The credits of a period come once, whatever invoice has them.
-		var already bool
-		if err := tx.QueryRowContext(ctx, periodGrantedQuery, allocID).Scan(&already); err != nil {
-			return false, fmt.Errorf("check existing grant: %w", err)
-		}
-		if !already {
-			if err := add(paid.Period, opPayment, "credits_paid", "Paid until "+paid.Until.UTC().Format(time.DateOnly)); err != nil {
-				return false, err
-			}
-			// An invoice for added seats may have come first, without the exact start.
-			if _, err := tx.ExecContext(ctx,
-				`UPDATE credit_allocations SET week_start = $1 WHERE id = $2`, paid.From, allocID); err != nil {
-				return false, fmt.Errorf("set the start of a paid period: %w", err)
-			}
-			if paid.First {
-				if err := bought(PurchasePlan); err != nil {
-					return false, err
-				}
-			}
-		}
-	}
-	if paid.Seats > 0 {
-		var already bool
-		if err := tx.QueryRowContext(ctx, seatsGrantedQuery, paid.WorkspaceID, paid.InvoiceID).Scan(&already); err != nil {
-			return false, fmt.Errorf("check existing grant: %w", err)
-		}
-		if !already {
-			if err := add(paid.Seats, opSeats, "seats_added", "Seats added"); err != nil {
-				return false, err
-			}
-			if err := bought(PurchaseSeats); err != nil {
-				return false, err
-			}
-		}
-	}
-	if !granted {
+	if already {
 		return false, nil
+	}
+	total += paid.Credits
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		paid.WorkspaceID, allocID, paid.Credits, total-used, opPayment, paid.InvoiceID); err != nil {
+		return false, fmt.Errorf("record the ledger entry of a payment: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO billing_events (workspace_id, event_type, detail) VALUES ($1, 'credits_paid', $2)`,
+		paid.WorkspaceID, fmt.Sprintf("Paid until %s, +%d credits", paid.Until.UTC().Format(time.DateOnly), paid.Credits)); err != nil {
+		return false, fmt.Errorf("record the event of a payment: %w", err)
+	}
+	if paid.First {
+		if err := recordPurchase(ctx, tx, Purchase{
+			WorkspaceID: paid.WorkspaceID, ID: paid.InvoiceID, Kind: PurchasePlan,
+			SubscriptionID: paid.SubscriptionID, BoughtAt: paid.PaidAt,
+		}); err != nil {
+			return false, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE credit_allocations SET credits_total = $1 WHERE id = $2`, total, allocID); err != nil {

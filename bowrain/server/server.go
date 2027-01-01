@@ -56,7 +56,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
 	"github.com/neokapi/neokapi/bowrain/service"
-	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	coreblockstore "github.com/neokapi/neokapi/core/blockstore"
@@ -450,10 +449,6 @@ type Server struct {
 
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
-
-	// seatLocks has a lock per workspace for a change of its editors, and the
-	// places for the database connections of those locks.
-	seatLocks storage.KeyLocks
 
 	// planSnapshots keeps the review plan's snapshots fresh; nil when the
 	// content store keeps none, and the plan then counts on each request.
@@ -1632,20 +1627,18 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.GET("/model-usage", s.HandleGetBillingModelUsage)
 		billingGroup.GET("/invoices", s.HandleGetInvoices)
 		billingGroup.GET("/account", s.HandleGetBillingAccount)
-		billingGroup.GET("/editors", s.HandleListEditors)
 		billingGroup.GET("/purchases", s.HandleListPurchases)
 		// A preview creates nothing in Stripe, and a payment that is complete must
 		// reach the workspace, so neither has a limit.
-		billingGroup.POST("/preview", s.HandlePreviewPlanChange)
+		billingGroup.POST("/preview", s.HandlePreviewPlan)
 		billingGroup.POST("/payments/finish", s.HandleFinishPayment)
 		// These POSTs each create or change an object in Stripe, such as a Checkout
-		// session, an invoice or a schedule. An owner who repeats one in a loop
+		// session or an invoice. An owner who repeats one in a loop
 		// would pile up objects and API cost, so they have a limit.
 		billingGroup.POST("/checkout", s.HandleCreateCheckout, aiLimit)
 		billingGroup.POST("/portal", s.HandleCreatePortal, aiLimit)
 		billingGroup.POST("/buy-credits", s.HandleBuyCredits, aiLimit)
 		billingGroup.POST("/payments", s.HandleOpenPayment, aiLimit)
-		billingGroup.POST("/change", s.HandleChangePlan, aiLimit)
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)

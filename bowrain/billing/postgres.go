@@ -496,12 +496,12 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	var plan, status string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
-		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, stripe_sandbox, editors_over_seats, created_at, updated_at
+		        plan, status, current_period_start, current_period_end,
+		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
 		 FROM subscriptions WHERE workspace_id = $1`, workspaceID).
 		Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
-			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.EditorsOverSeats, &sub.CreatedAt, &sub.UpdatedAt)
+			&plan, &status, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get subscription: %w", err)
 	}
@@ -511,8 +511,7 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 }
 
 // UpsertSubscription implements BillingStore. It leaves the account of Stripe that
-// the workspace pays in as it is, which only SetSandbox changes, and the answer of the
-// last count of its editors (SetEditorsOverSeats).
+// the workspace pays in as it is, which only SetSandbox changes.
 func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscription) error {
 	if sub.ID == "" {
 		sub.ID = id.New()
@@ -526,25 +525,23 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO subscriptions
 			(id, workspace_id, stripe_customer_id, stripe_subscription_id,
-			 plan, status, seat_count, current_period_start, current_period_end,
-			 cancel_at, trial_ends_at, created_at, updated_at, planned_seats)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+			 plan, status, current_period_start, current_period_end,
+			 cancel_at, trial_ends_at, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		 ON CONFLICT (workspace_id) DO UPDATE SET
 			stripe_customer_id = EXCLUDED.stripe_customer_id,
 			stripe_subscription_id = EXCLUDED.stripe_subscription_id,
 			plan = EXCLUDED.plan,
 			status = EXCLUDED.status,
-			seat_count = EXCLUDED.seat_count,
-			planned_seats = EXCLUDED.planned_seats,
 			current_period_start = EXCLUDED.current_period_start,
 			current_period_end = EXCLUDED.current_period_end,
 			cancel_at = EXCLUDED.cancel_at,
 			trial_ends_at = EXCLUDED.trial_ends_at,
 			updated_at = EXCLUDED.updated_at`,
 		sub.ID, sub.WorkspaceID, sub.StripeCustomerID, sub.StripeSubscriptionID,
-		string(sub.Plan), sub.Status, sub.SeatCount,
+		string(sub.Plan), sub.Status,
 		sub.CurrentPeriodStart, sub.CurrentPeriodEnd,
-		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt, sub.PlannedSeats)
+		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("upsert subscription: %w", err)
 	}
@@ -556,9 +553,9 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, customerID string) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO subscriptions
-			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
+			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status,
 			 current_period_start, current_period_end, created_at, updated_at)
-		 VALUES ($1, $2, $3, '', $4, 'active', 1, $5, $5, $6, $6)
+		 VALUES ($1, $2, $3, '', $4, 'active', $5, $5, $6, $6)
 		 ON CONFLICT (workspace_id) DO UPDATE SET
 			stripe_customer_id = EXCLUDED.stripe_customer_id,
 			updated_at = EXCLUDED.updated_at`,
@@ -567,32 +564,6 @@ func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, cus
 		return fmt.Errorf("set stripe customer: %w", err)
 	}
 	return nil
-}
-
-// SetPlannedSeats implements BillingStore.
-func (s *PgBillingStore) SetPlannedSeats(ctx context.Context, workspaceID string, seats int) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE subscriptions SET planned_seats = $2, updated_at = $3 WHERE workspace_id = $1`,
-		workspaceID, seats, time.Now().UTC())
-	if err != nil {
-		return fmt.Errorf("set planned seats: %w", err)
-	}
-	return nil
-}
-
-// SetEditorsOverSeats stores whether a workspace has more editors than paid seats, and
-// reports whether that is a change. A workspace without a billing record pays for no
-// seats and stays without one.
-func (s *PgBillingStore) SetEditorsOverSeats(ctx context.Context, workspaceID string, over bool) (changed bool, err error) {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE subscriptions SET editors_over_seats = $2, updated_at = $3
-		  WHERE workspace_id = $1 AND editors_over_seats <> $2`,
-		workspaceID, over, time.Now().UTC())
-	if err != nil {
-		return false, fmt.Errorf("set editors over seats: %w", err)
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
 }
 
 // ExpiredTrial identifies a workspace whose local trial the sweeper just ended.
@@ -671,8 +642,8 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset int) ([]*Subscription, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
-		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, stripe_sandbox, editors_over_seats, created_at, updated_at
+		        plan, status, current_period_start, current_period_end,
+		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
 		 FROM subscriptions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
@@ -684,8 +655,8 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 		var sub Subscription
 		var plan, status string
 		if err := rows.Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
-			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.EditorsOverSeats, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
+			&plan, &status, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan subscription: %w", err)
 		}
 		sub.Plan = Plan(plan)
@@ -973,12 +944,11 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 	return balance, nil
 }
 
-// chargedQuery, grantedQuery and seatsGrantedQuery look a reference up in its
-// partial unique index (credit_ledger_usage_ref, credit_ledger_purchase_ref,
-// credit_ledger_seats_ref), which covers only rows with a reference. A cached
-// statement runs as a generic plan, where the reference parameter has no known value,
-// so each query states that the reference is not empty; without that the planner
-// cannot take the index.
+// chargedQuery and grantedQuery look a reference up in its partial unique index
+// (credit_ledger_usage_ref, credit_ledger_purchase_ref), which covers only rows with a
+// reference. A cached statement runs as a generic plan, where the reference parameter
+// has no known value, so each query states that the reference is not empty; without
+// that the planner cannot take the index.
 //
 // periodGrantedQuery is whether the allocation of a paid period has the credits of the
 // period. Billing migration 16 moved allocations here whose entry is a "grant".
@@ -987,8 +957,6 @@ const (
 		WHERE workspace_id = $1 AND operation = $2 AND reference_id = $3 AND reference_id <> '')`
 	grantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
 		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'purchase')`
-	seatsGrantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
-		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'seats')`
 	periodGrantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
 		WHERE allocation_id = $1 AND operation IN ('payment', 'grant'))`
 )
@@ -1512,10 +1480,10 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 		return nil, fmt.Errorf("active workspaces: %w", err)
 	}
 
-	// The revenue is the price of the paid seats. A plan without a subscription in
+	// The revenue is the price of the paid plans. A plan without a subscription in
 	// Stripe is not paid: an administrator gave it. A test card pays nothing either.
 	err = s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(seat_count), 0) * $2::numeric / 100 FROM subscriptions
+		`SELECT COUNT(*) * $2::numeric / 100 FROM subscriptions
 		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> '' AND NOT stripe_sandbox`,
 		string(PlanTeam), PriceCents[PlanTeam]).Scan(&m.MRR)
 	if err != nil && err != sql.ErrNoRows {

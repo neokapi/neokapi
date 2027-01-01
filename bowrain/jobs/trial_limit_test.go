@@ -69,7 +69,7 @@ func TestTrialLimit_StopsWorkThatIsNotCharged(t *testing.T) {
 	f.deps.BillingHooks = &billing.UsageHooks{Store: uncharged{f.billing}}
 	storekeytest.Workspace(t, f.db, "ws-trial", "acme-ws-trial")
 	require.NoError(t, f.billing.UpsertSubscription(t.Context(), &billing.Subscription{
-		WorkspaceID: "ws-trial", Plan: billing.PlanTeam, Status: "trialing", SeatCount: 1,
+		WorkspaceID: "ws-trial", Plan: billing.PlanTeam, Status: "trialing",
 	}))
 	_, err := f.billing.GrantTrialCredits(t.Context(), "ws-trial", billing.FreeTrialGrantCredits)
 	require.NoError(t, err)

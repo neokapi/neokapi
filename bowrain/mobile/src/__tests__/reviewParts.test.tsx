@@ -198,7 +198,6 @@ describe("a workspace that accepts no changes", () => {
     ["subscription_ended", "because its plan has ended"],
     ["payment_failed", "because its plan has ended"],
     ["no_subscription", "because it has no plan"],
-    ["too_many_editors", "because it has too many editors"],
   ] as const)("is named above both parts, with the reason: %s", async (reason, why) => {
     mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason }] });
     await render(withTestProviders(<ReviewInbox />));

@@ -23,12 +23,10 @@ import (
 // workspace role stands in when the user has neither, deny rules are subtracted
 // last, and a membership that names languages narrows the answer to them.
 //
-// The request path resolves two further things this one does not need. Claim
+// The request path resolves one further thing this one does not need. Claim
 // tokens grant access before a membership exists, and a claim-token push is
 // attributed to no user at all, so it holds no review permission here and its
-// verdicts are refused. A plan without seats suspends the permissions of an
-// editor of a part (platauth.EditorPermissions), and review is deliberately not
-// one of them.
+// verdicts are refused.
 //
 // Every store failure is reported rather than swallowed. A permission that
 // could not be resolved is not a permission that was denied: the worker fails

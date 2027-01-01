@@ -2,11 +2,9 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/labstack/echo/v5"
 
@@ -18,8 +16,9 @@ import (
 // A workspace can change its owner in two steps: an owner makes another member an
 // owner, and then changes their own role. A hand-over is both changes in one step:
 // the member becomes the owner, and the former owner gets a role that changes
-// neither the voice nor the terms. So it needs no further seat, and a read-only
-// workspace accepts it, where a role cannot be changed (writesInReadOnly).
+// neither the voice nor the terms. The new owner can give them another one. A
+// read-only workspace accepts a hand-over, where a role cannot be changed
+// (writesInReadOnly).
 
 const (
 	codeAlreadyOwner = "already_owner"
@@ -57,20 +56,9 @@ func (s *Server) HandleHandOver(c *echo.Context) error {
 	from, _ := c.Get("user_id").(string)
 	to := c.Param("uid")
 
-	// Every change that makes somebody an editor waits for this lock, so the
-	// editors that are counted here are the ones that the change starts from.
-	unlock, err := s.lockSeats(ctx, wsID)
+	change, err := s.planHandOver(ctx, wsID, from, to)
 	if err != nil {
-		return seatsRefused(c, wsID, err)
-	}
-	defer unlock()
-	workspace, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("read the workspace's plan: %w", err))
-	}
-	change, err := s.planHandOver(ctx, wsID, workspace.Plan, from, to)
-	if err != nil {
-		return handOverRefused(c, wsID, err)
+		return serverErr(c, err)
 	}
 
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
@@ -90,40 +78,26 @@ func (s *Server) HandleHandOver(c *echo.Context) error {
 	return c.JSON(http.StatusOK, HandOverResponse{Owner: to, FormerOwnerRole: change.Role})
 }
 
-// planHandOver returns the change that makes to the owner in place of from. A former
-// owner who is still an editor, through a team or the role Member, needs a seat
-// beside the new one (checkSeats).
-func (s *Server) planHandOver(ctx context.Context, wsID, plan, from, to string) (auth.HandOver, error) {
+// planHandOver returns the change that makes to the owner in place of from.
+func (s *Server) planHandOver(ctx context.Context, wsID, from, to string) (auth.HandOver, error) {
 	change := auth.HandOver{From: from, To: to, Role: formerOwnerRole}
-	before, err := s.staffingOf(ctx, wsID)
+	roles, err := s.AuthStore.ListRoleTemplates(ctx, wsID)
 	if err != nil {
-		return change, err
+		return change, fmt.Errorf("read the role templates: %w", err)
 	}
-	role, member := before.access.Members[to]
-	switch {
-	case before.access.Members[from] != platauth.RoleOwner:
-		return change, auth.ErrOwnerOnly
-	case !member:
-		return change, fmt.Errorf("membership not found: %w", sql.ErrNoRows)
-	case role == platauth.RoleOwner:
-		return change, auth.ErrAlreadyOwner
-	}
-	if change.ProjectRole, err = s.roleTemplateNamed(ctx, wsID, formerOwnerProjectRole); err != nil {
-		return change, err
-	}
-	after := staffing{access: before.access.Clone(), projects: before.projects}
-	after.access.Members[to] = platauth.RoleOwner
-	after.access.Members[from] = change.Role
-	for _, g := range before.access.GrantsOf(from) {
-		if g.UserID == "" || change.ProjectRole == "" || !platauth.IsEditor(before.access.PermissionsOf(g.RoleID)) {
-			continue
-		}
-		after.access.SetProjectRole(g.ProjectID, from, change.ProjectRole)
-		if !slices.Contains(change.ProjectRoles, g.RoleID) {
-			change.ProjectRoles = append(change.ProjectRoles, g.RoleID)
+	for _, role := range roles {
+		switch {
+		case role.Name == formerOwnerProjectRole:
+			change.ProjectRole = role.ID
+		case platauth.IsEditor(role.Permissions):
+			change.ProjectRoles = append(change.ProjectRoles, role.ID)
 		}
 	}
-	return change, s.checkSeats(ctx, wsID, plan, before, after)
+	if change.ProjectRole == "" {
+		// A workspace without that role has nothing to give in place of the others.
+		change.ProjectRoles = nil
+	}
+	return change, nil
 }
 
 // handOverRefused writes the response for a hand-over that was not made.
@@ -134,8 +108,6 @@ func handOverRefused(c *echo.Context, wsID string, err error) error {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: handOverOwnerOnlyMessage, Code: codeOwnerOnly})
 	case errors.Is(err, auth.ErrAlreadyOwner):
 		return apiErr(c, http.StatusConflict, codeAlreadyOwner)
-	case noFreeSeat(err):
-		return seatsRefused(c, wsID, err)
 	case noSuch(err):
 		return notFoundOr(c, err, "membership")
 	default:

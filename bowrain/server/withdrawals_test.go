@@ -24,14 +24,14 @@ type buyer struct {
 }
 
 // newBuyer subscribes to Team with a payment at once.
-func newBuyer(t *testing.T, seats int) buyer {
+func newBuyer(t *testing.T) buyer {
 	t.Helper()
 	b := newCustomer(t)
 	s := b.twoAccounts
 	b.w = s.onboard(t, s.admin, "fernwell")
 	s.openPayment(t)
 	s.endTrials(t)
-	form := s.live.Get(s.pay(t, b.w, s.live, `{"kind":"plan","plan":"team","seats":`+strconv.Itoa(seats)+`,"start_now":true,"return_url":"https://app.test/billing"}`))
+	form := s.live.Get(s.pay(t, b.w, s.live, teamForm))
 	b.sub = form["subscription"].(string)
 	return b
 }
@@ -64,17 +64,6 @@ func (b buyer) withdraw(t *testing.T, purchase map[string]any) string {
 	code, got := b.billing(t, b.w, http.MethodPost, "/withdraw", `{"id":"`+purchase["id"].(string)+`"}`)
 	require.Equal(t, http.StatusOK, code, "%v", got)
 	return got["status"].(string)
-}
-
-func (b buyer) changeSeats(t *testing.T, seats int) {
-	t.Helper()
-	n := strconv.Itoa(seats)
-	code, preview := b.billing(t, b.w, http.MethodPost, "/preview", `{"plan":"team","seats":`+n+`}`)
-	require.Equal(t, http.StatusOK, code, "%v", preview)
-	code, got := b.billing(t, b.w, http.MethodPost, "/change", `{"plan":"team","seats":`+n+
-		`,"due_now":`+strconv.FormatFloat(preview["due_now"].(float64), 'f', 0, 64)+
-		`,"proration_date":`+strconv.FormatFloat(preview["proration_date"].(float64), 'f', 0, 64)+`,"start_now":true}`)
-	require.Equal(t, http.StatusOK, code, "%v", got)
 }
 
 // refunded is the sum of all refunds in the account that sells.
@@ -128,7 +117,6 @@ func TestWithdraw_Trial(t *testing.T) {
 	list := b.purchases(t)
 	require.Len(t, list, 1)
 	assert.Equal(t, "trial", list[0]["kind"])
-	assert.InDelta(t, 1, list[0]["seats"], 0)
 	assert.Zero(t, list[0]["amount"])
 	assert.Equal(t, time.Now().UTC().AddDate(0, 0, 14).Format(time.DateOnly), list[0]["withdraw_until"])
 
@@ -151,8 +139,6 @@ func TestWithdraw_PlanAfterATrial(t *testing.T) {
 	b.openPayment(t)
 	b.w = b.onboard(t, b.admin, "fernwell")
 	b.sub = b.startTrial(t, b.w)
-	b.changeSeats(t, 2)
-	require.Len(t, b.purchases(t), 1, "seats cost nothing in a trial")
 	b.mailed(t)
 
 	first := b.renew(t, 0)
@@ -174,32 +160,29 @@ func TestWithdraw_PlanAfterATrial(t *testing.T) {
 	b.assertReadOnly(t, b.w, billing.ReadOnlySubscriptionEnded)
 }
 
-// Everything that was paid for a subscription comes back, also for seats that were added
-// to it, and its credits end. A credit pack is another purchase.
+// Everything that was paid for a subscription comes back, and its credits end. A credit
+// pack is another purchase.
 func TestWithdraw_Plan(t *testing.T) {
-	b := newBuyer(t, 2)
+	b := newBuyer(t)
 	assert.Equal(t, []string{"Your Team subscription has started"}, b.mailed(t))
 	first := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 3)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
 	b.pay(t, b.w, b.live, packForm)
-	assert.Equal(t, []string{"You added seats", "You bought AI credits"}, b.mailed(t))
+	assert.Equal(t, []string{"You bought AI credits"}, b.mailed(t))
 
 	list := b.purchases(t)
-	require.Len(t, list, 3)
+	require.Len(t, list, 2)
 	kinds := map[any]map[string]any{}
 	for _, p := range list {
 		kinds[p["kind"]] = p
 	}
-	assert.InDelta(t, b.paid(added), kinds["seats"]["amount"], 0)
-	assert.InDelta(t, 1, kinds["seats"]["seats"], 0)
 	assert.InDelta(t, billing.CreditPackCredits, kinds["credit_pack"]["credits"], 0)
-	assert.InDelta(t, b.paid(first)+b.paid(added), kinds["plan"]["amount"], 0)
+	assert.InDelta(t, 4900, b.paid(first), 0)
+	assert.InDelta(t, b.paid(first), kinds["plan"]["amount"], 0)
 
 	b.withdraw(t, kinds["plan"])
-	assert.Equal(t, b.paid(first)+b.paid(added), b.refunded())
+	assert.Equal(t, b.paid(first), b.refunded())
 	list = b.purchases(t)
-	require.Len(t, list, 1, "the seats went with the subscription")
+	require.Len(t, list, 1)
 	assert.Equal(t, "credit_pack", list[0]["kind"])
 	assert.Equal(t, int64(billing.FreeTrialGrantCredits+billing.CreditPackCredits), b.credits(t, b.w))
 
@@ -213,152 +196,16 @@ func TestWithdraw_Plan(t *testing.T) {
 	b.assertReadOnly(t, b.w, "")
 }
 
-func TestWithdraw_Seats(t *testing.T) {
-	b := newBuyer(t, 2)
-	first := b.live.Get(b.sub)["latest_invoice"].(string)
-	before := b.credits(t, b.w)
-	b.changeSeats(t, 5)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	require.Greater(t, b.credits(t, b.w), before)
-	b.changeSeats(t, 1) // from the next period
-	require.Equal(t, 1, b.subscription(t, b.w).PlannedSeats)
-
-	b.withdraw(t, b.purchases(t)[0])
-	assert.Equal(t, b.paid(added), b.refunded())
-	assert.Equal(t, before, b.credits(t, b.w))
-	record := b.subscription(t, b.w)
-	assert.Equal(t, 2, record.SeatCount)
-	assert.Equal(t, 1, record.PlannedSeats, "the smaller number stays planned")
-	assert.Equal(t, billing.PlanTeam, record.Plan)
-
-	list := b.purchases(t)
-	require.Len(t, list, 1)
-	assert.InDelta(t, b.paid(first), list[0]["amount"], 0, "what is left of the payments")
-	b.withdraw(t, list[0])
-	assert.Equal(t, b.paid(first)+b.paid(added), b.refunded())
-}
-
-// Added seats are in the next renewal too. Their part of it comes back, with its credits,
-// also after a withdrawal from seats that were added before.
-func TestWithdraw_SeatsAfterARenewal(t *testing.T) {
-	b := newBuyer(t, 1)
-	b.changeSeats(t, 3)
-	one := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.live.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
-	b.changeSeats(t, 5)
-	two := b.live.Get(b.sub)["latest_invoice"].(string)
-	byID := func(id string) map[string]any {
-		for _, p := range b.purchases(t) {
-			if p["id"] == id {
-				return p
-			}
-		}
-		require.Fail(t, "no such purchase")
-		return nil
-	}
-
-	b.withdraw(t, byID(one))
-	assert.Equal(t, 3, b.subscription(t, b.w).SeatCount)
-	refunded := b.refunded()
-	renewal := b.renew(t, 24*time.Hour)
-	before := b.credits(t, b.w)
-
-	back := b.paid(two) + b.paid(renewal)*2/3
-	assert.InDelta(t, back, byID(two)["amount"], 1)
-	b.withdraw(t, byID(two))
-	assert.InDelta(t, refunded+back, b.refunded(), 1)
-	assert.Equal(t, 1, b.subscription(t, b.w).SeatCount)
-	assert.Equal(t, before-2*billing.TeamCreditsPerEditor, b.credits(t, b.w))
-}
-
-// Two purchases of seats, one of which is planned to go: the renewal has one added seat,
-// so one part of it comes back. The order of the withdrawals does not matter, and the
-// first seat stays paid.
-func TestWithdraw_SeatsTwiceAfterARenewal(t *testing.T) {
-	for _, order := range [][2]int{{0, 1}, {1, 0}} {
-		b := newBuyer(t, 1)
-		b.changeSeats(t, 2)
-		bought := []string{b.live.Get(b.sub)["latest_invoice"].(string)}
-		b.live.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
-		b.changeSeats(t, 3)
-		bought = append(bought, b.live.Get(b.sub)["latest_invoice"].(string))
-		b.changeSeats(t, 2) // from the next period
-		renewal := b.renew(t, 24*time.Hour)
-
-		for _, i := range order {
-			b.withdraw(t, map[string]any{"id": bought[i]})
-		}
-		assert.InDelta(t, b.paid(bought[0])+b.paid(bought[1])+b.paid(renewal)/2, b.refunded(), 1, "order %v", order)
-		assert.Equal(t, 1, b.subscription(t, b.w).SeatCount)
-	}
-}
-
-// Seats that were removed before the purchase are not in its number of seats before.
-func TestWithdraw_SeatsBoughtAfterAWithdrawal(t *testing.T) {
-	b := newBuyer(t, 1)
-	b.changeSeats(t, 2)
-	b.withdraw(t, b.purchases(t)[0])
-	b.live.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
-	b.changeSeats(t, 2)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 1) // from the next period
-	refunded := b.refunded()
-	b.renew(t, 24*time.Hour)
-
-	b.withdraw(t, map[string]any{"id": added})
-	assert.Equal(t, refunded+b.paid(added), b.refunded(), "the renewal has only the first seat")
-	assert.Equal(t, 1, b.subscription(t, b.w).SeatCount)
-}
-
-// A renewal whose payment failed has the withdrawn seats too. Their part comes back after
-// the payment.
-func TestWithdraw_SeatsBeforeARenewalIsPaid(t *testing.T) {
-	b := newBuyer(t, 3)
-	trial := b.credits(t, b.w) - 3*billing.TeamCreditsPerEditor
-	b.changeSeats(t, 4)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 3) // from the next period, which has none of the added seats
-	b.withdraw(t, b.purchases(t)[0])
-	b.live.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
-	b.changeSeats(t, 5)
-	two := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.mailed(t)
-	b.live.SetClock(func() time.Time { return time.Now().Add(24 * time.Hour) })
-	b.live.Renew(b.sub, stripetest.CardDeclined)
-	renewal := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.liveEvent(t, "customer.subscription.updated", b.sub)
-
-	assert.Equal(t, "received", b.withdraw(t, map[string]any{"id": two}))
-	assert.Equal(t, 3, b.subscription(t, b.w).SeatCount)
-	assert.Equal(t, b.paid(added)+b.paid(two), b.refunded())
-	assert.Contains(t, b.mailed(t), "We received your withdrawal")
-	store := b.BillingStore.(billing.PurchaseStore)
-	b.finishWithdrawals(t.Context(), store)
-	assert.Equal(t, b.paid(added)+b.paid(two), b.refunded(), "nothing is paid yet")
-
-	b.live.AddCard(b.live.Get(b.sub)["customer"].(string), "visa", "4242", stripetest.CardWorks)
-	b.live.Update(b.live.Get(b.sub)["default_payment_method"].(string), stripetest.Object{"test_result": string(stripetest.CardWorks)})
-	code, got := b.billing(t, b.w, http.MethodPost, "/pay", "")
-	require.Equal(t, http.StatusOK, code, "%v", got)
-	require.Equal(t, "paid", b.live.Get(renewal)["status"])
-	b.finishWithdrawals(t.Context(), store)
-	assert.InDelta(t, b.paid(added)+b.paid(two)+b.paid(renewal)*2/5, b.refunded(), 1)
-	assert.EqualValues(t, 3*billing.TeamCreditsPerEditor, b.credits(t, b.w)-trial)
-	left, err := store.UnsettledWithdrawals(t.Context())
-	require.NoError(t, err)
-	assert.Empty(t, left)
-}
-
 // use charges credits until left of them are there.
 func (b buyer) use(t *testing.T, left int64) {
 	t.Helper()
 	all := b.credits(t, b.w)
-	require.NoError(t, b.BillingStore.DeductCredits(t.Context(), b.w["id"].(string), all-left, "ai_translation", "job-"+strconv.FormatInt(all, 10)))
+	require.NoError(t, b.BillingStore.DeductCredits(t.Context(), b.w["id"].(string), all-left, "ai_translation", "job-"+strconv.FormatInt(time.Now().UnixNano(), 10)))
 }
 
 // The price of the used credits does not come back.
 func TestWithdraw_CreditPack(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	session := b.pay(t, b.w, b.live, packForm)
 	paid := b.live.Get(session)["amount_total"].(int64)
 	b.mailed(t)
@@ -385,32 +232,14 @@ func TestWithdraw_CreditPack(t *testing.T) {
 	assert.NotContains(t, usage, "withdrawal", "credits that went back were not used")
 }
 
-// Seats are a purchase, so they cannot be bought on a page of Stripe, where nobody asks
-// for an immediate start.
-func TestWithdraw_SeatsAreNotForSaleAtStripe(t *testing.T) {
-	b := newBuyer(t, 1)
-	code, got := b.billing(t, b.w, http.MethodPost, "/checkout",
-		`{"plan":"team","seats":2,"start_now":true,"success_url":"https://app.test/","cancel_url":"https://app.test/"}`)
-	require.Equal(t, http.StatusOK, code, "%v", got)
-	assert.Equal(t, "manage", got["kind"])
-	b.changeSeats(t, 2)
-	list, err := b.BillingStore.(billing.PurchaseStore).OpenPurchases(t.Context(), b.w["id"].(string), time.Now())
-	require.NoError(t, err)
-	require.Len(t, list, 2)
-	for _, p := range list {
-		assert.True(t, p.StartRequested, p.Kind)
-	}
-}
-
 // Bowrain can charge for used credits only when the customer asked for a start before the
 // days for a withdrawal are over. The routes reject a purchase without it, and one that
 // was made at Stripe has no such request.
 func TestWithdraw_WithoutARequestToStart(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	for path, body := range map[string]string{
 		"/payments":    `{"kind":"credit_pack","return_url":"https://app.test/billing"}`,
 		"/buy-credits": `{"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
-		"/change":      `{"plan":"team","seats":2}`,
 	} {
 		code, got := b.billing(t, b.w, http.MethodPost, path, body)
 		assert.Equal(t, http.StatusBadRequest, code, path)
@@ -432,80 +261,51 @@ func TestWithdraw_WithoutARequestToStart(t *testing.T) {
 	assert.Zero(t, w.UsedCredits)
 }
 
-// The credits of a period are for all payments in it. So each payment gives back the same
-// part, whatever seat used them.
+// The price of the used credits of a plan does not come back.
 func TestWithdraw_UsedCreditsOfAPlan(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	first := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 2)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	all := b.credits(t, b.w) - billing.FreeTrialGrantCredits
-	b.use(t, billing.FreeTrialGrantCredits+all*3/4)
+	b.use(t, billing.FreeTrialGrantCredits+billing.TeamMonthlyCredits*3/4)
 
-	paid := b.paid(first) + b.paid(added)
-	for _, p := range b.purchases(t) {
-		if p["kind"] == "plan" {
-			assert.InDelta(t, all/4, p["used_credits"], 1)
-			b.withdraw(t, p)
-		}
-	}
-	assert.InDelta(t, paid*3/4, b.refunded(), 2)
+	plan := b.purchases(t)[0]
+	assert.InDelta(t, billing.TeamMonthlyCredits/4, plan["used_credits"], 0)
+	b.withdraw(t, plan)
+	assert.InDelta(t, b.paid(first)*3/4, b.refunded(), 1)
 	assert.EqualValues(t, billing.FreeTrialGrantCredits, b.credits(t, b.w))
 }
 
-// A purchase of seats and one of the plan never give back more than what is unused.
-func TestWithdraw_UsedCreditsOfSeats(t *testing.T) {
-	b := newBuyer(t, 1)
+// Each payment counts with the use of its own credits.
+func TestWithdraw_UsedCreditsAfterARenewal(t *testing.T) {
+	b := newBuyer(t)
 	first := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 2)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	granted := b.credits(t, b.w) - billing.FreeTrialGrantCredits - billing.TeamCreditsPerEditor
-	b.use(t, billing.FreeTrialGrantCredits+granted/2)
+	b.use(t, billing.FreeTrialGrantCredits+billing.TeamMonthlyCredits/2)
+	renewal := b.renew(t, 24*time.Hour)
+	b.use(t, billing.FreeTrialGrantCredits+billing.TeamMonthlyCredits*3/4)
 
-	b.withdraw(t, map[string]any{"id": added})
-	assert.InDelta(t, b.paid(added)/2, b.refunded(), 1)
+	b.withdraw(t, map[string]any{"id": first})
+	assert.InDelta(t, b.paid(first)/2+b.paid(renewal)*3/4, b.refunded(), 2)
 	assert.EqualValues(t, billing.FreeTrialGrantCredits, b.credits(t, b.w))
-	list := b.purchases(t)
-	require.Len(t, list, 1)
-	assert.Equal(t, first, list[0]["id"])
-	assert.Zero(t, list[0]["amount"], "its credits are used")
-	assert.Equal(t, "done", b.withdraw(t, list[0]))
-	assert.InDelta(t, b.paid(added)/2, b.refunded(), 1)
 	b.assertReadOnly(t, b.w, billing.ReadOnlySubscriptionEnded)
 }
 
-// The part of added seats in a renewal is paid back once.
-func TestWithdraw_PlanAfterSeatsInARenewal(t *testing.T) {
-	b := newBuyer(t, 1)
+// A renewal whose payment failed has nothing to give back. The withdrawal ends the
+// subscription, so Stripe does not try that payment again.
+func TestWithdraw_BeforeARenewalIsPaid(t *testing.T) {
+	b := newBuyer(t)
 	first := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 2)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	renewal := b.renew(t, 24*time.Hour)
-	b.use(t, billing.FreeTrialGrantCredits+billing.TeamCreditsPerEditor*3/2)
+	b.live.SetClock(func() time.Time { return time.Now().Add(24 * time.Hour) })
+	b.live.Renew(b.sub, stripetest.CardDeclined)
+	b.liveEvent(t, "customer.subscription.updated", b.sub)
 
-	b.withdraw(t, map[string]any{"id": added})
-	seats := b.paid(added) + b.paid(renewal)/2
-	assert.InDelta(t, seats, b.refunded(), 1, "the credits of the plan are used first")
-	b.withdraw(t, map[string]any{"id": first})
-	assert.InDelta(t, seats+b.paid(first)+b.paid(renewal)/4, b.refunded(), 2)
-}
-
-// Each payment for added seats counts with the use of its own credits.
-func TestWithdraw_UsedCreditsAfterARenewal(t *testing.T) {
-	b := newBuyer(t, 1)
-	b.changeSeats(t, 2)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
-	renewal := b.renew(t, 24*time.Hour)
-	b.use(t, billing.FreeTrialGrantCredits+billing.TeamCreditsPerEditor/2)
-
-	b.withdraw(t, map[string]any{"id": added})
-	assert.InDelta(t, b.paid(added)+b.paid(renewal)/4, b.refunded(), 2)
-	assert.EqualValues(t, billing.FreeTrialGrantCredits, b.credits(t, b.w))
+	assert.Equal(t, "done", b.withdraw(t, map[string]any{"id": first}))
+	assert.Equal(t, b.paid(first), b.refunded())
+	assert.Equal(t, "canceled", b.live.Get(b.sub)["status"])
+	b.assertReadOnly(t, b.w, billing.ReadOnlySubscriptionEnded)
 }
 
 // Work that runs is charged when it ends. A withdrawal in the meantime counts it.
 func TestWithdraw_WhileWorkRuns(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	session := b.pay(t, b.w, b.live, packForm)
 	paid := b.live.Get(session)["amount_total"].(int64)
 	reserve := func(credits int64) {
@@ -513,7 +313,7 @@ func TestWithdraw_WhileWorkRuns(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, billing.CreditsReserved, outcome)
 	}
-	reserve(billing.TeamCreditsPerEditor)
+	reserve(billing.TeamMonthlyCredits)
 	assert.InDelta(t, paid, b.purchases(t)[0]["amount"], 0, "the plan pays for the work")
 	b.use(t, billing.CreditPackCredits)
 	reserve(billing.CreditPackCredits / 5)
@@ -526,11 +326,9 @@ func TestWithdraw_WhileWorkRuns(t *testing.T) {
 // A withdrawal counts when Stripe does not answer, and the server completes it later.
 // What was done before is not done again.
 func TestWithdraw_CompletesLater(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	first := b.live.Get(b.sub)["latest_invoice"].(string)
-	b.changeSeats(t, 3)
-	b.changeSeats(t, 1)
-	added := b.live.Get(b.sub)["latest_invoice"].(string)
+	paid := b.live.Get(b.pay(t, b.w, b.live, packForm))["amount_total"].(int64)
 	b.mailed(t)
 	list := b.purchases(t)
 	store := b.BillingStore.(billing.PurchaseStore)
@@ -549,8 +347,7 @@ func TestWithdraw_CompletesLater(t *testing.T) {
 	for range 2 {
 		b.finishWithdrawals(t.Context(), store)
 	}
-	assert.Equal(t, b.paid(added), b.refunded())
-	assert.Equal(t, 1, b.subscription(t, b.w).SeatCount)
+	assert.Equal(t, paid, b.refunded())
 	assert.Empty(t, b.mailed(t))
 	assert.InDelta(t, b.paid(first), b.purchases(t)[0]["paid"], 0)
 	assert.Zero(t, b.purchases(t)[0]["amount"])
@@ -558,7 +355,7 @@ func TestWithdraw_CompletesLater(t *testing.T) {
 
 // Link can refund a payment too.
 func TestWithdraw_AlreadyRefunded(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	session := b.pay(t, b.w, b.live, packForm)
 	b.live.Create("refunds", stripetest.Object{
 		"object": "refund", "payment_intent": b.live.Get(session)["payment_intent"], "amount": b.live.Get(session)["amount_total"], "status": "succeeded",
@@ -569,7 +366,7 @@ func TestWithdraw_AlreadyRefunded(t *testing.T) {
 }
 
 func TestWithdraw_WhoAndWhen(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	id := b.w["id"].(string)
 	purchase := b.purchases(t)[0]
 	member := b.person(t, "tove")
@@ -612,7 +409,7 @@ func (b buyer) intent(invoice string) any {
 
 // A refund by Link takes back the credits of its part of the payment, once.
 func TestRefundByLink_CreditPack(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	session := b.live.Get(b.pay(t, b.w, b.live, packForm))
 	paid := session["amount_total"].(int64)
 	before := b.credits(t, b.w)
@@ -634,8 +431,8 @@ func TestRefundByLink_CreditPack(t *testing.T) {
 
 // Used credits cannot be taken back, and the credits of another payment stay.
 func TestRefundByLink_UsedCredits(t *testing.T) {
-	b := newBuyer(t, 1)
-	b.use(t, billing.TeamCreditsPerEditor/4)
+	b := newBuyer(t)
+	b.use(t, billing.TeamMonthlyCredits/4)
 	first := b.live.Get(b.sub)["latest_invoice"].(string)
 	session := b.live.Get(b.pay(t, b.w, b.live, packForm))
 
@@ -648,22 +445,9 @@ func TestRefundByLink_UsedCredits(t *testing.T) {
 	assert.Zero(t, b.credits(t, b.w))
 }
 
-// The part of a renewal that Link paid back counts for the seats in it.
-func TestRefundByLink_BeforeAWithdrawalFromSeats(t *testing.T) {
-	b := newBuyer(t, 1)
-	b.changeSeats(t, 2)
-	renewal := b.renew(t, 31*24*time.Hour)
-	b.refundByLink(t, b.intent(renewal), b.paid(renewal)/2)
-
-	seats := b.purchases(t)[0]
-	require.Equal(t, "seats", seats["kind"])
-	assert.Nil(t, seats["used_credits"])
-	assert.InDelta(t, seats["paid"], seats["amount"], 0, "no credits were used")
-}
-
 // The refund of a withdrawal is Bowrain's own, and changes the credits once.
 func TestRefundByLink_NotForAWithdrawal(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	b.pay(t, b.w, b.live, packForm)
 	b.pay(t, b.w, b.live, packForm)
 	b.withdraw(t, b.purchases(t)[0])
@@ -677,7 +461,7 @@ func TestRefundByLink_NotForAWithdrawal(t *testing.T) {
 // A dispute that the customer won is a refund too. Until it is closed the credits stay,
 // but a withdrawal does not pay the same money back.
 func TestRefundByLink_Dispute(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	session := b.live.Get(b.pay(t, b.w, b.live, packForm))
 	before := b.credits(t, b.w)
 	dispute := b.live.Create("disputes", stripetest.Object{
@@ -695,7 +479,7 @@ func TestRefundByLink_Dispute(t *testing.T) {
 // A refund can arrive before the credits of its payment. They are then taken back when
 // they come, once.
 func TestRefundByLink_BeforeTheCredits(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	id := b.w["id"].(string)
 	before := b.credits(t, b.w)
 	store := b.BillingStore.(billing.PurchaseStore)
@@ -727,12 +511,12 @@ func TestRefundByLink_BeforeTheCredits(t *testing.T) {
 	b.liveEvent(t, "invoice.paid", invoice)
 	moved, err := b.BillingStore.GetNetByOperation(t.Context(), id, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	require.NoError(t, err)
-	assert.EqualValues(t, -billing.CreditPackCredits/2-billing.TeamCreditsPerEditor, moved["refund"], "all credits of the renewal went back")
+	assert.EqualValues(t, -billing.CreditPackCredits/2-billing.TeamMonthlyCredits, moved["refund"], "all credits of the renewal went back")
 }
 
 // Stripe can report the same money twice. The credits of another purchase stay.
 func TestRefundByLink_SameMoneyTwice(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	b.pay(t, b.w, b.live, packForm)
 	refunded := b.live.Get(b.pay(t, b.w, b.live, packForm))
 	withdrawn := b.live.Get(b.pay(t, b.w, b.live, packForm))
@@ -753,7 +537,7 @@ func TestRefundByLink_SameMoneyTwice(t *testing.T) {
 
 // A payment for something else has no workspace, and Stripe gets a normal response.
 func TestRefundByLink_AnotherPayment(t *testing.T) {
-	b := newBuyer(t, 1)
+	b := newBuyer(t)
 	before := b.credits(t, b.w)
 	b.refundByLink(t, b.live.Create("payment_intents", stripetest.Object{"object": "payment_intent"}), 500)
 	assert.Equal(t, before, b.credits(t, b.w))

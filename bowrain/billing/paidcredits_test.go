@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,11 +18,12 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 )
 
-const seatDay = 24 * time.Hour
+// month is the credits of a paid month.
+const month = int64(TeamMonthlyCredits)
 
-func seatLine(amount, quantity int64, start, end time.Time, proration bool) *stripe.InvoiceLineItem {
+func invoiceLine(amount int64, start, end time.Time, proration bool) *stripe.InvoiceLineItem {
 	return &stripe.InvoiceLineItem{
-		Amount: amount, Quantity: quantity,
+		Amount: amount, Quantity: 1,
 		Period: &stripe.Period{Start: start.Unix(), End: end.Unix()},
 		Parent: &stripe.InvoiceLineItemParent{SubscriptionItemDetails: &stripe.InvoiceLineItemParentSubscriptionItemDetails{Proration: proration}},
 	}
@@ -31,38 +31,26 @@ func seatLine(amount, quantity int64, start, end time.Time, proration bool) *str
 
 func TestCreditsOfLines(t *testing.T) {
 	from := time.Date(2027, 6, 10, 9, 0, 0, 0, time.UTC)
-	to := from.Add(30 * seatDay)
-	half := from.Add(15 * seatDay)
+	to := from.Add(30 * day)
+	half := from.Add(15 * day)
 	later := to.AddDate(0, 1, 0)
 
 	for name, tc := range map[string]struct {
 		lines []*stripe.InvoiceLineItem
 		want  PaidCredits
 	}{
-		"a payment": {[]*stripe.InvoiceLineItem{seatLine(4000, 2, from, to, false)}, PaidCredits{From: from, Until: to, Period: 6_000_000}},
-		"a second seat with 15 of 30 days left": {[]*stripe.InvoiceLineItem{
-			seatLine(-1000, 1, half, to, true), seatLine(2000, 2, half, to, true),
-		}, PaidCredits{From: from, Until: to, Seats: 1_500_000}},
-		"three more seats with 10 of 30 days left": {[]*stripe.InvoiceLineItem{
-			seatLine(-1333, 2, from.Add(20*seatDay), to, true), seatLine(3333, 5, from.Add(20*seatDay), to, true),
-		}, PaidCredits{From: from, Until: to, Seats: 3_000_000}},
-		"a seat on the first moment of the period": {[]*stripe.InvoiceLineItem{
-			seatLine(-2000, 1, from, to, true), seatLine(4000, 2, from, to, true),
-		}, PaidCredits{From: from, Until: to, Seats: 3_000_000}},
-		"a renewal with a seat of the period before": {[]*stripe.InvoiceLineItem{
-			seatLine(4000, 2, to, later, false),
-			seatLine(-1000, 1, half, to, true), seatLine(2000, 2, half, to, true),
-		}, PaidCredits{From: to, Until: later, Period: 6_000_000, Seats: 1_500_000}},
-		"fewer seats": {[]*stripe.InvoiceLineItem{
-			seatLine(-2000, 2, half, to, true), seatLine(1000, 1, half, to, true),
-		}, PaidCredits{From: from, Until: to}},
-		"a trial": {[]*stripe.InvoiceLineItem{seatLine(0, 2, half, to, false)}, PaidCredits{}},
-		"a second seat in a trial": {[]*stripe.InvoiceLineItem{
-			seatLine(0, 1, half, to, true), seatLine(0, 2, half, to, true),
+		"a payment": {[]*stripe.InvoiceLineItem{invoiceLine(4900, from, to, false)}, PaidCredits{From: from, Until: to, Credits: month}},
+		"a change in the middle of a period": {[]*stripe.InvoiceLineItem{
+			invoiceLine(-1000, half, to, true), invoiceLine(2450, half, to, true),
 		}, PaidCredits{}},
+		"a renewal with a change of the period before": {[]*stripe.InvoiceLineItem{
+			invoiceLine(4900, to, later, false),
+			invoiceLine(-1000, half, to, true), invoiceLine(2450, half, to, true),
+		}, PaidCredits{From: to, Until: later, Credits: month}},
+		"a trial": {[]*stripe.InvoiceLineItem{invoiceLine(0, half, to, false)}, PaidCredits{}},
 		"a year gives the credits of one month": {[]*stripe.InvoiceLineItem{
-			seatLine(20000, 1, from, from.AddDate(1, 0, 0), false),
-		}, PaidCredits{From: from, Until: from.AddDate(1, 0, 0), Period: 3_000_000}},
+			invoiceLine(49000, from, from.AddDate(1, 0, 0), false),
+		}, PaidCredits{From: from, Until: from.AddDate(1, 0, 0), Credits: month}},
 		"no lines": {nil, PaidCredits{}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -80,14 +68,14 @@ func TestCreditsOfLines(t *testing.T) {
 // customer gets the credits.
 func TestPaidCredits_WithAFullDiscount(t *testing.T) {
 	from := time.Date(2027, 6, 10, 9, 0, 0, 0, time.UTC)
-	to := from.Add(30 * seatDay)
+	to := from.Add(30 * day)
 	inv := &stripe.Invoice{
-		ID: "in_1", Status: stripe.InvoiceStatusPaid, Subtotal: 2000, Total: 0, AmountPaid: 0,
-		Lines: &stripe.InvoiceLineItemList{Data: []*stripe.InvoiceLineItem{seatLine(2000, 1, from, to, false)}},
+		ID: "in_1", Status: stripe.InvoiceStatusPaid, Subtotal: 4900, Total: 0, AmountPaid: 0,
+		Lines: &stripe.InvoiceLineItemList{Data: []*stripe.InvoiceLineItem{invoiceLine(4900, from, to, false)}},
 	}
 	paid, err := paidCreditsOf(inv)
 	require.NoError(t, err)
-	assert.Equal(t, PaidCredits{InvoiceID: "in_1", From: from, Until: to, Period: 3_000_000}, paid)
+	assert.Equal(t, PaidCredits{InvoiceID: "in_1", From: from, Until: to, Credits: month}, paid)
 	inv.Status = stripe.InvoiceStatusOpen
 	paid, err = paidCreditsOf(inv)
 	require.NoError(t, err)
@@ -109,7 +97,7 @@ func TestPaidCredits_FirstAfterATrial(t *testing.T) {
 		"a payment before its end": {trialEnd.Add(-time.Hour), stripe.InvoiceBillingReasonSubscriptionUpdate, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			line := seatLine(2000, 1, tc.from, tc.from.AddDate(0, 1, 0), false)
+			line := invoiceLine(4900, tc.from, tc.from.AddDate(0, 1, 0), false)
 			paid, err := paidCreditsOf(&stripe.Invoice{
 				ID: "in_1", Status: stripe.InvoiceStatusPaid, BillingReason: tc.reason,
 				Lines: &stripe.InvoiceLineItemList{Data: []*stripe.InvoiceLineItem{line}},
@@ -118,7 +106,7 @@ func TestPaidCredits_FirstAfterATrial(t *testing.T) {
 				}},
 			})
 			require.NoError(t, err)
-			assert.Equal(t, int64(3_000_000), paid.Period)
+			assert.Equal(t, month, paid.Credits)
 			assert.Equal(t, tc.first, paid.AfterTrial)
 			assert.Equal(t, tc.first, paid.First)
 		})
@@ -137,7 +125,7 @@ func TestPaidCredits_OfAnInvoiceWithManyLines(t *testing.T) {
 
 	paid, err := p.client.PaidCredits(t.Context(), "in_first")
 	require.NoError(t, err)
-	assert.Equal(t, int64(3_000_000), paid.Period)
+	assert.Equal(t, month, paid.Credits)
 	assert.True(t, p.end.Equal(paid.Until))
 
 	// Without the other lines there are no credits, and Stripe sends the event again.
@@ -150,7 +138,7 @@ func TestPaidCredits_OfAnInvoiceWithManyLines(t *testing.T) {
 	require.ErrorContains(t, err, "invoice in_1 has more lines")
 }
 
-// paying is a workspace on Team with one seat, half of whose paid month is over,
+// paying is a workspace on Team, half of whose paid month is over,
 // with a real store and Stripe's account in memory.
 type paying struct {
 	*stripetest.Server
@@ -179,18 +167,18 @@ func payingIn(t *testing.T, store *PgBillingStore, ws string) *paying {
 	t.Helper()
 	srv := stripetest.New()
 	t.Cleanup(srv.Close)
-	start := time.Now().Truncate(time.Second).UTC().Add(-15 * seatDay)
+	start := time.Now().Truncate(time.Second).UTC().Add(-15 * day)
 	p := &paying{
 		Server: srv, client: NewStripeClient("sk_test_1", WithStripeAPI(srv.URL)), store: store,
 		ws: ws, start: start, end: stripetest.MonthAfter(start, start),
 	}
-	srv.AddPrice("price_team", "team", 2000)
+	srv.AddPrice("price_team", "team", 4900)
 	srv.Create("customers", stripetest.Object{"id": "cus_" + ws})
 	srv.AddCard("cus_"+ws, "visa", "4242", stripetest.CardWorks)
 	p.subscribe("sub_1", "in_first")
 
 	require.NoError(t, p.store.UpsertSubscription(t.Context(), &Subscription{
-		WorkspaceID: ws, Plan: PlanTeam, Status: "active", SeatCount: 1, StripeCustomerID: "cus_" + ws, StripeSubscriptionID: "sub_1",
+		WorkspaceID: ws, Plan: PlanTeam, Status: "active", StripeCustomerID: "cus_" + ws, StripeSubscriptionID: "sub_1",
 		CurrentPeriodStart: p.start, CurrentPeriodEnd: p.end,
 	}))
 	p.handler = NewWebhookHandler(p.store, "whsec_test")
@@ -208,39 +196,16 @@ func (p *paying) subscribe(id, invoiceID string) {
 	item["current_period_start"], item["current_period_end"] = p.start.Unix(), p.end.Unix()
 	p.Create("subscriptions", sub)
 	p.Create("invoices", stripetest.Object{
-		"id": invoiceID, "object": "invoice", "customer": "cus_" + p.ws, "status": "paid", "currency": "usd", "amount_paid": 2000,
+		"id": invoiceID, "object": "invoice", "customer": "cus_" + p.ws, "status": "paid", "currency": "usd", "amount_paid": 4900,
 		"parent": stripetest.Object{"type": "subscription_details", "subscription_details": stripetest.Object{
 			"subscription": id, "metadata": stripetest.Object{"workspace_id": p.ws},
 		}},
 		"lines": stripetest.Object{"object": "list", "data": []any{stripetest.Object{
-			"object": "line_item", "amount": 2000, "currency": "usd", "quantity": 1,
+			"object": "line_item", "amount": 4900, "currency": "usd", "quantity": 1,
 			"period": stripetest.Object{"start": p.start.Unix(), "end": p.end.Unix()},
 			"parent": stripetest.Object{"type": "subscription_item_details", "subscription_item_details": stripetest.Object{"subscription": id, "proration": false}},
 		}}},
 	})
-}
-
-// addSeats pays for a number of seats after 15 days of the month, and returns the id of
-// the invoice and the credits that the owner saw before the payment.
-func (p *paying) addSeats(t *testing.T, seats int) (invoiceID string, credits int64) {
-	t.Helper()
-	req := ChangeRequest{SubscriptionID: "sub_1", Plan: PlanTeam, PriceID: "price_team", Seats: seats}
-	before := int(firstSeats(p.Get("sub_1")))
-	preview, err := p.client.PreviewChange(t.Context(), req)
-	require.NoError(t, err)
-	half := int64(seats-before) * TeamCreditsPerEditor / 2
-	require.InDelta(t, half, preview.CreditsNow, float64(half)/14, "about half of the month is left")
-	req.DueNow, req.ProrationDate = preview.DueNow, time.Unix(preview.ProrationDate, 0)
-	outcome, err := p.client.ChangePlan(t.Context(), req)
-	require.NoError(t, err)
-	require.Equal(t, PaymentDone, outcome.Status)
-	return p.latestInvoice(), preview.CreditsNow
-}
-
-func firstSeats(sub stripetest.Object) int64 {
-	raw, _ := json.Marshal(sub["items"].(stripetest.Object)["data"].([]any)[0].(stripetest.Object)["quantity"])
-	n, _ := strconv.ParseInt(string(raw), 10, 64)
-	return n
 }
 
 // nameOf is the name of a workspace for an order of events.
@@ -301,60 +266,32 @@ func (p *paying) periods(t *testing.T, subscriptionID string) []int64 {
 	return totals
 }
 
-// Added seats give their credits when they are paid, in the same proportion as
-// the price, and once: in each order of Stripe's events, with each of them twice,
-// and with the browser before or after them.
-func TestAddedSeats_GiveTheirCreditsOnce(t *testing.T) {
-	store := newCreditTestStore(t)
-	for order := range permutations(3) {
-		p := payingIn(t, store, nameOf(order))
-		p.deliver(t, p.first)
-		require.Equal(t, int64(3_000_000), p.credits(t))
-		p.added = 0
-		invoice, more := p.addSeats(t, 3)
-		paid, updated := p.event(t, "invoice.paid", invoice), p.event(t, "customer.subscription.updated", "sub_1")
-		steps := []func(){
-			func() { require.NoError(t, p.handler.Sync(t.Context(), p.ws, "sub_1")) },
-			func() { p.deliver(t, paid) },
-			func() { p.deliver(t, updated) },
-		}
-		for _, i := range order {
-			steps[i]()
-			steps[i]()
-		}
-		assert.Equal(t, 3_000_000+more, p.credits(t), "order %v", order)
-		assert.Equal(t, 1, p.added, "order %v: the work that waits for credits starts once", order)
-		sub, err := p.store.GetSubscription(t.Context(), p.ws)
-		require.NoError(t, err)
-		assert.Equal(t, 3, sub.SeatCount, "order %v", order)
-	}
-}
-
-// The seats added twice in a month give the credits of both invoices.
-func TestAddedSeats_TwoInvoices(t *testing.T) {
+// Somebody can change a subscription in Stripe in the middle of a month. The credits of
+// the month stay as they are, and the ones that wait for credits are not started.
+func TestChangeInStripe_GivesNoCredits(t *testing.T) {
 	p := newPaying(t)
-	var more []int64
-	for _, seats := range []int{2, 4} {
-		invoice, credits := p.addSeats(t, seats)
-		more = append(more, credits)
-		p.deliver(t, p.event(t, "invoice.paid", invoice), p.event(t, "customer.subscription.updated", "sub_1"))
+	half := p.start.Add(15 * day)
+	line := func(amount int) stripetest.Object {
+		return stripetest.Object{
+			"object": "line_item", "amount": amount, "currency": "usd", "quantity": 1,
+			"period": stripetest.Object{"start": half.Unix(), "end": p.end.Unix()},
+			"parent": stripetest.Object{"type": "subscription_item_details", "subscription_item_details": stripetest.Object{"subscription": "sub_1", "proration": true}},
+		}
 	}
-	assert.Equal(t, 3_000_000+more[0]+more[1], p.credits(t))
+	inv := p.Get("in_first")
+	inv["id"], inv["lines"] = "in_change", stripetest.Object{"object": "list", "data": []any{line(-2450), line(4900)}}
+	p.Create("invoices", inv)
 
-	entries, err := p.store.GetLedger(t.Context(), "ws-1", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	require.NoError(t, err)
-	added := map[string][]int64{}
-	for _, e := range entries {
-		added[e.Operation] = append(added[e.Operation], e.Amount)
-	}
-	assert.ElementsMatch(t, more, added["seats"])
-	assert.Equal(t, []int64{3_000_000}, added["payment"])
+	p.deliver(t, p.event(t, "invoice.paid", "in_change"))
+	assert.Equal(t, month, p.balance(t))
+	assert.Zero(t, p.added)
 }
 
 // An invoice that is not paid gives no credits.
-func TestAddedSeats_NotPaid(t *testing.T) {
+func TestPaidCredits_NotPaid(t *testing.T) {
 	p := newPaying(t)
-	invoice, _ := p.addSeats(t, 2)
+	p.Renew("sub_1", stripetest.CardWorks)
+	invoice := p.latestInvoice()
 	p.Update(invoice, stripetest.Object{"status": "open"})
 
 	paid, err := p.client.PaidCredits(t.Context(), invoice)
@@ -362,7 +299,7 @@ func TestAddedSeats_NotPaid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, PaidCredits{InvoiceID: invoice, WorkspaceID: "ws-1", SubscriptionID: "sub_1", Plan: PlanTeam}, paid)
 	p.deliver(t, p.event(t, "customer.subscription.updated", "sub_1"))
-	assert.Equal(t, int64(3_000_000), p.credits(t))
+	assert.Equal(t, month, p.credits(t))
 }
 
 // The credits of each payment are for its own period, and the present ones are those of
@@ -370,36 +307,22 @@ func TestAddedSeats_NotPaid(t *testing.T) {
 // an earlier period that arrives late changes nothing in the present one.
 func TestPayments_InEveryOrder(t *testing.T) {
 	store := newCreditTestStore(t)
-	for order := range permutations(4) {
+	for order := range permutations(3) {
 		p := payingIn(t, store, nameOf(order))
-		seats, more := p.addSeats(t, 3)
-		events := []stripe.Event{p.first, p.event(t, "invoice.paid", seats), p.event(t, "customer.subscription.updated", "sub_1")}
+		events := []stripe.Event{p.first, p.event(t, "customer.subscription.updated", "sub_1")}
 		p.Renew("sub_1", stripetest.CardWorks)
 		events = append(events, p.event(t, "invoice.paid", p.latestInvoice()))
 
-		renewed := false
 		for _, i := range order {
 			p.deliver(t, events[i], events[i])
-			// The last two events are about the renewal: an `updated` event reads the
-			// subscription, and so its latest invoice.
-			if renewed = renewed || i >= 2; renewed {
-				require.Equal(t, int64(9_000_000), p.balance(t), "order %v after %d", order, i)
-			}
+			require.Equal(t, month, p.balance(t), "order %v after %d", order, i)
 		}
 
-		assert.Equal(t, []int64{3_000_000 + more, 9_000_000}, p.periods(t, "sub_1"), "order %v", order)
+		assert.Equal(t, []int64{month, month}, p.periods(t, "sub_1"), "order %v", order)
 		alloc, err := store.GetCurrentAllocation(t.Context(), p.ws)
 		require.NoError(t, err)
 		assert.True(t, p.end.Equal(alloc.PeriodStart), "order %v: %s", order, alloc.PeriodStart)
 		assert.True(t, stripetest.MonthAfter(p.end, p.start).Equal(alloc.PeriodEnd), "order %v: %s", order, alloc.PeriodEnd)
-		first, err := store.db.QueryContext(t.Context(), `SELECT week_start FROM credit_allocations
-			WHERE workspace_id = $1 AND source = 'payment' ORDER BY week_end LIMIT 1`, p.ws)
-		require.NoError(t, err)
-		require.True(t, first.Next())
-		var start time.Time
-		require.NoError(t, first.Scan(&start))
-		require.NoError(t, first.Close())
-		assert.True(t, p.start.Equal(start), "order %v: the first period starts with its payment", order)
 	}
 }
 
@@ -408,11 +331,10 @@ func TestPayments_InEveryOrder(t *testing.T) {
 // again, and a late event of the ended one does not.
 func TestPayments_InEveryOrderWithTheEnd(t *testing.T) {
 	store := newCreditTestStore(t)
-	for order := range permutations(5) {
+	for order := range permutations(4) {
 		p := payingIn(t, store, nameOf(order))
 		grant(t, store, p.ws, 500, SourcePurchased)
-		seats, more := p.addSeats(t, 3)
-		events := []stripe.Event{p.first, p.event(t, "invoice.paid", seats), p.event(t, "customer.subscription.updated", "sub_1")}
+		events := []stripe.Event{p.first, p.event(t, "customer.subscription.updated", "sub_1")}
 		p.Renew("sub_1", stripetest.CardWorks)
 		events = append(events, p.event(t, "invoice.paid", p.latestInvoice()))
 		p.Update("sub_1", stripetest.Object{"status": "canceled"})
@@ -425,7 +347,7 @@ func TestPayments_InEveryOrderWithTheEnd(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, PlanNone, sub.Plan, "order %v", order)
 		require.Equal(t, int64(500), p.balance(t), "order %v", order)
-		require.Equal(t, []int64{3_000_000 + more, 9_000_000}, p.periods(t, "sub_1"), "order %v", order)
+		require.Equal(t, []int64{month, month}, p.periods(t, "sub_1"), "order %v", order)
 
 		p.start = p.start.Add(time.Hour)
 		p.subscribe("sub_2", "in_new")
@@ -433,7 +355,7 @@ func TestPayments_InEveryOrderWithTheEnd(t *testing.T) {
 		for _, i := range order {
 			p.deliver(t, events[i])
 		}
-		require.Equal(t, int64(3_000_500), p.balance(t), "order %v", order)
+		require.Equal(t, month+500, p.balance(t), "order %v", order)
 	}
 }
 
@@ -441,35 +363,32 @@ func TestPayments_InEveryOrderWithTheEnd(t *testing.T) {
 // order of the payments does not matter either.
 func TestPayments_FromTheEventsOnly(t *testing.T) {
 	store := newCreditTestStore(t)
-	for order := range permutations(3) {
+	for order := range permutations(2) {
 		p := payingIn(t, store, nameOf(order))
 		p.handler.SetSubscriptionReader(nil)
-		seats, _ := p.addSeats(t, 3)
-		events := []stripe.Event{p.first, p.event(t, "invoice.paid", seats)}
+		events := []stripe.Event{p.first}
 		p.Renew("sub_1", stripetest.CardWorks)
 		events = append(events, p.event(t, "invoice.paid", p.latestInvoice()))
 		for _, i := range order {
 			p.deliver(t, events[i], events[i])
 		}
-		assert.Equal(t, int64(9_000_000), p.balance(t), "order %v", order)
+		assert.Equal(t, month, p.balance(t), "order %v", order)
 		assert.Len(t, p.periods(t, "sub_1"), 2, "order %v", order)
 	}
 }
 
-// Two servers can receive the events at the same time.
+// Two servers can receive the events at the same time. Another invoice for the same
+// period gives nothing more.
 func TestGrantPaidCredits_AtTheSameTime(t *testing.T) {
 	p := payingIn(t, newCreditTestStore(t), "ws-1")
-	month := PaidCredits{InvoiceID: "in_first", WorkspaceID: "ws-1", SubscriptionID: "sub_1", From: p.start, Until: p.end, Period: 3_000_000}
-	seats := PaidCredits{InvoiceID: "in_seats", WorkspaceID: "ws-1", SubscriptionID: "sub_1", From: p.start.Add(seatDay), Until: p.end, Seats: 1_500_000}
+	paid := PaidCredits{InvoiceID: "in_first", WorkspaceID: "ws-1", SubscriptionID: "sub_1", From: p.start, Until: p.end, Credits: month}
+	another := paid
+	another.InvoiceID, another.From = "in_another", p.start.Add(day)
 	var wg sync.WaitGroup
 	granted := make([]bool, 16)
 	for i := range granted {
 		wg.Go(func() {
-			paid := month
-			if i%2 == 1 {
-				paid = seats
-			}
-			ok, err := p.store.GrantPaidCredits(t.Context(), paid)
+			ok, err := p.store.GrantPaidCredits(t.Context(), []PaidCredits{paid, another}[i%2])
 			assert.NoError(t, err)
 			granted[i] = ok
 		})
@@ -482,34 +401,18 @@ func TestGrantPaidCredits_AtTheSameTime(t *testing.T) {
 			count++
 		}
 	}
-	assert.Equal(t, 2, count)
-	assert.Equal(t, int64(4_500_000), p.credits(t))
-	assert.Equal(t, []int64{4_500_000}, p.periods(t, "sub_1"))
-}
-
-// The start of an earlier period follows from the renewals after it, in short months too.
-func TestPeriodStartOf(t *testing.T) {
-	for day := 1; day <= 31; day++ {
-		anchor := time.Date(2027, 1, day, 9, 30, 0, 0, time.UTC)
-		ends := []time.Time{anchor}
-		for range 14 {
-			ends = append(ends, stripetest.MonthAfter(ends[len(ends)-1], anchor))
-		}
-		for i := 2; i < len(ends); i++ {
-			sub := StripeSubscription{PeriodStart: ends[i-1], PeriodEnd: ends[i]}
-			assert.Equal(t, ends[i-1], periodStartOf(ends[i], sub))
-			assert.Equal(t, ends[i-2], periodStartOf(ends[i-1], sub), "the period before the one that ends on %s", ends[i])
-		}
-	}
+	assert.Equal(t, 1, count)
+	assert.Equal(t, month, p.credits(t))
+	assert.Equal(t, []int64{month}, p.periods(t, "sub_1"))
 }
 
 func TestGrantPaidCredits_NeedsAnInvoiceAndAPeriod(t *testing.T) {
 	store := newCreditTestStore(t)
 	now := time.Now()
 	for name, paid := range map[string]PaidCredits{
-		"no invoice":      {WorkspaceID: "ws", SubscriptionID: "sub_1", From: now, Until: now.Add(time.Hour), Period: 1},
-		"no subscription": {WorkspaceID: "ws", InvoiceID: "in_1", From: now, Until: now.Add(time.Hour), Period: 1},
-		"no period":       {WorkspaceID: "ws", InvoiceID: "in_1", SubscriptionID: "sub_1", Period: 1},
+		"no invoice":      {WorkspaceID: "ws", SubscriptionID: "sub_1", From: now, Until: now.Add(time.Hour), Credits: 1},
+		"no subscription": {WorkspaceID: "ws", InvoiceID: "in_1", From: now, Until: now.Add(time.Hour), Credits: 1},
+		"no period":       {WorkspaceID: "ws", InvoiceID: "in_1", SubscriptionID: "sub_1", Credits: 1},
 	} {
 		_, err := store.GrantPaidCredits(t.Context(), paid)
 		require.Error(t, err, name)
@@ -527,19 +430,19 @@ func TestRenewal_GivesCreditsWithThePayment(t *testing.T) {
 	p.Renew("sub_1", stripetest.CardDeclined)
 	p.Update("sub_1", stripetest.Object{"status": "active"})
 	p.deliver(t, updated())
-	assert.Equal(t, int64(2_000_000), p.balance(t), "active, and not paid")
+	assert.Equal(t, month-1_000_000, p.balance(t), "active, and not paid")
 
 	p.Update("sub_1", stripetest.Object{"status": "past_due"})
 	p.deliver(t, updated(), p.event(t, "invoice.payment_failed", p.latestInvoice()))
-	assert.Equal(t, int64(2_000_000), p.balance(t), "the payment is due")
-	require.NoError(t, p.store.DeductCredits(t.Context(), "ws-1", 2_500_000, "ai_translation", "job-2"))
+	assert.Equal(t, month-1_000_000, p.balance(t), "the payment is due")
+	require.NoError(t, p.store.DeductCredits(t.Context(), "ws-1", month-500_000, "ai_translation", "job-2"))
 	assert.Equal(t, int64(-500_000), p.balance(t))
 	assert.Zero(t, p.added)
 
 	p.Update(p.latestInvoice(), stripetest.Object{"status": "paid"})
 	p.Update("sub_1", stripetest.Object{"status": "active"})
 	p.deliver(t, p.event(t, "invoice.paid", p.latestInvoice()), updated())
-	assert.Equal(t, int64(3_000_000), p.balance(t), "the new period starts with its own credits")
+	assert.Equal(t, month, p.balance(t), "the new period starts with its own credits")
 	assert.Equal(t, 1, p.added)
 }
 
@@ -563,14 +466,14 @@ func TestTrialWithACard_GetsCreditsWithTheFirstPayment(t *testing.T) {
 	p.Renew("sub_1", stripetest.CardWorks)
 	p.Update("sub_1", stripetest.Object{"status": "active"})
 	p.deliver(t, p.event(t, "customer.subscription.updated", "sub_1"), p.event(t, "invoice.paid", p.latestInvoice()))
-	assert.Equal(t, int64(3_500_000), p.balance(t))
+	assert.Equal(t, month+500_000, p.balance(t))
 }
 
 // The invoice can come before the subscription is known here. Its credits apply when the
 // subscription does, and the work that waits for credits starts then.
 func TestFirstPayment_BeforeItsSubscription(t *testing.T) {
 	p := payingIn(t, newCreditTestStore(t), "ws-1")
-	require.NoError(t, p.store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws-1", Plan: PlanNone, Status: "canceled", SeatCount: 1}))
+	require.NoError(t, p.store.UpsertSubscription(t.Context(), &Subscription{WorkspaceID: "ws-1", Plan: PlanNone, Status: "canceled"}))
 
 	_, err := p.store.GrantTrialCredits(t.Context(), "ws-1", 0)
 	require.NoError(t, err)
@@ -578,7 +481,7 @@ func TestFirstPayment_BeforeItsSubscription(t *testing.T) {
 	assert.Zero(t, p.balance(t))
 	p.added = 0
 	p.deliver(t, p.event(t, "customer.subscription.created", "sub_1"))
-	assert.Equal(t, int64(3_000_000), p.balance(t))
+	assert.Equal(t, month, p.balance(t))
 	assert.Equal(t, 1, p.added)
 	p.deliver(t, p.event(t, "customer.subscription.updated", "sub_1"))
 	assert.Equal(t, 1, p.added)
@@ -589,7 +492,7 @@ func TestCancellation_KeepsTheCreditsUntilTheEnd(t *testing.T) {
 	p := newPaying(t)
 	p.Update("sub_1", stripetest.Object{"cancel_at_period_end": true, "cancel_at": p.end.Unix()})
 	p.deliver(t, p.event(t, "customer.subscription.updated", "sub_1"))
-	assert.Equal(t, int64(3_000_000), p.balance(t))
+	assert.Equal(t, month, p.balance(t))
 
 	dates, err := ReadCreditDates(t.Context(), p.store, "ws-1", PlanNone, time.Now())
 	require.NoError(t, err)

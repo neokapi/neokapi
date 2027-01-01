@@ -18,8 +18,8 @@ import { paymentOpenQueryOptions } from "../queries";
 
 // The prices, the credits, the limits and the features come from plans.json, which
 // `go generate ./billing` writes from billing/plans.go. A number is never written
-// here. The page has only what the product has. Members and checks have no price on
-// any plan.
+// here. The page has only what the product has. A plan is for the whole workspace, so
+// its members have no price.
 
 type CatalogPlan = (typeof catalog.plans)[number];
 type PlanId = "team" | "enterprise";
@@ -63,11 +63,9 @@ function featureRow(label: string, feature: string): ComparisonFeature {
 
 function teamFeatures(): PlanFeature[] {
   return [
-    { label: t("Only editors take a seat"), included: true },
-    { label: t("Everybody else is free"), included: true },
+    { label: t("Everyone included"), included: true },
     { label: limitsText(team), included: true },
     { label: t("Unlimited projects"), included: true },
-    { label: t("Unlimited members"), included: true },
     { label: t("Bring your own AI key"), included: true },
     { label: t("API access"), included: team.features.includes("api-access") },
     {
@@ -82,7 +80,7 @@ function teamFeatures(): PlanFeature[] {
 function enterpriseFeatures(): PlanFeature[] {
   return [
     { label: t("Everything in Team"), included: true },
-    { label: t("Unlimited markets, brands and editors"), included: true },
+    { label: t("Unlimited markets and brands"), included: true },
     { label: t("SSO/SAML"), included: enterprise.features.includes("sso-saml") },
     { label: t("Dedicated support"), included: true },
     { label: t("Custom agreements"), included: true },
@@ -95,22 +93,20 @@ function comparison(): ComparisonFeature[] {
   const unlimited = { team: t("Unlimited"), enterprise: t("Unlimited") };
   return [
     {
+      label: t("Price"),
+      values: {
+        team: t("{price} a month for each workspace", { price: dollars(team.priceCents) }),
+        enterprise: t("Agreed with you"),
+      },
+    },
+    {
       label: t("AI credits"),
       values: {
-        team: t("{credits} per seat each month", {
-          credits: formatCredits(team.monthlyCredits),
-        }),
+        team: t("{credits} each month", { credits: formatCredits(team.monthlyCredits) }),
         enterprise: t("Agreed with you"),
       },
     },
     { label: t("Members"), values: unlimited },
-    {
-      label: t("Editors"),
-      values: {
-        team: t("{price} per seat per month", { price: dollars(team.priceCents) }),
-        enterprise: t("Unlimited"),
-      },
-    },
     {
       label: t("Markets"),
       values: { team: limit(team.maxMarkets), enterprise: limit(enterprise.maxMarkets) },
@@ -159,20 +155,20 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
     {
       q: t("What do you pay for on Team?"),
       a: t(
-        "You pay {price} per seat per month, plus VAT where it applies. Only editors take a seat. An editor is a person who may change the voice or the terms, for all of your content or a part of it: the owner, workspace admins, project admins, and everybody with a role that has one of these permissions. Translators, reviewers and everybody else are free.",
+        "You pay {price} a month for each workspace, plus VAT where it applies. Everyone in the workspace is included, whatever their role is. You can invite more people at any time, and the price stays the same.",
         { price },
       ),
     },
     {
-      q: t("Can I add and remove editors at any time?"),
+      q: t("Can I cancel at any time?"),
       a: t(
-        "Yes, on the Billing page of your workspace. A new seat starts at once: you pay for the rest of the month, and get its credits for the same time. Fewer seats, or a cancelled plan, apply at the end of the month you have paid for. After a cancelled plan ends, the workspace is read-only, and nothing is deleted.",
+        "Yes, on the Billing page of your workspace. A cancelled plan goes on until the end of the month you have paid for. After that, the workspace is read-only, and nothing is deleted.",
       ),
     },
     {
       q: t("How do the monthly credits work?"),
       a: t(
-        "One credit is one AI token, sent or returned. With each monthly payment, a workspace on Team gets {monthly} AI credits per seat, shared by the workspace. They last until the next payment, and unused ones then expire.",
+        "One credit is one AI token, sent or returned. With each monthly payment, a workspace on Team gets {monthly} AI credits, which everyone in it shares. They last until the next payment, and unused ones then expire.",
         { monthly },
       ),
     },
@@ -258,9 +254,9 @@ export function PricingRoute() {
           plan="team"
           name="Team"
           price={dollars(team.priceCents)}
-          period={t("per seat per month")}
+          period={t("a month for each workspace")}
           description={t("Plus VAT where it applies")}
-          credits={t("{credits} AI credits per seat each month, shared by the workspace", {
+          credits={t("{credits} AI credits each month, shared by the workspace", {
             credits: formatCredits(team.monthlyCredits),
           })}
           recommended

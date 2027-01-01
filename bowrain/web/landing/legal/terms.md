@@ -67,13 +67,12 @@ trial in that time, or if you pay without a card, for example with Cash App, you
 While payment is closed in Bowrain, nobody can subscribe and no trial ends. When payment opens, each
 trial has at least {{trial_days}} days from that day.
 
-## 4. The plan, the seats and the credits {#plan}
+## 4. The plan and the credits {#plan}
 
 | | |
 | --- | --- |
-| Team | {{team_price}} for each seat each month, without VAT |
-| Seats | One for each editor, and at least one. An editor is a person who may change the voice or the terms. All other members are free |
-| AI credits | {{team_credits}} for each seat with each monthly payment, for the whole workspace. They end with the next payment |
+| Team | {{team_price}} for each workspace each month, without VAT. All its members are included |
+| AI credits | {{team_credits}} with each monthly payment, for the whole workspace. They end with the next payment |
 | Credit pack | {{pack_credits}} AI credits for {{pack_price}}, without VAT, bought once. They do not expire |
 | Enterprise | By a separate agreement |
 
@@ -97,7 +96,7 @@ us as the merchant of record. This means that:
   starts with `LINK.COM*`.
 - [Link's terms](https://link.com/terms) apply to the payment.
 
-You pay for each month in advance. When you add a seat, you pay for the rest of the month at once.
+You pay for each month in advance.
 
 When a payment fails, the workspace stays open while Stripe tries again, for about two weeks. If the
 payment is still open then, the subscription ends.
@@ -105,7 +104,7 @@ payment is still open then, the subscription ends.
 ## 6. Renewal and cancellation {#renewal}
 
 **A subscription renews by itself each month** until you cancel it. Each payment is the price of
-your seats at that time, plus VAT. There is no minimum period.
+the plan at that time, plus VAT. There is no minimum period.
 
 You can cancel at any time, in any of these ways:
 
@@ -140,7 +139,6 @@ customer, also to businesses.
 | Purchase | The 14 days start |
 | --- | --- |
 | A subscription | On the day you subscribe. After a trial with a card, they start again on the day of the first payment |
-| A seat that you add | On the day you pay for it |
 | A credit pack | On the day you pay for it |
 
 **Credits that you have used.** The credits of a purchase are there at once, before the 14 days are
@@ -151,7 +149,7 @@ else off. Without your request for that start, you get everything back.
 
 **To withdraw**, tell us before the 14 days are over. In the app, open **Settings**, then
 **Billing**. **Withdraw from contract** is there for a trial or a subscription, and **Withdraw from
-purchase** for seats and AI credits. An email to [{{email}}](mailto:{{email}}) is enough too. You can
+purchase** for AI credits. An email to [{{email}}](mailto:{{email}}) is enough too. You can
 use the [form in Annex A](#withdrawal-form), but you do not have to. You can also contact [Link's support](https://support.link.com/topics/sold-through-link)
 and give "cooling off period" as the reason.
 
@@ -355,7 +353,7 @@ Fill in this form and send it back only if you want to withdraw from a purchase.
 > To {{company}}, {{address}}, [{{email}}](mailto:{{email}}):
 >
 > I hereby withdraw from my contract for the following service: Bowrain
-> (subscription / added seat / credit pack)
+> (subscription / credit pack)
 >
 > Ordered on:
 >

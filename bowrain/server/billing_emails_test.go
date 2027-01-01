@@ -91,7 +91,7 @@ func TestTrialEndingEmail(t *testing.T) {
 	assert.Equal(t, "dana@example.test", mail.to, "the owner gets it")
 	assert.Equal(t, "Your trial ends on January 11, 2027 (Acme & Co)", mail.subject)
 	assert.Contains(t, mail.body, "Acme &amp; Co")
-	assert.Contains(t, mail.body, "$20")
+	assert.Contains(t, mail.body, "$49")
 	assert.Contains(t, mail.body, `href="https://app.example.test/acme/settings/billing"`)
 	assert.NotContains(t, mail.body, "{{")
 

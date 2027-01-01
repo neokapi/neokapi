@@ -229,13 +229,12 @@ func TestTrial_OnboardingAgain(t *testing.T) {
 	s.assertFree(t, s.onboard(t, kari, "kari"), billing.FreeTrialGrantCredits)
 
 	paid := s.subscription(t, own)
-	paid.Plan, paid.Status, paid.SeatCount, paid.StripeSubscriptionID = billing.PlanTeam, "active", 4, "sub_1"
+	paid.Plan, paid.Status, paid.StripeSubscriptionID = billing.PlanTeam, "active", "sub_1"
 	require.NoError(t, s.BillingStore.UpsertSubscription(t.Context(), paid))
 	require.NoError(t, s.planSyncer().SyncWorkspacePlan(t.Context(), own["id"].(string), "team", ""))
 	assert.Equal(t, "team", s.onboard(t, kari, "kari")["plan"])
 	after := s.subscription(t, own)
 	assert.Equal(t, "active", after.Status)
-	assert.Equal(t, 4, after.SeatCount)
 	assert.Equal(t, "sub_1", after.StripeSubscriptionID)
 	s.assertTrials(t, 1)
 }

@@ -24,7 +24,6 @@ const UPSELL_FIELDS: FilterField[] = [
     hint: "filter by upsell signal type",
     values: [
       { value: "credit_exhaustion", label: "Credit Exhaustion" },
-      { value: "seat_pressure", label: "Seat Pressure" },
       { value: "feature_gate_hits", label: "Feature Gate Hits" },
       { value: "high_usage", label: "High Usage" },
       { value: "dormant_paid", label: "Dormant Paid" },

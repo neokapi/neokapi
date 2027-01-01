@@ -29,10 +29,8 @@ type portalSettings struct {
 
 // wantedPortal returns the settings of the portal.
 //
-// A subscription cannot be changed there. More seats are a purchase, for which Bowrain
-// needs the customer's request for an immediate start, and each editor needs a seat.
-// Bowrain has no state for a paused subscription that the customer controls, so pausing
-// is off.
+// A subscription cannot be changed there, because there is one plan to buy. Bowrain has
+// no state for a paused subscription that the customer controls, so pausing is off.
 func wantedPortal() portalSettings {
 	return portalSettings{
 		CustomerUpdates: []string{"address", "email", "name", "phone", "tax_id"},

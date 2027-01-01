@@ -1,13 +1,13 @@
 import type { Bought } from "@neokapi/ui";
+import { searchPlan, type IntendedPlan } from "./intended-plan";
 
-/** The address of the payment page: `?seats` for a plan, and nothing for a credit pack. */
+/** The address of the payment page: `?plan` for a plan, and nothing for a credit pack. */
 export interface PaySearch {
-  seats?: number;
+  plan?: IntendedPlan;
 }
 
 export function paySearch(search: Record<string, unknown>): PaySearch {
-  const seats = Number(search.seats);
-  return { seats: Number.isInteger(seats) && seats > 0 ? seats : undefined };
+  return { plan: searchPlan(search.plan) };
 }
 
 const BOUGHT = ["trial", "plan", "credit_pack"] as const satisfies readonly Bought[];

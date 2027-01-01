@@ -719,7 +719,7 @@ Every screen takes the text of a server error from `errorText`
 (`src/lib/serverError.ts`). It is the server's sentence, with one exception. The App
 Store Review Guidelines (3.1.1(a)) don't allow a call to action for a purchase outside
 the app, except in the US storefront. So the app has a sentence of its own for each
-code whose sentence is about a subscription, a payment, a plan or an editor seat. It
+code whose sentence is about a subscription, a payment or a plan. It
 has the fact, such as "This workspace is read-only. You can read everything, but you
 can't change it.", and no way to buy.
 

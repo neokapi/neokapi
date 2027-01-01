@@ -32,9 +32,9 @@ func newTwoAccounts(t *testing.T, change ...func(*Config)) twoAccounts {
 	t.Cleanup(live.Close)
 	t.Cleanup(sandbox.Close)
 	sandbox.CountFrom(1000)
-	live.AddPrice("price_live", "team", 2000)
+	live.AddPrice("price_live", "team", 4900)
 	live.AddPrice("price_live_pack", "", 500)
-	sandbox.AddPrice("price_test", "team", 2000)
+	sandbox.AddPrice("price_test", "team", 4900)
 	sandbox.AddPrice("price_test_pack", "", 500)
 	s := newSignUps(t, append([]func(*Config){withAdmin, func(cfg *Config) {
 		cfg.StripeSecretKey, cfg.StripeWebhookSecret = "sk_live_1", stripeTestSecret
@@ -83,7 +83,7 @@ func (s twoAccounts) pay(t *testing.T, w map[string]any, account *stripetest.Ser
 }
 
 const (
-	teamForm = `{"kind":"plan","plan":"team","seats":1,"start_now":true,"return_url":"https://app.test/billing"}`
+	teamForm = `{"kind":"plan","plan":"team","start_now":true,"return_url":"https://app.test/billing"}`
 	packForm = `{"kind":"credit_pack","start_now":true,"return_url":"https://app.test/billing"}`
 )
 
@@ -155,22 +155,13 @@ func TestStripeSandbox_ManagesThePlan(t *testing.T) {
 	s.set(t, w, true)
 	s.pay(t, w, s.sandbox, teamForm)
 
-	code, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team","seats":3}`)
-	require.Equal(t, http.StatusOK, code, "%v", preview)
-	change, err := json.Marshal(preview)
-	require.NoError(t, err)
-	for path, body := range map[string]string{
-		"/change": string(change),
-		"/portal": `{"return_url":"https://app.test/billing"}`,
-	} {
-		code, got := s.billing(t, w, http.MethodPost, path, body)
-		assert.Equal(t, http.StatusOK, code, "%s: %v", path, got)
-	}
+	code, got := s.billing(t, w, http.MethodPost, "/portal", `{"return_url":"https://app.test/billing"}`)
+	assert.Equal(t, http.StatusOK, code, "%v", got)
 	for _, path := range []string{"/cancel", "/keep"} {
 		code, got := s.billing(t, w, http.MethodPost, path, `{}`)
 		assert.Equal(t, http.StatusOK, code, "%s: %v", path, got)
 	}
-	code, got := s.billing(t, w, http.MethodGet, "/invoices", "")
+	code, got = s.billing(t, w, http.MethodGet, "/invoices", "")
 	assert.Equal(t, http.StatusOK, code)
 	assert.NotEmpty(t, got["invoices"])
 	_, got = s.billing(t, w, http.MethodGet, "/account", "")

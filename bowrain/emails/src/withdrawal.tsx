@@ -35,8 +35,6 @@ interface WithdrawalEmailProps {
   workspaceName: string;
   /** The day of the purchase. */
   boughtOn: string;
-  /** The seats of the subscription, or the number that was added. */
-  seats: string;
   /** The credits in a pack. */
   credits: string;
   /** What the customer gets back, with VAT and the currency. */
@@ -57,7 +55,6 @@ export const WithdrawalEmail = ({
   kind,
   workspaceName,
   boughtOn,
-  seats,
   credits,
   amount,
   withdrawnAt,
@@ -82,7 +79,7 @@ export const WithdrawalEmail = ({
           <Text style={paragraph}>You have withdrawn from this purchase:</Text>
 
           <Section style={facts}>
-            <BoughtRows kind={kind} workspaceName={workspaceName} seats={seats} credits={credits} />
+            <BoughtRows kind={kind} workspaceName={workspaceName} credits={credits} />
             <Row>
               <Column style={factLabel}>Bought on</Column>
               <Column style={factValue}>{boughtOn}</Column>
@@ -103,13 +100,6 @@ export const WithdrawalEmail = ({
             <Text style={paragraph}>
               The subscription has ended, and no more payments follow. The workspace is read-only
               until you subscribe again. Nothing in it is deleted.
-            </Text>
-          )}
-          {kind === "seats" && (
-            <Text style={paragraph}>
-              The seats are removed from your subscription. The other seats stay as they are. If a
-              renewal with these seats is not paid yet, their part of it comes back after that
-              payment.
             </Text>
           )}
           {kind === "credit_pack" && (

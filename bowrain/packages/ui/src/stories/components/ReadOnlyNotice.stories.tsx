@@ -7,7 +7,7 @@ const meta: Meta<typeof ReadOnlyNotice> = {
   component: ReadOnlyNotice,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
-  args: { reason: "trial_ended", owner: true, onSubscribe: fn(), onOpenPeople: fn() },
+  args: { reason: "trial_ended", owner: true, onSubscribe: fn() },
 };
 
 export default meta;
@@ -24,12 +24,3 @@ export const AFailedPayment: Story = { args: { reason: "payment_failed" } };
 export const TrialNotStarted: Story = { args: { reason: "trial_offered" } };
 
 export const NoSubscription: Story = { args: { reason: "no_subscription" } };
-
-/** The owner adds seats, or removes editors. */
-export const TooManyEditors: Story = {
-  args: { reason: "too_many_editors", editors: 4, seats: 1 },
-};
-
-export const TooManyEditorsForAMember: Story = {
-  args: { reason: "too_many_editors", editors: 4, seats: 1, owner: false },
-};

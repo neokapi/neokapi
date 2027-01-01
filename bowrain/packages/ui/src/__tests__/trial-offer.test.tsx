@@ -11,7 +11,7 @@ describe("the offer of a trial", () => {
     const offer = screen.getByTestId("trial-offer");
     expect(offer).toHaveTextContent("Today$0 14 days of Team, with 200K AI credits");
     expect(offer).toHaveTextContent(
-      "From January 24, 2027$20 per seat per month, plus VAT where it applies",
+      "From January 24, 2027$49 a month for the whole workspace, plus VAT where it applies",
     );
     expect(offer).toHaveTextContent(
       "Cancel before January 24, 2027, and you pay nothing. The trial credits need a card, and each card gives them once.",

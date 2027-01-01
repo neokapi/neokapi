@@ -15,10 +15,11 @@ type Story = StoryObj<typeof PlanCard>;
 const team = {
   plan: "team" as const,
   name: "Team",
-  price: "$20",
-  period: "per seat per month",
-  credits: "3M AI credits per seat each month, shared by the workspace",
+  price: "$49",
+  period: "a month for each workspace",
+  credits: "2M AI credits each month, shared by the workspace",
   features: [
+    { label: "Everyone included", included: true },
     { label: "25 markets", included: true },
     { label: "3 brands", included: true },
     { label: "Git and custom connectors", included: true },
@@ -40,7 +41,7 @@ const enterprise = {
 };
 
 export const TeamRecommended: Story = {
-  args: { ...team, description: "For teams with one editor or more", recommended: true },
+  args: { ...team, description: "Plus VAT where it applies", recommended: true },
 };
 
 export const Enterprise: Story = {

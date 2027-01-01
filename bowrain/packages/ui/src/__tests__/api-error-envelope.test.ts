@@ -9,34 +9,34 @@ import { parseAppError } from "../errors/parseAppError";
  * central code → copy map.
  */
 
-const seatsBody = JSON.stringify({
-  current: 2,
-  error: "editor_seats_reached",
-  paid: 1,
-  message: "This change needs 2 editor seats, and the workspace pays for 1.",
+const planBody = JSON.stringify({
+  error: "upgrade_required",
+  feature: "connectors-git",
+  message: "This feature needs the plan Team.",
+  minimum_plan: "team",
   reference: "req-abc-123",
 });
 
 describe("apiErrorFromResponse", () => {
   it("parses the full envelope into structured fields", () => {
-    const err = apiErrorFromResponse(403, seatsBody, "hdr-ref");
+    const err = apiErrorFromResponse(403, planBody, "hdr-ref");
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(403);
-    expect(err.code).toBe("editor_seats_reached");
+    expect(err.code).toBe("upgrade_required");
     // The body's reference wins over the header.
     expect(err.referenceId).toBe("req-abc-123");
-    expect(err.details).toEqual({ current: 2, paid: 1 });
+    expect(err.details).toEqual({ feature: "connectors-git", minimum_plan: "team" });
     // `.message` is the server's human sentence, so even raw `.message`
     // renderings never show JSON.
-    expect(err.message).toBe("This change needs 2 editor seats, and the workspace pays for 1.");
+    expect(err.message).toBe("This feature needs the plan Team.");
   });
 
   it("tolerates a legacy envelope without message/reference", () => {
-    const err = apiErrorFromResponse(403, '{"current":2,"error":"editor_seats_reached","paid":1}');
-    expect(err.code).toBe("editor_seats_reached");
+    const err = apiErrorFromResponse(403, '{"error":"upgrade_required","minimum_plan":"team"}');
+    expect(err.code).toBe("upgrade_required");
     expect(err.referenceId).toBeUndefined();
-    expect(err.details).toEqual({ current: 2, paid: 1 });
-    expect(err.message).toBe("editor_seats_reached");
+    expect(err.details).toEqual({ minimum_plan: "team" });
+    expect(err.message).toBe("upgrade_required");
   });
 
   it("tolerates the reference_id spelling", () => {
@@ -53,32 +53,12 @@ describe("apiErrorFromResponse", () => {
 });
 
 describe("parseAppError(ApiError) — the central code → copy map", () => {
-  it("editor_seats_reached reads as actionable copy with the reference", () => {
-    const parsed = parseAppError(apiErrorFromResponse(403, seatsBody, null));
-    expect(parsed.title).toBe("This workspace pays for 1 editor seat, and this change needs 2");
-    expect(parsed.hint).toMatch(/add a seat on the Billing page/);
+  it("upgrade_required reads as actionable copy with the reference", () => {
+    const parsed = parseAppError(apiErrorFromResponse(403, planBody, null));
+    expect(parsed.title).toBe("This feature is not included in the workspace's current plan");
+    expect(parsed.hint).toBe("Upgrade to the team plan to enable it.");
     expect(parsed.reference).toBe("req-abc-123");
     expect(parsed.status).toBe(403);
-  });
-
-  it("editor_seats_reached without message/reference still maps, pluralized", () => {
-    const parsed = parseAppError(
-      apiErrorFromResponse(403, '{"current":3,"error":"editor_seats_reached","paid":2}'),
-    );
-    expect(parsed.title).toBe("This workspace pays for 2 editor seats, and this change needs 3");
-    expect(parsed.hint).toMatch(/Developer/);
-    expect(parsed.reference).toBeUndefined();
-  });
-
-  it("editor_seats_planned has the planned seats and how to undo the change", () => {
-    const parsed = parseAppError(
-      apiErrorFromResponse(
-        403,
-        '{"current":3,"error":"editor_seats_planned","paid":4,"planned":2}',
-      ),
-    );
-    expect(parsed.title).toBe("A change to 2 editor seats is planned, and this change needs 3");
-    expect(parsed.hint).toMatch(/select Undo change on the Billing page/);
   });
 
   it("upgrade_required names the minimum plan", () => {

@@ -5,21 +5,19 @@ import type {
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
-  EditorSeats,
+  PaidPlan,
   PaymentForm,
   FormLook,
   PaymentFormRequest,
   PaymentOutcome,
-  PlanChangePreview,
-  PlanChoice,
+  PlanPreview,
   Purchase,
   ReviewInvolvement,
   ServerBillingAccount,
   ServerBillingInvoice,
-  ServerEditorSeats,
   ServerPaymentForm,
   ServerPaymentOutcome,
-  ServerPlanChangePreview,
+  ServerPlanPreview,
   ServerPurchase,
   ServerReviewPlan,
   WithdrawalStatus,
@@ -28,15 +26,13 @@ import {
   ROUTES as BOWRAIN_ROUTES,
   billingAccountFromServer,
   billingInvoiceFromServer,
-  editorSeatsFromServer,
   feedQueryString,
   lensFromServer,
   normalizeFeedEntry,
   paymentFormFromServer,
   paymentFormToServer,
   paymentOutcomeFromServer,
-  planChangePreviewFromServer,
-  planChangeToServer,
+  planPreviewFromServer,
   purchaseFromServer,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
@@ -313,7 +309,6 @@ function encodeConceptSegment(id: string): string {
 interface BillingSubscriptionDTO {
   plan: BillingPlan;
   status: BillingStatus;
-  seat_count: number;
   stripe_customer_id?: string;
   stripe_subscription_id?: string;
   current_period_start?: string;
@@ -3397,10 +3392,6 @@ export class RestApiAdapter implements ApiAdapter {
       subscription: {
         plan: raw.subscription?.plan ?? raw.plan,
         status: raw.subscription?.status ?? raw.status,
-        // A workspace always has at least one seat. The synthesized free-plan
-        // subscription the server returns for a workspace with no row carries
-        // seat_count 0, which `??` would happily pass through as "0 seats".
-        seatCount: Math.max(raw.subscription?.seat_count ?? 1, 1),
         currentPeriodStart: raw.subscription?.current_period_start,
         currentPeriodEnd: raw.subscription?.current_period_end,
         cancelAt: raw.subscription?.cancel_at,
@@ -3463,7 +3454,6 @@ export class RestApiAdapter implements ApiAdapter {
     plan: BillingPlan,
     successUrl: string,
     cancelUrl: string,
-    seats: number | undefined,
     startNow: boolean,
   ): Promise<{ url: string }> {
     const { checkout_url } = await this.fetchJSON<{ checkout_url: string }>(
@@ -3472,7 +3462,6 @@ export class RestApiAdapter implements ApiAdapter {
         method: "POST",
         body: JSON.stringify({
           plan,
-          seats,
           success_url: successUrl,
           cancel_url: cancelUrl,
           start_now: startNow,
@@ -3542,12 +3531,6 @@ export class RestApiAdapter implements ApiAdapter {
     return status;
   }
 
-  async billingGetEditors(workspaceSlug: string): Promise<EditorSeats> {
-    return editorSeatsFromServer(
-      await this.fetchJSON<ServerEditorSeats>(`${this.billingEp(workspaceSlug)}/editors`),
-    );
-  }
-
   private postBilling<T>(workspaceSlug: string, path: string, body: object = {}): Promise<T> {
     return this.fetchJSON<T>(`${this.billingEp(workspaceSlug)}/${path}`, {
       method: "POST",
@@ -3565,21 +3548,10 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async billingPreviewChange(
-    workspaceSlug: string,
-    { plan, seats }: PlanChoice,
-  ): Promise<PlanChangePreview> {
-    return planChangePreviewFromServer(
-      await this.postBilling<ServerPlanChangePreview>(workspaceSlug, "preview", { plan, seats }),
+  async billingPreviewPlan(workspaceSlug: string, plan: PaidPlan): Promise<PlanPreview> {
+    return planPreviewFromServer(
+      await this.postBilling<ServerPlanPreview>(workspaceSlug, "preview", { plan }),
     );
-  }
-
-  billingChangePlan(
-    workspaceSlug: string,
-    confirmed: PlanChangePreview,
-    startNow: boolean,
-  ): Promise<PaymentOutcome> {
-    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed, startNow));
   }
 
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome> {

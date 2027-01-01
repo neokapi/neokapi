@@ -10,7 +10,6 @@ import { TooltipProvider } from "@neokapi/ui-primitives";
 import type { ApiAdapter } from "../api/adapter";
 import { apiErrorFromResponse } from "../errors";
 import type { Membership, Workspace } from "../types/api";
-import { editorSeats, plans } from "../stories/billing/billingFixtures";
 
 const members: Membership[] = [
   { user_id: "u1", workspace_id: "w", role: "owner", user: { id: "u1", name: "Ada Lovelace" } },
@@ -29,8 +28,6 @@ function renderMembers(role: Workspace["role"], over: Partial<ApiAdapter> = {}) 
       owner: to,
       former_owner_role: "member" as const,
     })),
-    billingGetEditors: vi.fn(async () => editorSeats(1, { paidSeats: 1 })),
-    billingGetPlans: vi.fn(async () => plans),
     getWorkspacePermissions: vi.fn(async () => ({
       permissions: [],
       languages: [],
@@ -76,22 +73,6 @@ describe("WorkspaceMembers", () => {
     expect(api.listMembers).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the price of a role that takes an editor seat", async () => {
-    const api = renderMembers("owner");
-    await row("Sam Okafor");
-    await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
-    const role = screen.getByRole("combobox", { name: "Role of Sam Okafor" });
-    expect(role).toHaveTextContent(/^Member$/);
-    await userEvent.click(role);
-    const price = "Takes an editor seat, $20 a month plus VAT";
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      `Owner${price}`,
-      `Admin${price}`,
-      "Member",
-      "Viewer",
-    ]);
-  });
-
   it("keeps the only owner", async () => {
     renderMembers("owner");
     await row("Ada Lovelace");
@@ -99,27 +80,24 @@ describe("WorkspaceMembers", () => {
     expect(screen.queryByRole("combobox", { name: "Role of Ada Lovelace" })).toBeNull();
   });
 
-  it("changes roles in a workspace with too many editors, and reads its state again", async () => {
-    const api = renderMembers("owner", {
-      billingGetEditors: vi.fn(async () => editorSeats(2)),
-      getWorkspacePermissions: vi.fn(async () => ({
-        permissions: [],
-        languages: [],
-        suggests_voices: false,
-        read_only: { reason: "too_many_editors" as const, message: "", editors: 2, seats: 1 },
-      })),
-    });
+  it("reads what the reader may do again after a change of a role", async () => {
+    const api = renderMembers("owner");
     await row("Sam Okafor");
     await waitFor(() => expect(api.getWorkspacePermissions).toHaveBeenCalledOnce());
     await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
-    await userEvent.click(screen.getByRole("option", { name: /^Viewer/ }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Owner",
+      "Admin",
+      "Member",
+      "Viewer",
+    ]);
+    await userEvent.click(screen.getByRole("option", { name: "Viewer" }));
     await waitFor(() => expect(api.getWorkspacePermissions).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   describe("in a read-only workspace, where a role cannot be changed", () => {
     const readOnly = {
-      billingGetEditors: vi.fn(async () => editorSeats(1)),
       getWorkspacePermissions: vi.fn(async () => ({
         permissions: [],
         languages: [],
@@ -198,10 +176,8 @@ describe("WorkspaceMembers", () => {
     });
   });
 
-  it("makes a second owner on Team, with their seat", async () => {
-    const api = renderMembers("owner", {
-      billingGetEditors: vi.fn(async () => editorSeats(1, { paidSeats: 2 })),
-    });
+  it("makes a second owner", async () => {
+    const api = renderMembers("owner");
     await row("Sam Okafor");
     await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
     await userEvent.click(screen.getByRole("option", { name: /^Owner/ }));

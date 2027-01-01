@@ -56,7 +56,7 @@ func (s *PgBillingStore) OfferTrial(ctx context.Context, userID, workspaceID str
 			return err
 		}
 		return startRecord(ctx, tx, &Subscription{
-			WorkspaceID: workspaceID, Plan: PlanNone, Status: StatusTrialOffered, SeatCount: MinSeats,
+			WorkspaceID: workspaceID, Plan: PlanNone, Status: StatusTrialOffered,
 		}, 0)
 	})
 	if errors.Is(err, errHasRecord) {
@@ -124,10 +124,10 @@ var errHasRecord = errors.New("the workspace has a billing record")
 func startRecord(ctx context.Context, tx *sql.Tx, sub *Subscription, credits int64) error {
 	created, err := changes(ctx, tx,
 		`INSERT INTO subscriptions
-			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
+			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status,
 			 current_period_start, current_period_end, trial_ends_at, created_at, updated_at)
-		 VALUES ($1, $2, '', '', $3, $4, $5, $6, $6, $7, $8, $8) ON CONFLICT DO NOTHING`,
-		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, sub.SeatCount, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
+		 VALUES ($1, $2, '', '', $3, $4, $5, $5, $6, $7, $7) ON CONFLICT DO NOTHING`,
+		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
 	if err != nil {
 		return err
 	}

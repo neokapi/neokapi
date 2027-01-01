@@ -20,32 +20,29 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 beforeEach(() => {
   role = "owner";
-  search = { seats: 2 };
+  search = { plan: "team" };
   navigate.mockClear();
 });
 
 const plans = {
-  plans: [
-    { id: "team", name: "Team", per_seat: true, purchasable: true, min_seats: 1, features: [] },
-  ],
-  credit_pack: { credits: 500_000, purchasable: true, price: { amount: 500, currency: "usd" } },
+  plans: [{ id: "team", name: "Team", purchasable: true, features: [] }],
+  credit_pack: { credits: 1_000_000, purchasable: true, price: { amount: 1500, currency: "usd" } },
   publishable_key: "pk_test_1",
 };
 
 const overview = {
-  subscription: { plan: "team", status: "trial_offered", seatCount: 1 },
+  subscription: { plan: "team", status: "trial_offered" },
   spendableCredits: 0,
   readOnly: false,
 };
 
 const preview = {
   plan: "team",
-  seats: 2,
   currency: "usd",
-  amount: 4000,
+  amount: 4900,
   dueNow: 0,
   creditsNow: 200_000,
-  monthlyCredits: 6_000_000,
+  monthlyCredits: 2_000_000,
   trialEndsAt: "2027-01-24T09:00:00Z",
 };
 
@@ -55,7 +52,7 @@ function show(answers: Answers = {}, platform: PlatformAdapter = webPlatform()) 
   const calls = {
     billingGetPlans: vi.fn(async () => plans),
     billingGetOverview: vi.fn(async () => overview),
-    billingPreviewChange: vi.fn(async () => preview),
+    billingPreviewPlan: vi.fn(async () => preview),
     billingOpenPayment: vi.fn(() => new Promise(() => {})),
     ...answers,
   };
@@ -87,16 +84,16 @@ async function ledToBilling() {
 }
 
 describe("the route of the payment page", () => {
-  it("shows the price of the seats in the address and opens the form for them", async () => {
-    const { user, billingPreviewChange, billingOpenPayment } = show();
+  it("shows the price of the plan in the address and opens the form for it", async () => {
+    const { user, billingPreviewPlan, billingOpenPayment } = show();
     expect(await screen.findByRole("heading", { name: "Start your trial" })).toBeVisible();
     expect(document.title).toBe("Start your trial · Bowrain");
-    expect(billingPreviewChange).toHaveBeenCalledWith("acme", { plan: "team", seats: 2 });
+    expect(billingPreviewPlan).toHaveBeenCalledWith("acme", "team");
     await user.click(screen.getByRole("checkbox", { name: /^Start right away/ }));
     await waitFor(() =>
       expect(billingOpenPayment).toHaveBeenCalledExactlyOnceWith(
         "acme",
-        { kind: "plan", plan: "team", seats: 2 },
+        { kind: "plan", plan: "team" },
         `${window.location.origin}/acme/settings/billing?payment={CHECKOUT_SESSION_ID}`,
         true,
         expect.objectContaining({ language: "en" }),
@@ -106,9 +103,9 @@ describe("the route of the payment page", () => {
 
   it("sells a credit pack without a preview", async () => {
     search = {};
-    const { billingPreviewChange } = show();
+    const { billingPreviewPlan } = show();
     expect(await screen.findByRole("heading", { name: "Buy credits" })).toBeVisible();
-    expect(billingPreviewChange).not.toHaveBeenCalled();
+    expect(billingPreviewPlan).not.toHaveBeenCalled();
   });
 
   it("leads back to Billing", async () => {
@@ -121,11 +118,11 @@ describe("the route of the payment page", () => {
   });
 
   it("shows why the price could not be read, and reads it again", async () => {
-    const billingPreviewChange = vi
+    const billingPreviewPlan = vi
       .fn()
       .mockRejectedValueOnce(new Error("Bad gateway"))
       .mockResolvedValueOnce(preview);
-    const { user } = show({ billingPreviewChange });
+    const { user } = show({ billingPreviewPlan });
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Start your trial" })).toBeVisible();
   });
@@ -156,9 +153,9 @@ describe("the route of the payment page", () => {
     const asked = Object.fromEntries(
       Object.entries(answers).map(([name, answer]) => [name, vi.fn(async () => answer)]),
     );
-    const { billingPreviewChange } = show(asked);
+    const { billingPreviewPlan } = show(asked);
     await ledToBilling();
-    expect(billingPreviewChange).not.toHaveBeenCalled();
+    expect(billingPreviewPlan).not.toHaveBeenCalled();
   });
 
   it("sells no credits to a workspace that is read-only", async () => {
@@ -169,11 +166,10 @@ describe("the route of the payment page", () => {
 });
 
 describe("the address", () => {
-  it("has a whole number of seats", () => {
-    expect(paySearch({ seats: 3 })).toEqual({ seats: 3 });
-    expect(paySearch({ seats: "3" })).toEqual({ seats: 3 });
-    for (const seats of [0, -1, 1.5, "x", undefined]) {
-      expect(paySearch({ seats })).toEqual({ seats: undefined });
+  it("has only a plan that is sold here", () => {
+    expect(paySearch({ plan: "team" })).toEqual({ plan: "team" });
+    for (const plan of ["enterprise", "free", 1, "", undefined]) {
+      expect(paySearch({ plan })).toEqual({ plan: undefined });
     }
   });
 

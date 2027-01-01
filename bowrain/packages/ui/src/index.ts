@@ -1154,8 +1154,6 @@ export {
   PaymentPage,
   boughtWith,
   orderTitle,
-  editorSeatsKey,
-  useSeatPrice,
   formatCredits,
   formatDay,
   formatMoney,

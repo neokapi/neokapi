@@ -26,7 +26,7 @@ func testAccount(t *testing.T) (*stripetest.Server, *stripe.Client) {
 }
 
 // savedPortal is a default configuration as an account can have it: a customer can
-// change the seats, and pause.
+// change the quantity, and pause.
 func savedPortal(srv *stripetest.Server) string {
 	return srv.Create("billing_portal/configurations", stripetest.Object{
 		"object": "billing_portal.configuration", "active": true, "is_default": true,
@@ -57,7 +57,7 @@ func TestProvision_SetsThePortal(t *testing.T) {
 	assert.Equal(t, stripetest.Object{"enabled": true, "mode": "at_period_end"}, features["subscription_cancel"])
 	assert.Equal(t, stripetest.Object{"enabled": false}, features["subscription_pause"])
 
-	assert.Equal(t, false, features["subscription_update"].(stripetest.Object)["enabled"], "seats change only in Bowrain")
+	assert.Equal(t, false, features["subscription_update"].(stripetest.Object)["enabled"], "a workspace has one subscription, without a quantity")
 }
 
 // Stripe sells only a product with a code for its VAT, and adds the VAT to a price
@@ -87,13 +87,13 @@ func TestProvision_RepairsNamesAndMetadata(t *testing.T) {
 	savedPortal(srv)
 	team := srv.Create("products", stripetest.Object{"active": true, "name": "Bowrain Team", "tax_code": taxCode, "metadata": stripetest.Object{"bowrain_type": "team"}})
 	pack := srv.Create("products", stripetest.Object{"active": true, "name": "Bowrain Credits 200K", "tax_code": taxCode, "metadata": stripetest.Object{"bowrain_type": "credit_pack"}})
-	srv.Create("prices", stripetest.Object{"id": "price_pack", "lookup_key": creditPackLookupKey, "active": true, "unit_amount": 500, "tax_behavior": "exclusive", "metadata": stripetest.Object{"bowrain_credits": "200000", "note": "kept"}})
+	srv.Create("prices", stripetest.Object{"id": "price_pack", "lookup_key": creditPackLookupKey, "active": true, "unit_amount": 1500, "tax_behavior": "exclusive", "metadata": stripetest.Object{"bowrain_credits": "200000", "note": "kept"}})
 
 	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
 
-	assert.Equal(t, stripetest.Object{"bowrain_credits": "500000", "note": "kept"}, srv.Get("price_pack")["metadata"])
+	assert.Equal(t, stripetest.Object{"bowrain_credits": "1000000", "note": "kept"}, srv.Get("price_pack")["metadata"])
 	assert.Equal(t, "Bowrain Team", srv.Get(team)["name"])
-	assert.Equal(t, "Bowrain Credits 500K", srv.Get(pack)["name"])
+	assert.Equal(t, "Bowrain Credits 1M", srv.Get(pack)["name"])
 	assert.Equal(t, taxCode, srv.Get(pack)["tax_code"])
 }
 

@@ -15,7 +15,7 @@ export const COMPANY = {
 };
 
 /** The date of the texts. Change it with every change of terms.md or privacy.md. */
-export const VERSION = "1 January 2027";
+export const VERSION = "2 January 2027";
 
 /** What a business that paid less can claim at most. See section 15 of the terms. */
 export const LIABILITY_FLOOR = "$100";

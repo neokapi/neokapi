@@ -39,8 +39,8 @@ afterEach(() => {
 
 type Answers = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
-const overviewOf = (plan: string, seats: number, bought: boolean) => ({
-  subscription: { plan, status: "active", seatCount: seats },
+const overviewOf = (plan: string, bought: boolean) => ({
+  subscription: { plan, status: "active" },
   credits: {
     creditsTotal: 0,
     creditsUsed: 0,
@@ -61,29 +61,24 @@ const plansOf = (more: object = {}, purchasable = true) => ({
       monthly_credits: 1,
       max_markets: 1,
       max_brands: 1,
-      per_seat: true,
       current: false,
       purchasable,
-      price: { amount: 2000, currency: "usd" },
+      price: { amount: 4900, currency: "usd" },
     },
   ],
-  credit_pack: { credits: 500_000, purchasable },
+  credit_pack: { credits: 1_000_000, purchasable },
   ...more,
 });
 
-const paid = (seats: number, more: Partial<PaidSubscription> = {}) => ({
-  plan: "team" as const,
-  status: "active" as const,
-  seats,
-  amount: 2000 * seats,
+const paid = (more: Partial<PaidSubscription> = {}): PaidSubscription => ({
+  plan: "team",
+  status: "active",
+  amount: 4900,
   currency: "usd",
   ...more,
 });
 
-const accountOf = (subscription?: PaidSubscription): BillingAccount => ({
-  subscription,
-  editors: 1,
-});
+const accountOf = (subscription?: PaidSubscription): BillingAccount => ({ subscription });
 
 /** The Billing page with an API that has only the answers in `more`, and no purchases. */
 function openPage(more: Answers, platform: PlatformAdapter = webPlatform()) {
@@ -117,29 +112,27 @@ function openPage(more: Answers, platform: PlatformAdapter = webPlatform()) {
   return calls;
 }
 
-/** The billing page of a workspace on Team, with `seats` bought through Stripe or given. */
-function open(seats: number, bought: boolean) {
+/** The billing page of a workspace on Team, which was bought through Stripe or given. */
+function open(bought: boolean) {
   return openPage({
-    billingGetOverview: async () => overviewOf("team", seats, bought),
+    billingGetOverview: async () => overviewOf("team", bought),
     billingGetPlans: async () => plansOf({}, false),
-    billingGetAccount: async () => accountOf(bought ? paid(seats) : undefined),
+    billingGetAccount: async () => accountOf(bought ? paid() : undefined),
     billingGetInvoices: async () => [],
   });
 }
 
-describe("the seats on the billing page", () => {
-  it.each([
-    [1, "1 of 1 taken"],
-    [3, "1 of 3 taken"],
-  ])("shows the %i paid on Team", async (seats, text) => {
-    open(seats, true);
-    expect(await screen.findByText(text)).toBeTruthy();
+describe("the plan on the billing page", () => {
+  it("has the price for the whole workspace", async () => {
+    open(true);
+    expect(await screen.findByText("$49 a month plus VAT")).toBeTruthy();
+    expect(screen.getByText("Everyone in the workspace is included.")).toBeTruthy();
   });
 
-  it("shows no number on Team that was given", async () => {
-    open(1, false);
+  it("has no price on Team that was given", async () => {
+    open(false);
     await screen.findByText("Your plan");
-    expect(screen.queryByText(/editor seat|taken/i)).toBeNull();
+    expect(screen.queryByText("Price")).toBeNull();
   });
 
   // A payment that was started and left stores the customer in Stripe.
@@ -147,7 +140,7 @@ describe("the seats on the billing page", () => {
     ["with a subscription", true],
     ["with a customer only", false],
   ])("shows the subscription at Stripe %s: %s", async (_, bought) => {
-    open(1, bought);
+    open(bought);
     await screen.findByText("Your plan");
     expect(screen.queryByRole("button", { name: "Manage at Stripe" }) !== null).toBe(bought);
   });
@@ -156,9 +149,9 @@ describe("the seats on the billing page", () => {
 describe("the usage on the billing page", () => {
   const withLedger = (net: Record<string, number>) =>
     openPage({
-      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetOverview: async () => overviewOf("team", true),
       billingGetPlans: async () => plansOf(),
-      billingGetAccount: async () => accountOf(paid(1)),
+      billingGetAccount: async () => accountOf(paid()),
       billingGetInvoices: async () => [],
       billingGetLedgerPage: async () => ({
         entries: [],
@@ -188,38 +181,22 @@ describe("the usage on the billing page", () => {
 });
 
 describe("a payment on the billing page", () => {
-  it("shows the new plan when Stripe reports the payment after a few seconds", async () => {
+  it("waits for the payment when Stripe reports the payment after a few seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     search = { payment: "cs_1" };
-    const waiting = {
-      plan: "team" as const,
-      seats: 2,
-      amount: 4000,
-      expiresAt: "2027-01-17T00:00:00Z",
-    };
-    const accounts = [
-      accountOf(paid(1, { waiting })),
-      accountOf(paid(1, { waiting })),
-      accountOf(paid(2)),
-    ];
-    let seats = 1;
+    const open = accountOf(paid({ openInvoice: { amount: 6125 } }));
+    const accounts = [open, open, accountOf(paid())];
     const calls = openPage({
-      billingGetOverview: async () => overviewOf("team", seats, true),
+      billingGetOverview: async () => overviewOf("team", true),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
       billingGetInvoices: async () => [],
-      billingGetAccount: async () => {
-        const next = accounts.length > 1 ? accounts.shift() : accounts[0];
-        seats = next?.subscription?.seats ?? seats;
-        return next;
-      },
+      billingGetAccount: async () => (accounts.length > 1 ? accounts.shift() : accounts[0]),
       billingFinishPayment: async () => ({ status: "processing" }),
     });
     await vi.waitFor(() => expect(calls).toContain("billingFinishPayment"));
     await vi.advanceTimersByTimeAsync(5000);
-    await waitFor(() =>
-      expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveProperty("value", "2"),
-    );
-    expect(screen.getByText("Your purchase is complete")).toBeTruthy();
+    expect(await screen.findByText("Your purchase is complete")).toBeTruthy();
+    expect(screen.queryByTestId("payment-failed")).toBeNull();
     expect(calls.filter((c) => c === "billingFinishPayment")).toHaveLength(1);
   });
 
@@ -238,7 +215,7 @@ describe("a payment on the billing page", () => {
       throw new Error("Stripe is not available");
     });
     openPage({
-      billingGetOverview: async () => overviewOf("team", 1, false),
+      billingGetOverview: async () => overviewOf("team", false),
       billingGetPlans: async () => plansOf(),
       billingGetAccount: async () => accountOf(),
       billingGetInvoices: async () => [],
@@ -258,53 +235,6 @@ describe("a payment on the billing page", () => {
   });
 });
 
-describe("the editors on the billing page", () => {
-  const seats = {
-    editors: [{ userId: "u1", name: "Ada", role: "owner", projects: [] }],
-    trial: false,
-    roles: ["owner", "admin"],
-  };
-
-  it("are listed for every member", async () => {
-    role = "member";
-    openPage({
-      billingGetOverview: async () => overviewOf("team", 3, true),
-      billingGetPlans: async () => plansOf(),
-      billingGetEditors: async () => seats,
-    });
-    expect((await screen.findByTestId("editor-list")).textContent).toContain("Ada");
-  });
-
-  it("lead to the members, where the owner changes a role", async () => {
-    openPage({
-      billingGetOverview: async () => overviewOf("team", 3, true),
-      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-      billingGetAccount: async () => ({ ...accountOf(paid(3)), editors: 3 }),
-      billingGetInvoices: async () => [],
-      billingGetEditors: async () => seats,
-    });
-    await userEvent.click(await screen.findByRole("button", { name: "Open People" }));
-    expect(navigate).toHaveBeenCalledWith({
-      to: "/$workspace/settings/people",
-      params: { workspace: "acme" },
-    });
-  });
-
-  it("are read again after a change of the plan", async () => {
-    search = { payment: "cs_1" };
-    const calls = openPage({
-      billingGetOverview: async () => overviewOf("team", 2, true),
-      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-      billingGetAccount: async () => accountOf(paid(2)),
-      billingGetInvoices: async () => [],
-      billingGetEditors: async () => seats,
-      billingFinishPayment: async () => ({ status: "done" }),
-    });
-    await screen.findByText("Your purchase is complete");
-    expect(calls.filter((c) => c === "billingGetEditors")).toHaveLength(2);
-  });
-});
-
 describe("the card", () => {
   it("is entered in the page, and a bank leads back to that form", async () => {
     const user = userEvent.setup();
@@ -312,9 +242,9 @@ describe("the card", () => {
       throw new Error("Stripe is not available");
     });
     openPage({
-      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetOverview: async () => overviewOf("team", true),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-      billingGetAccount: async () => accountOf(paid(1)),
+      billingGetAccount: async () => accountOf(paid()),
       billingGetInvoices: async () => [],
       billingOpenPayment: openForm,
     });
@@ -333,9 +263,9 @@ describe("the card", () => {
     search = { card: "cs_2" };
     const finish = vi.fn(async () => ({ status: "done" as const }));
     openPage({
-      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetOverview: async () => overviewOf("team", true),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-      billingGetAccount: async () => accountOf(paid(1)),
+      billingGetAccount: async () => accountOf(paid()),
       billingGetInvoices: async () => [],
       billingFinishPayment: finish,
     });
@@ -353,9 +283,9 @@ describe("a withdrawal", () => {
       return "done" as const;
     });
     openPage({
-      billingGetOverview: async () => overviewOf(bought ? "team" : "free", 1, bought),
+      billingGetOverview: async () => overviewOf(bought ? "team" : "free", bought),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-      billingGetAccount: async () => accountOf(bought ? paid(1) : undefined),
+      billingGetAccount: async () => accountOf(bought ? paid() : undefined),
       billingGetInvoices: async () => [],
       billingGetPurchases: async () =>
         bought
@@ -365,9 +295,8 @@ describe("a withdrawal", () => {
                 kind: "plan",
                 boughtAt: "2027-01-28T09:00:00Z",
                 withdrawUntil: "2027-02-11T00:00:00",
-                seats: 1,
                 credits: 0,
-                amount: 2500,
+                amount: 6125,
                 currency: "usd",
               },
             ]
@@ -387,7 +316,7 @@ describe("who changes the plan", () => {
   it("a member who is not the owner reads no payment details", async () => {
     role = "member";
     const calls = openPage({
-      billingGetOverview: async () => overviewOf("team", 3, true),
+      billingGetOverview: async () => overviewOf("team", true),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
     });
     expect(await screen.findByText("The workspace owner manages the plan")).toBeTruthy();
@@ -401,9 +330,9 @@ describe("who changes the plan", () => {
     const openExternal = vi.fn();
     openPage(
       {
-        billingGetOverview: async () => overviewOf("team", 1, true),
+        billingGetOverview: async () => overviewOf("team", true),
         billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-        billingGetAccount: async () => accountOf(paid(1)),
+        billingGetAccount: async () => accountOf(paid()),
         billingGetInvoices: async () => [],
       },
       {
@@ -420,7 +349,7 @@ describe("who changes the plan", () => {
 
   it("the owner keeps the page when the payment details cannot be read", async () => {
     openPage({
-      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetOverview: async () => overviewOf("team", true),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
       billingGetInvoices: async () => [],
     });

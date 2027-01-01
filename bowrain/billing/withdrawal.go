@@ -10,8 +10,6 @@ import (
 
 // Withdrawal is what a customer gets back for a purchase.
 type Withdrawal struct {
-	// Seats is the number of seats of a subscription, or the number that was added.
-	Seats int
 	// Paid is what the customer paid for the purchase and has not got back, with its VAT,
 	// in the smallest unit of Currency. Amount is the part of it that they get back.
 	Paid, Amount int64
@@ -23,29 +21,22 @@ type Withdrawal struct {
 	TrialEnds time.Time
 	// Nothing is true when there is nothing left to end or to pay back.
 	Nothing bool
-	// Waits is true while a renewal with the added seats is not paid, or its credits are
-	// not added. The customer gets their part of it back after that.
-	Waits bool
 
 	// parts is what the customer paid for the purchase, and refunds what is still to be
 	// paid back of it.
 	parts   []paidPart
 	refunds []refund
-	// open is whether the subscription still has what was bought, and remove how many of
-	// the added seats.
-	open   bool
-	remove int
-	// created is the time of the invoice of added seats, and newest that of the last
-	// invoice of the subscription.
-	created, newest int64
+	// open is whether the subscription has not ended.
+	open bool
 }
 
-// paidPart is an amount for a purchase in one invoice, or in the payment of a credit
-// pack, with the credits that it gave.
+// paidPart is what the customer paid in one invoice, or for a credit pack.
 type paidPart struct {
+	// id is the invoice, or the Checkout session of a credit pack. It is the reference of
+	// the credits that the payment gave.
+	id       string
 	payments []payment
 	amount   int64
-	credits  PaymentCredits
 }
 
 type payment struct {
@@ -53,9 +44,9 @@ type payment struct {
 	paid   int64
 }
 
-// partOf returns an amount of a paid invoice.
-func partOf(inv *stripe.Invoice, amount, credits int64) paidPart {
-	part := paidPart{amount: amount, credits: PaymentCredits{Payment: inv.ID, Credits: credits}}
+// partOf returns what the customer paid for an invoice.
+func partOf(inv *stripe.Invoice) paidPart {
+	part := paidPart{id: inv.ID, amount: inv.AmountPaid}
 	if inv.Payments == nil {
 		return part
 	}
@@ -84,12 +75,12 @@ func (c *StripeClient) WithdrawalOf(ctx context.Context, store PurchaseStore, p 
 	if err != nil {
 		return w, err
 	}
-	uses, err := store.UnusedCredits(ctx, p, w.credits())
+	uses, err := store.UnusedCredits(ctx, p, w.payments())
 	if err != nil {
 		return w, err
 	}
 	for _, part := range w.parts {
-		if err := c.giveBack(ctx, &w, p, part, uses[part.credits.Payment]); err != nil {
+		if err := c.giveBack(ctx, &w, p, part, uses[part.id]); err != nil {
 			return w, err
 		}
 	}
@@ -98,11 +89,11 @@ func (c *StripeClient) WithdrawalOf(ctx context.Context, store PurchaseStore, p 
 	return w, nil
 }
 
-// credits returns the credits that the payments for a purchase gave.
-func (w Withdrawal) credits() []PaymentCredits {
-	out := make([]PaymentCredits, len(w.parts))
+// payments returns the references of the credits that the payments for a purchase gave.
+func (w Withdrawal) payments() []string {
+	out := make([]string, len(w.parts))
 	for i, part := range w.parts {
-		out[i] = part.credits
+		out[i] = part.id
 	}
 	return out
 }
@@ -128,8 +119,6 @@ func (c *StripeClient) purchased(ctx context.Context, p Purchase) (Withdrawal, e
 	switch p.Kind {
 	case PurchaseTrial, PurchasePlan:
 		return c.purchasedSubscription(ctx, p)
-	case PurchaseSeats:
-		return c.purchasedSeats(ctx, p)
 	case PurchaseCredits:
 		return c.purchasedCredits(ctx, p)
 	}
@@ -145,90 +134,21 @@ func (c *StripeClient) purchasedSubscription(ctx context.Context, p Purchase) (w
 	if err != nil {
 		return w, fmt.Errorf("read stripe subscription: %w", err)
 	}
-	state := stripeSubscription(sub)
-	w = Withdrawal{Seats: state.Seats, Currency: string(sub.Currency), open: !state.Finished()}
+	w = Withdrawal{Currency: string(sub.Currency), open: !stripeSubscription(sub).Finished()}
 	if sub.TrialEnd > 0 {
 		w.TrialEnds = time.Unix(sub.TrialEnd, 0).UTC()
 	}
-	invoices, err := c.invoicesSince(ctx, p.SubscriptionID, time.Time{})
+	invoices, err := c.invoicesOf(ctx, p.SubscriptionID)
 	if err != nil {
 		return w, err
 	}
 	for _, inv := range invoices {
 		// Stripe stops to collect the ones that are not paid when the subscription ends.
 		if inv.Status == stripe.InvoiceStatusPaid {
-			w.parts = append(w.parts, partOf(inv, inv.AmountPaid, 0))
+			w.parts = append(w.parts, partOf(inv))
 		}
 	}
 	return w, nil
-}
-
-// purchasedSeats has the payment for added seats, and their part of each renewal after it.
-func (c *StripeClient) purchasedSeats(ctx context.Context, p Purchase) (w Withdrawal, err error) {
-	params := &stripe.InvoiceRetrieveParams{}
-	params.AddExpand("payments")
-	inv, err := c.sc.V1Invoices.Retrieve(ctx, p.ID, params)
-	if err != nil {
-		return w, fmt.Errorf("read the invoice of added seats: %w", err)
-	}
-	sub, err := c.sc.V1Subscriptions.Retrieve(ctx, p.SubscriptionID, nil)
-	if missingInStripe(err) {
-		return w, ErrNoStripeSubscription
-	}
-	if err != nil {
-		return w, fmt.Errorf("read stripe subscription: %w", err)
-	}
-	before, after := seatsOfChange(inv.Lines)
-	w = Withdrawal{Seats: max(after-before, 0), Currency: string(inv.Currency), created: inv.Created, newest: inv.Created}
-	w.remove = w.Seats
-	w.parts = []paidPart{partOf(inv, inv.AmountPaid, 0)}
-	_, removed := parseRemovedSeats(sub.Metadata[p.ID])
-	ended := stripeSubscription(sub).Finished()
-	later, err := c.invoicesSince(ctx, p.SubscriptionID, time.Unix(inv.Created, 0))
-	if err != nil {
-		return w, err
-	}
-	if len(later) > 0 {
-		w.newest = later[0].Created
-	}
-	latest := true
-	for _, r := range later {
-		if r.BillingReason != stripe.InvoiceBillingReasonSubscriptionCycle {
-			continue
-		}
-		// A renewal with fewer seats has only some of the added ones, or none.
-		_, all := seatsOfChange(r.Lines)
-		added := max(min(w.Seats, all-(before-removedBetween(sub.Metadata, inv.Created, r.Created))), 0)
-		if latest {
-			w.remove, latest = added, false
-		}
-		if added == 0 {
-			continue
-		}
-		if r.Status != stripe.InvoiceStatusPaid {
-			unpaid := r.Status == stripe.InvoiceStatusDraft || r.Status == stripe.InvoiceStatusOpen
-			w.Waits = w.Waits || unpaid && !ended
-			continue
-		}
-		part := (r.AmountPaid*int64(added) + int64(all) - 1) / int64(all)
-		w.parts = append(w.parts, partOf(r, part, TeamCreditsPerEditor*int64(added)))
-	}
-	w.open = w.remove > 0 && !removed && !ended
-	return w, nil
-}
-
-// removedBetween returns how many seats a renewal lacks because the customer withdrew
-// from an earlier purchase of seats, after the purchase at the time bought. An earlier
-// removal is in the number of seats before that purchase already, and a later one is not
-// in the renewal.
-func removedBetween(metadata map[string]string, bought, renewed int64) int {
-	seats := 0
-	for _, value := range metadata {
-		if r, ok := parseRemovedSeats(value); ok && r.created < bought && r.after >= bought && r.after < renewed {
-			seats += r.seats
-		}
-	}
-	return seats
 }
 
 // purchasedCredits has the payment of a credit pack.
@@ -240,34 +160,16 @@ func (c *StripeClient) purchasedCredits(ctx context.Context, p Purchase) (Withdr
 	w := Withdrawal{Currency: string(sess.Currency)}
 	if sess.PaymentIntent != nil {
 		w.parts = []paidPart{{
+			id:       p.ID,
 			payments: []payment{{sess.PaymentIntent.ID, sess.AmountTotal}},
 			amount:   sess.AmountTotal,
-			credits:  PaymentCredits{Payment: p.ID},
 		}}
 	}
 	return w, nil
 }
 
-// seatsOfChange returns the number of seats before and after an invoice. The invoice of
-// a change takes back the seats from before in a line below zero. The one of a whole
-// period has no such line.
-func seatsOfChange(lines *stripe.InvoiceLineItemList) (before, after int) {
-	if lines == nil {
-		return 0, 0
-	}
-	for _, line := range lines.Data {
-		if line.Amount < 0 {
-			before = int(line.Quantity)
-		} else {
-			after = int(line.Quantity)
-		}
-	}
-	return before, after
-}
-
-// invoicesSince returns the invoices of a subscription after a time with their payments,
-// from the newest.
-func (c *StripeClient) invoicesSince(ctx context.Context, subscriptionID string, after time.Time) ([]*stripe.Invoice, error) {
+// invoicesOf returns the invoices of a subscription with their payments, from the newest.
+func (c *StripeClient) invoicesOf(ctx context.Context, subscriptionID string) ([]*stripe.Invoice, error) {
 	params := &stripe.InvoiceListParams{Subscription: stripe.String(subscriptionID)}
 	params.Limit = stripe.Int64(100)
 	params.AddExpand("data.payments")
@@ -275,9 +177,6 @@ func (c *StripeClient) invoicesSince(ctx context.Context, subscriptionID string,
 	for inv, err := range c.sc.V1Invoices.List(ctx, params).All(ctx) {
 		if err != nil {
 			return nil, fmt.Errorf("list the invoices of a subscription: %w", err)
-		}
-		if !time.Unix(inv.Created, 0).After(after) {
-			break
 		}
 		out = append(out, inv)
 	}
@@ -344,9 +243,9 @@ func (c *StripeClient) refundsOf(ctx context.Context, paymentIntent, purchase st
 	return all, own, nil
 }
 
-// Withdraw carries out the withdrawal from a purchase: it ends the subscription, or
-// removes the added seats, takes back the unused credits, and pays the customer back. It
-// can run again after an error, and then makes only what is missing.
+// Withdraw carries out the withdrawal from a purchase: it ends the subscription, takes
+// back the unused credits, and pays the customer back. It can run again after an error,
+// and then makes only what is missing.
 //
 // The credits come before the money. What is stored about them sets the amount, so it is
 // the same after an error, and credits that were paid back cannot be used.
@@ -357,26 +256,17 @@ func (c *StripeClient) Withdraw(ctx context.Context, store PurchaseStore, p Purc
 	if err != nil {
 		return Withdrawal{}, err
 	}
-	switch p.Kind {
-	case PurchaseTrial, PurchasePlan:
-		err = c.endNow(ctx, p.SubscriptionID)
-	case PurchaseSeats:
-		err = c.removeSeats(ctx, p, w)
+	if p.SubscriptionID != "" {
+		if err := c.endNow(ctx, p.SubscriptionID); err != nil {
+			return Withdrawal{}, err
+		}
 	}
-	if err != nil {
-		return Withdrawal{}, err
-	}
-	uses, err := store.TakeBackCredits(ctx, p, w.credits())
+	uses, err := store.TakeBackCredits(ctx, p, w.payments())
 	if err != nil {
 		return Withdrawal{}, err
 	}
 	for _, part := range w.parts {
-		use, known := uses[part.credits.Payment]
-		if !known && part.credits.Credits > 0 {
-			w.Waits = true
-			continue
-		}
-		if err := c.giveBack(ctx, &w, p, part, use); err != nil {
+		if err := c.giveBack(ctx, &w, p, part, uses[part.id]); err != nil {
 			return Withdrawal{}, err
 		}
 	}
@@ -402,75 +292,15 @@ func (c *StripeClient) endNow(ctx context.Context, subscriptionID string) error 
 	if err != nil {
 		return err
 	}
-	if stripeSubscription(sub).Finished() {
+	state := stripeSubscription(sub)
+	if state.Finished() {
 		return nil
 	}
-	if err := c.undoChange(ctx, sub); err != nil {
+	if err := c.releaseSchedule(ctx, state); err != nil {
 		return err
 	}
 	if _, err := c.sc.V1Subscriptions.Cancel(ctx, subscriptionID, nil); err != nil {
 		return fmt.Errorf("end the subscription: %w", err)
 	}
 	return nil
-}
-
-// removedSeats is the value for a withdrawn purchase of seats in the metadata of its
-// subscription: how many seats were removed, how many were planned for the end of the
-// period, the time of the purchase, and that of the last invoice before the removal.
-type removedSeats struct {
-	seats, planned int
-	created, after int64
-}
-
-func (r removedSeats) String() string {
-	return fmt.Sprintf("removed=%d planned=%d created=%d after=%d", r.seats, r.planned, r.created, r.after)
-}
-
-func parseRemovedSeats(value string) (r removedSeats, ok bool) {
-	_, err := fmt.Sscanf(value, "removed=%d planned=%d created=%d after=%d", &r.seats, &r.planned, &r.created, &r.after)
-	return r, err == nil
-}
-
-// removeSeats takes added seats off a subscription at once, without a proration, because
-// their payment is refunded. A smaller number of seats that is planned for the end of the
-// period stays planned.
-//
-// The same request stores the purchase in the metadata of the subscription
-// (removedSeats). So a second attempt removes no seats again.
-func (c *StripeClient) removeSeats(ctx context.Context, p Purchase, w Withdrawal) error {
-	sub, err := c.subscriptionWithDetails(ctx, p.SubscriptionID)
-	if err != nil {
-		return err
-	}
-	state := stripeSubscription(sub)
-	if w.remove == 0 || state.Finished() {
-		return nil
-	}
-	planned := state.PlannedSeats
-	if stored, ok := parseRemovedSeats(sub.Metadata[p.ID]); ok {
-		if planned > 0 {
-			return nil
-		}
-		planned = stored.planned
-	} else {
-		if err := c.undoChange(ctx, sub); err != nil {
-			return err
-		}
-		sub, err = c.sc.V1Subscriptions.Update(ctx, state.ID, &stripe.SubscriptionUpdateParams{
-			Items: []*stripe.SubscriptionUpdateItemParams{{
-				ID:       stripe.String(state.ItemID),
-				Quantity: new(int64(max(state.Seats-w.remove, MinSeats))),
-			}},
-			ProrationBehavior: stripe.String("none"),
-			Metadata:          map[string]string{p.ID: removedSeats{w.remove, planned, w.created, w.newest}.String()},
-		})
-		if err != nil {
-			return fmt.Errorf("remove the seats: %w", err)
-		}
-		state = stripeSubscription(sub)
-	}
-	if planned == 0 || planned >= state.Seats {
-		return nil
-	}
-	return c.scheduleChange(ctx, changing{sub: sub, state: state, priceID: state.PriceID, seats: planned})
 }

@@ -282,7 +282,11 @@ describe("addresses linked from outside", () => {
       "/$workspace/context/explorer",
     ],
     ["the payment provider's return", "/acme/settings/billing", "/$workspace/settings/billing"],
-    ["the payment page", "/acme/settings/billing/pay?seats=2", "/$workspace/settings/billing/pay"],
+    [
+      "the payment page",
+      "/acme/settings/billing/pay?plan=team",
+      "/$workspace/settings/billing/pay",
+    ],
     ["the phone app's account screen", "/settings", "/settings"],
     ["the invite email", "/join/abc", "/join/$code"],
     ["kapi init", "/claim/tok", "/claim/$token"],

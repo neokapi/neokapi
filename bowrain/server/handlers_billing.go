@@ -15,7 +15,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 )
 
@@ -377,7 +376,6 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	var req struct {
 		Plan       string `json:"plan"`
-		Seats      int    `json:"seats"`
 		SuccessURL string `json:"success_url"`
 		CancelURL  string `json:"cancel_url"`
 		StartNow   bool   `json:"start_now"`
@@ -406,11 +404,6 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 
-	seats, err := s.checkoutSeats(ctx, wsID, req.Seats)
-	if err != nil {
-		return refusedOr(c, http.StatusBadRequest, err)
-	}
-
 	// Two requests at the same time could each find no subscription and open a
 	// page for a new one, so they run one after the other.
 	sub, unlock, err := s.lockAccount(ctx, wsID, account)
@@ -423,7 +416,6 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		WorkspaceID: wsID,
 		Plan:        plan,
 		PriceID:     priceID,
-		Seats:       seats,
 		TrialDays:   s.trialDays(sub),
 		SuccessURL:  req.SuccessURL,
 		CancelURL:   req.CancelURL,
@@ -438,7 +430,6 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		s.PostHogClient.CapturePersonEvent(c.Request().Context(), userID, analytics.EventCheckoutStarted, map[string]any{
 			"workspace_id": wsID,
 			"plan":         string(plan),
-			"seats":        seats,
 			"page":         string(page.Kind),
 		})
 	}
@@ -484,23 +475,6 @@ func withStripeCustomer[T any](s *Server, c *echo.Context, account *stripeAccoun
 		return none, err
 	}
 	return do(customerID)
-}
-
-// checkoutSeats returns the number of seats to pay for: one for each editor of the
-// workspace (principal.Editors), the owner among them. A request may be for more,
-// and one for fewer is rejected.
-func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) (int, error) {
-	editors, err := s.editorsOf(ctx, wsID)
-	if err != nil {
-		return 0, fmt.Errorf("count the workspace's editors: %w", err)
-	}
-	if requested == 0 {
-		requested = max(len(editors), billing.MinSeats)
-	}
-	if requested < len(editors) {
-		return 0, refusal.Newf("the workspace has %d editors, so it needs at least %d seats", len(editors), len(editors))
-	}
-	return planSeats(requested)
 }
 
 // errPaymentClosed rejects a purchase on a server where nobody has opened payment.
@@ -561,9 +535,6 @@ func (s *Server) shownSubscription(sub *billing.Subscription) *billing.Subscript
 type readOnlyState struct {
 	Reason  billing.ReadOnlyReason `json:"reason"`
 	Message string                 `json:"message"`
-	// Editors and Seats are there for a workspace with more editors than paid seats.
-	Editors int `json:"editors,omitempty"`
-	Seats   int `json:"seats,omitempty"`
 }
 
 // readOnlyState returns nil for a workspace that may be changed.
@@ -572,7 +543,7 @@ func (s *Server) readOnlyState(ctx context.Context, wsID string) *readOnlyState 
 	if why == nil {
 		return nil
 	}
-	return &readOnlyState{Reason: why.Reason, Message: why.Error(), Editors: why.Editors, Seats: why.Seats}
+	return &readOnlyState{Reason: why.Reason, Message: why.Error()}
 }
 
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.

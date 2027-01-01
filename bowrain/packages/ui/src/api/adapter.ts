@@ -5,13 +5,12 @@ import type {
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
-  EditorSeats,
+  PaidPlan,
   PaymentForm,
   FormLook,
   PaymentFormRequest,
   PaymentOutcome,
-  PlanChangePreview,
-  PlanChoice,
+  PlanPreview,
   Purchase,
   ReviewInvolvement,
   ServerReviewPlan,
@@ -1560,16 +1559,14 @@ export interface ApiAdapter {
   /**
    * Start a subscription checkout. The client names a PLAN, never a price: the
    * server resolves the price, so a client can neither invent one nor pick a
-   * cheaper one. `seats` applies to per-seat plans and defaults to the
-   * number of editors in the workspace. `startNow` is the person's request for a start
-   * before the days for a withdrawal are over, which the server needs for each purchase.
+   * cheaper one. `startNow` is the person's request for a start before the days for a
+   * withdrawal are over, which the server needs for each purchase.
    */
   billingCreateCheckout(
     workspaceSlug: string,
     plan: BillingPlan,
     successUrl: string,
     cancelUrl: string,
-    seats: number | undefined,
     startNow: boolean,
   ): Promise<{ url: string }>;
   /** Buy one credit pack (a one-time payment; the size and price live server-side). */
@@ -1588,19 +1585,11 @@ export interface ApiAdapter {
   billingGetPurchases(workspaceSlug: string): Promise<Purchase[]>;
   /** Withdraws from a purchase: it ends, and the customer gets its `amount` back. */
   billingWithdraw(workspaceSlug: string, purchaseId: string): Promise<WithdrawalStatus>;
-  /** The workspace's editors and its seats. Each member may read it. */
-  billingGetEditors(workspaceSlug: string): Promise<EditorSeats>;
-  /** What a plan with its seats costs, and when it starts. Nothing changes. */
-  billingPreviewChange(workspaceSlug: string, choice: PlanChoice): Promise<PlanChangePreview>;
-  /** Makes the change that a preview showed. */
-  billingChangePlan(
-    workspaceSlug: string,
-    confirmed: PlanChangePreview,
-    startNow: boolean,
-  ): Promise<PaymentOutcome>;
+  /** What the first payment of a plan costs, for a workspace that pays for none. Nothing changes. */
+  billingPreviewPlan(workspaceSlug: string, plan: PaidPlan): Promise<PlanPreview>;
   /** Ends the plan at the end of the paid period. */
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome>;
-  /** Undoes a cancellation and a change that has not started. */
+  /** Undoes a cancellation. */
   billingKeepPlan(workspaceSlug: string): Promise<PaymentOutcome>;
   /** Pays the open invoice with the workspace's card. */
   billingPayInvoice(workspaceSlug: string): Promise<PaymentOutcome>;

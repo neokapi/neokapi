@@ -168,15 +168,9 @@ starts a read, and the plan follows the state that the provider returns for
 the current subscription. An event for another subscription changes nothing.
 When the current one has ended, a subscription that has started takes its place.
 
-The owner confirms a change of the plan with its price. The server makes the
-change for exactly the amount and the time it showed, and rejects a
-confirmation that no longer matches. More seats start when their payment is
-complete, so an unpaid change leaves the plan as it is. Fewer seats start at the
-end of the paid period, and the owner can undo them until then. The server
-rejects fewer seats than the workspace has editors, in the first payment and in a
-later change. The planned number of seats also counts for new editors, from the
-moment the owner confirms it. The page reads prices, the card and the invoices
-from the provider when it opens, and the server stores none of them. Address, VAT
+The server returns what the plan costs today and each month, and the owner pays in the form
+of the provider, which shows the total first. The page reads prices, the card and the
+invoices from the provider when it opens, and the server stores none of them. Address, VAT
 number and card data go from the browser to the provider.
 
 A customer can withdraw from a purchase within 14 days. The server records each
@@ -184,9 +178,8 @@ purchase with its payment, and only for these the owner can withdraw. A
 withdrawal is recorded before anything changes at the provider, so it counts
 from that moment even when a later step fails. The server repeats the steps
 until they are complete, and each step has the same result when it runs twice:
-the subscription ends or loses the added seats, what is left of the credits is
-removed, and the customer gets the payment back. The refund is never more than
-what is left of that payment. A read-only workspace accepts a withdrawal.
+the subscription ends, what is left of the credits is removed, and the customer
+gets the payment back. The refund is never more than what is left of that payment. A read-only workspace accepts a withdrawal.
 
 Money can also go back outside the server: the provider refunds a customer itself, or
 the customer wins a dispute. The server then removes the credits for that part of the
@@ -197,8 +190,7 @@ subscription, until it ends at the provider.
 A purchase starts at once, before those 14 days are over, so the owner asks for
 that start in the same step. The server sells nothing without this request, and
 stores it with the purchase. The part of the payment that belongs to used credits
-stays off the refund only for a purchase with a request. Seats can be added only
-in Bowrain and not on a page of the provider, where the request has no place.
+stays off the refund only for a purchase with a request.
 
 The provider is the merchant of record. It calculates and adds the VAT, pays it to the
 authorities, and sends the receipt to the buyer. The operator of the server stays the
@@ -214,18 +206,15 @@ a workspace starts it. A card gives the credits of a trial once in a year, which
 account it is used in. A later trial with it, or a trial with a payment method that is
 not a card, has all its days, and a balance of zero until the first payment. Every other
 workspace needs a subscription before its first change. A workspace is read-only before
-its trial starts, when its trial or its subscription has ended, when it never had one, or
-while it has
-[more editors than paid seats](#editors-and-seats). After a failed payment, it stays
-open for as long as the provider repeats the payment.
+its trial starts, when its trial or its subscription has ended, or when it never had one.
+After a failed payment, it stays open for as long as the provider repeats the payment.
 
 - One check covers every change, in the REST API, the gRPC service and the agent
   tools. A route that changes something is rejected unless it is on a list of
   exceptions, so a new route is rejected until somebody adds it.
 - The exceptions are what a person needs to subscribe, to hand the workspace over, to
   leave and to delete it, to take access away from other people and programs, and to
-  change settings of their own. With more editors than paid seats, changes of roles, teams
-  and permissions are exceptions too.
+  change settings of their own.
 - A rejected change writes nothing. The response has a code of its own and a sentence
   that states what the owner can do. A client shows the sentence and does not repeat
   the request.
@@ -254,36 +243,17 @@ move to the test account.
 A server can put all its workspaces on one plan instead. It then sells nothing, and
 nothing of this section applies.
 
-### Editors and seats {#editors-and-seats}
+### The price of a workspace {#plan-price}
 
-A plan has a price per seat, and each editor takes one. An editor is a person who may
-change the voice or the terms, for the whole workspace or a part of it, and the owner is
-one. The same function counts the editors for a grant, the payment and the page, so the
-three always agree. Machine tokens take no seat.
+A plan has one price for a workspace, and it includes everybody in it. A role, a team or an
+invitation never depends on the plan, and no part of the payment counts people or machine
+tokens. The plan limits the AI credits, the markets and the brands.
 
-- A grant that would make more editors than the workspace has seats is rejected,
-  and nothing is written. When the editors cannot be counted, the grant is
-  rejected too.
-- The number of paid seats can fall below the number of editors all the same: a payment
-  form has the seats of the moment it opened, and the provider has a page of its own for a
-  change. So the server compares the two after every change from the provider. A workspace
-  with too many editors is read-only until they fit. Nobody loses a role, and the owner
-  buys seats or chooses who stays an editor. Only paid seats count here, so planned fewer
-  seats make no workspace read-only before their date.
-- When the editors cannot be counted after such a change, the result of the last count
-  stays.
-- A workspace that pays for no seats can have any number of editors, such as in a
-  trial without a card. The first payment then needs a seat for each of them. A trial
-  with a card has seats, and a change of them costs nothing before the first payment.
 - An owner can hand the workspace over in one transaction, on every plan and in a
   read-only workspace. A member becomes the owner, and the former owner loses each
-  role in the workspace and its projects that takes a seat. One seat is enough for
-  the change. It is rejected when it needs more seats than the workspace pays for.
-- The owner can also make a second owner first, and then change their own role. The
-  second owner takes a seat of their own.
-- The credits of a plan come with each payment, for the seats and the time that were
-  paid, and last until the next one. A paid invoice adds them once, in whatever order
-  and however often its events arrive. The status of a subscription adds none.
+  role in the workspace and its projects that may change the voice or the terms.
+- The credits of a plan come with each payment, and last until the next one. A paid
+  invoice adds them once, in whatever order and however often its events arrive. The status of a subscription adds none.
 - While a payment is due, the workspace keeps the credits it has. New ones come with
   the payment. When the subscription ends, its credits end with it. The credits of a
   trial and of a pack stay.

@@ -5,35 +5,24 @@ import "time"
 // Subscription represents a workspace's billing subscription.
 // The source of truth is Stripe; this is a local cache for fast access.
 type Subscription struct {
-	ID                   string `json:"id"`
-	WorkspaceID          string `json:"workspace_id"`
-	StripeCustomerID     string `json:"stripe_customer_id"`
-	StripeSubscriptionID string `json:"stripe_subscription_id,omitempty"`
-	Plan                 Plan   `json:"plan"`
-	Status               string `json:"status"` // active, past_due, canceled, trialing, trial_offered
-	SeatCount            int    `json:"seat_count"`
-	// PlannedSeats is the number of seats from the next period on, when a change
-	// of them is planned, and 0 otherwise.
-	PlannedSeats       int        `json:"planned_seats,omitempty"`
-	CurrentPeriodStart time.Time  `json:"current_period_start,omitzero"`
-	CurrentPeriodEnd   time.Time  `json:"current_period_end,omitzero"`
-	CancelAt           *time.Time `json:"cancel_at,omitempty"`
+	ID                   string     `json:"id"`
+	WorkspaceID          string     `json:"workspace_id"`
+	StripeCustomerID     string     `json:"stripe_customer_id"`
+	StripeSubscriptionID string     `json:"stripe_subscription_id,omitempty"`
+	Plan                 Plan       `json:"plan"`
+	Status               string     `json:"status"` // active, past_due, canceled, trialing, trial_offered
+	CurrentPeriodStart   time.Time  `json:"current_period_start,omitzero"`
+	CurrentPeriodEnd     time.Time  `json:"current_period_end,omitzero"`
+	CancelAt             *time.Time `json:"cancel_at,omitempty"`
 	// TrialEndsAt is the end of a trial. Without a card the TrialSweeper then takes
 	// the plan away. With one (OfferTrial) Stripe takes the first payment.
 	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
 	// Sandbox is true for a workspace that pays in the server's Stripe sandbox
 	// (SetSandbox). Its customer and its subscription are in that account.
-	Sandbox bool `json:"sandbox,omitempty"`
-	// EditorsOverSeats is true for a workspace that had more editors than paid seats
-	// at the last count. The server counts after each change from Stripe, and WriteGate
-	// reads the answer.
-	EditorsOverSeats bool      `json:"-"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	Sandbox   bool      `json:"sandbox,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
-
-// PaidSeats returns the number of seats that the workspace pays for.
-func (s *Subscription) PaidSeats() int { return max(s.SeatCount, MinSeats) }
 
 // CreditAllocation tracks credit usage for a workspace within one allocation
 // period: the period of a payment or a calendar month for the credits of a plan, the
@@ -57,7 +46,7 @@ type LedgerEntry struct {
 	AllocationID string    `json:"allocation_id,omitempty"`
 	Amount       int64     `json:"amount"` // negative = debit, positive = credit
 	BalanceAfter int64     `json:"balance_after"`
-	Operation    string    `json:"operation"` // ai_translation, automation_run, payment, seats, purchase, grant, trial_grant
+	Operation    string    `json:"operation"` // ai_translation, automation_run, payment, purchase, grant, trial_grant
 	ReferenceID  string    `json:"reference_id,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -107,7 +96,7 @@ type UpsellOpportunity struct {
 	WorkspaceID   string    `json:"workspace_id"`
 	WorkspaceName string    `json:"workspace_name"`
 	CurrentPlan   Plan      `json:"current_plan"`
-	Signal        string    `json:"signal"` // credit_exhaustion, seat_pressure, feature_gate_hits, high_usage, dormant_paid
+	Signal        string    `json:"signal"` // credit_exhaustion, feature_gate_hits, high_usage, dormant_paid
 	Score         int       `json:"score"`  // priority score (higher = more urgent)
 	Detail        string    `json:"detail"` // human-readable detail
 	SuggestedPlan Plan      `json:"suggested_plan"`

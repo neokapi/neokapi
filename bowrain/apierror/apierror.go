@@ -137,7 +137,7 @@ func RequestID(c *echo.Context) string {
 // (the stable wire contract); the human sentence for "message" comes from
 // MessageFor; "reference" is the request's correlation ID. Optional detail
 // maps are merged in at the top level, so historical payloads such as
-// {"error":"editor_seats_reached","current":2,"paid":1} keep their fields
+// {"error":"upgrade_required","minimum_plan":"team"} keep their fields
 // byte-for-byte while gaining "message" and "reference".
 func Write(c *echo.Context, status int, code string, details ...map[string]any) error {
 	var detail map[string]any
@@ -241,7 +241,6 @@ var messages = map[string]string{
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"already_owner":                "This member is already an owner of the workspace.",
-	"editor_count_failed":          "The editors of this workspace could not be counted, so nothing was changed. Try again.",
 	"permissions_scope_unreadable": "Your stored access to this project can't be read. A workspace admin must repair your project membership before you can continue.",
 
 	// Server components not configured.
@@ -264,18 +263,6 @@ func MessageFor(code string, details map[string]any) string {
 			part = strings.ToUpper(p[:1]) + p[1:]
 		}
 		return part + " could not be read just now. Try again."
-	case "editor_seats_reached":
-		if paid, ok := details["paid"]; ok {
-			return fmt.Sprintf("This change needs %v editor seats, and the workspace pays for %v. The owner can add a seat on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
-				detailOr(details, "current", paid), paid)
-		}
-		return "This workspace has no free editor seat. The owner can add one on the Billing page."
-	case "editor_seats_planned":
-		if planned, ok := details["planned"]; ok {
-			return fmt.Sprintf("This change needs %v editor seats, and a change to %v is planned. The owner can select Undo change on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
-				detailOr(details, "current", planned), planned)
-		}
-		return "This workspace has no free editor seat, because fewer seats are planned. The owner can select Undo change on the Billing page."
 	case "upgrade_required":
 		if p, ok := details["minimum_plan"]; ok {
 			return fmt.Sprintf("This workspace's plan does not include this feature; it requires the %v plan or higher.", p)
@@ -351,23 +338,9 @@ func readOnlyMessage(details map[string]any) string {
 		return "The subscription of this workspace has ended. The owner can subscribe again under Settings, Billing."
 	case "payment_failed":
 		return "The last payment for this workspace failed. The owner can pay the open invoice under Settings, Billing."
-	case "too_many_editors":
-		out := "The owner can add seats under Settings, Billing, or remove editors under Settings, People."
-		if editors, ok := details["editors"]; ok {
-			return fmt.Sprintf("This workspace has %v editors and pays for %v. %s", editors, seatsOf(details["seats"]), out)
-		}
-		return "This workspace has more editors than paid seats. " + out
 	default:
 		return "This workspace has no subscription. The owner can subscribe under Settings, Billing."
 	}
-}
-
-// seatsOf is a number of seats in a sentence.
-func seatsOf(n any) string {
-	if n == 1 {
-		return "1 seat"
-	}
-	return fmt.Sprintf("%v seats", n)
 }
 
 // detailOr returns details[key] when present, else the fallback.

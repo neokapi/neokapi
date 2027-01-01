@@ -122,7 +122,7 @@ export function withVat(dollars: number, country: string): number {
   return Math.round(dollars * (100 + rate)) / 100;
 }
 
-/** "$20", and with cents "$23.80". */
+/** "$49", and with cents "$61.25". */
 export function formatDollars(dollars: number): string {
   return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
 }

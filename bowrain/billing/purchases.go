@@ -30,8 +30,6 @@ const (
 	// PurchasePlan is a subscription with its first payment. The payment after a trial
 	// is one too, so the days for a withdrawal start again with it.
 	PurchasePlan PurchaseKind = "plan"
-	// PurchaseSeats is one or more seats that were added in the middle of a period.
-	PurchaseSeats PurchaseKind = "seats"
 	// PurchaseCredits is a credit pack.
 	PurchaseCredits PurchaseKind = "credit_pack"
 )
@@ -39,8 +37,8 @@ const (
 // Purchase is something that a workspace bought. A renewal is not one.
 type Purchase struct {
 	WorkspaceID string
-	// ID is from Stripe: the subscription of a trial, the invoice of a plan or of added
-	// seats, and the Checkout session of a credit pack.
+	// ID is from Stripe: the subscription of a trial, the invoice of a plan, and the
+	// Checkout session of a credit pack.
 	ID   string
 	Kind PurchaseKind
 	// SubscriptionID is empty for a credit pack.
@@ -82,15 +80,16 @@ type PurchaseStore interface {
 	// sql.ErrNoRows when the workspace cannot withdraw from it.
 	Withdraw(ctx context.Context, workspaceID, id, userID string, now time.Time) (Purchase, error)
 	// RequestStart stores that a person asked for an immediate start of what the
-	// workspace buys next. It is for a PurchasePlan, with or without a trial, for
-	// PurchaseSeats or for PurchaseCredits. The purchase keeps it.
+	// workspace buys next. It is for a PurchasePlan, with or without a trial, or for
+	// PurchaseCredits. The purchase keeps it.
 	RequestStart(ctx context.Context, workspaceID string, kind PurchaseKind, userID string, now time.Time) error
-	// UnusedCredits returns the use of the credits that payments for a purchase gave. A
-	// payment whose credits are not added yet is not in the result.
-	UnusedCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error)
+	// UnusedCredits returns the use of the credits that payments for a purchase gave, by
+	// payment: the invoice, or the Checkout session of a credit pack. A payment whose
+	// credits are not added yet is not in the result.
+	UnusedCredits(ctx context.Context, p Purchase, payments []string) (map[string]CreditUse, error)
 	// TakeBackCredits removes the unused credits of a withdrawn purchase, and stores what
 	// it returns. So a second call removes nothing, and returns the same for a payment.
-	TakeBackCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error)
+	TakeBackCredits(ctx context.Context, p Purchase, payments []string) (map[string]CreditUse, error)
 	// TakeBackRefunded removes the credits for money that a customer got back outside
 	// Bowrain, as far as they are unused, and returns how many. A second call for the same
 	// refund changes nothing. A refund whose payment has no credits yet stays open.
@@ -105,14 +104,6 @@ type PurchaseStore interface {
 	// PurchasesToConfirm returns the purchases and the withdrawals since a time
 	// about which the owner has no email. Without a workspace it is those of all.
 	PurchasesToConfirm(ctx context.Context, workspaceID string, since time.Time) ([]Purchase, error)
-}
-
-// PaymentCredits is the credits that a payment gave for a purchase.
-type PaymentCredits struct {
-	// Payment is the invoice, or the Checkout session of a credit pack.
-	Payment string
-	// Credits is how many of its credits are for the purchase, or 0 for all of them.
-	Credits int64
 }
 
 // CreditUse is how many of the credits for a payment are left.
@@ -245,25 +236,25 @@ const (
 	opRefund = "refund"
 
 	// opsOfPayments has the operations of the credits that a payment gave.
-	opsOfPayments = `'` + opPayment + `', '` + opSeats + `', 'purchase'`
+	opsOfPayments = `'` + opPayment + `', 'purchase'`
 	// spentCredits is the condition for a ledger entry of credits that were used. The ones
 	// that were taken back were not.
 	spentCredits = `amount < 0 AND operation NOT IN ('` + opWithdrawal + `', '` + opRefund + `')`
 )
 
 // UnusedCredits implements PurchaseStore.
-func (s *PgBillingStore) UnusedCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error) {
-	return s.creditUse(ctx, p, of, false)
+func (s *PgBillingStore) UnusedCredits(ctx context.Context, p Purchase, payments []string) (map[string]CreditUse, error) {
+	return s.creditUse(ctx, p, payments, false)
 }
 
 // TakeBackCredits implements PurchaseStore.
-func (s *PgBillingStore) TakeBackCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error) {
-	return s.creditUse(ctx, p, of, true)
+func (s *PgBillingStore) TakeBackCredits(ctx context.Context, p Purchase, payments []string) (map[string]CreditUse, error) {
+	return s.creditUse(ctx, p, payments, true)
 }
 
 // creditUse returns the use of the credits that payments gave, and with take removes
 // what is unused.
-func (s *PgBillingStore) creditUse(ctx context.Context, p Purchase, of []PaymentCredits, take bool) (map[string]CreditUse, error) {
+func (s *PgBillingStore) creditUse(ctx context.Context, p Purchase, payments []string, take bool) (map[string]CreditUse, error) {
 	uses := map[string]CreditUse{}
 	plan, err := s.planCredits(ctx, p.WorkspaceID)
 	if err != nil {
@@ -286,8 +277,8 @@ func (s *PgBillingStore) creditUse(ctx context.Context, p Purchase, of []Payment
 			return err
 		}
 		known := len(uses)
-		for _, payment := range of {
-			if _, ok := uses[payment.Payment]; ok {
+		for _, payment := range payments {
+			if _, ok := uses[payment]; ok {
 				continue
 			}
 			use, err := useOf(ctx, tx, p, payment, uses, plan.rowID(), lock)
@@ -302,7 +293,7 @@ func (s *PgBillingStore) creditUse(ctx context.Context, p Purchase, of []Payment
 					return err
 				}
 			}
-			uses[payment.Payment] = use
+			uses[payment] = use
 		}
 		if !take || len(uses) == known {
 			return nil
@@ -334,47 +325,34 @@ func hasAllocation(uses map[string]CreditUse, id string) bool {
 // they are not added yet.
 //
 // A subscription has all the credits of its period, so their use is the same for each
-// payment in it. The credits of added seats and of a pack are used after all others in
-// their allocation. Work that runs has reserved its credits, and those count as used. The
+// payment in it. The credits of a pack are used after all others in their allocation.
+// Work that runs has reserved its credits, and those count as used. The
 // credits that were taken back for a refund count as never given.
-func useOf(ctx context.Context, tx *sql.Tx, p Purchase, payment PaymentCredits, uses map[string]CreditUse, planID, lock string) (CreditUse, error) {
+func useOf(ctx context.Context, tx *sql.Tx, p Purchase, payment string, uses map[string]CreditUse, planID, lock string) (CreditUse, error) {
 	if lock != "" {
 		lock += " OF a"
 	}
-	op := ""
-	if p.Kind == PurchaseSeats {
-		op = opPayment
-		if payment.Payment == p.ID {
-			op = opSeats
-		}
-	}
-	var granted, total, used, all, refunded int64
+	var granted, total, used, refunded int64
 	var id, source string
 	if err := tx.QueryRowContext(ctx,
 		`SELECT a.id, a.source, l.amount, a.credits_total, a.credits_used,
-		        (SELECT SUM(o.amount) FROM credit_ledger o
-		          WHERE o.workspace_id = $1 AND o.reference_id = $2 AND o.operation IN (`+opsOfPayments+`)),
 		        (SELECT COALESCE(SUM(r.credits), 0) FROM billing_refunds r WHERE r.workspace_id = $1 AND r.payment = $2)
 		   FROM credit_ledger l JOIN credit_allocations a ON a.id = l.allocation_id
 		  WHERE l.workspace_id = $1 AND l.reference_id = $2 AND l.reference_id <> ''
-		    AND l.operation IN (`+opsOfPayments+`) AND ($3 = '' OR l.operation = $3)
+		    AND l.operation IN (`+opsOfPayments+`)
 		  LIMIT 1`+lock,
-		p.WorkspaceID, payment.Payment, op).Scan(&id, &source, &granted, &total, &used, &all, &refunded); err != nil {
+		p.WorkspaceID, payment).Scan(&id, &source, &granted, &total, &used, &refunded); err != nil {
 		return CreditUse{}, err
 	}
-	switch {
-	case p.Kind == PurchasePlan:
+	if p.Kind == PurchasePlan {
 		for _, u := range uses {
 			if u.Allocation == id {
 				return u, nil
 			}
 		}
 		granted = total
-	case payment.Credits > 0:
-		granted = min(granted, payment.Credits)
-	}
-	if p.Kind != PurchasePlan && all > 0 {
-		granted -= refunded * granted / all
+	} else {
+		granted -= refunded
 	}
 	left := total - used
 	if id == planID || source == SourcePurchased {

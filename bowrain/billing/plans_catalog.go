@@ -12,14 +12,13 @@ import (
 type CatalogPlan struct {
 	ID   Plan   `json:"id"`
 	Name string `json:"name"`
-	// PriceCents is the price of a month in US cents, for each editor when PerSeat
-	// is true. It is null for a plan that is sold by hand.
+	// PriceCents is the price of a month for a workspace in US cents. It is null for a
+	// plan that is sold by hand.
 	PriceCents     *int64    `json:"priceCents"`
 	MonthlyCredits int64     `json:"monthlyCredits"` // -1 = unlimited, 0 = no recurring allowance
 	MaxMarkets     int       `json:"maxMarkets"`     // -1 = unlimited
 	MaxBrands      int       `json:"maxBrands"`      // -1 = unlimited
 	Features       []Feature `json:"features"`
-	PerSeat        bool      `json:"perSeat"` // the price and the credits are for each editor
 	SelfServe      bool      `json:"selfServe"`
 }
 
@@ -81,7 +80,6 @@ func BuildPlanCatalog() PlanCatalog {
 			MaxMarkets:     GetLimit(p, LimitMaxMarkets),
 			MaxBrands:      GetLimit(p, LimitMaxBrands),
 			Features:       included,
-			PerSeat:        PerSeatPlans[p],
 			SelfServe:      selfServe[p],
 		})
 	}

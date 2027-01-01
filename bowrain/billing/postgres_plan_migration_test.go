@@ -12,8 +12,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 )
 
-// A workspace on Pro is on Team after the migration. Its status, its trial and its
-// seats stay, and so do the rows of the other plans.
+// A workspace on Pro is on Team after the migration. Its status and its trial
+// stay, and so do the rows of the other plans.
 func TestMigration_ProIsTeam(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
@@ -60,7 +60,6 @@ func TestMigration_ProIsTeam(t *testing.T) {
 		require.NoError(t, err)
 		got := state{sub.Plan, workspacePlan(t, store, ws), sub.Status}
 		assert.Equal(t, w, got, ws)
-		assert.Equal(t, 1, sub.SeatCount, ws)
 		if ws == "trialing" {
 			require.NotNil(t, sub.TrialEndsAt)
 			assert.WithinDuration(t, ends, *sub.TrialEndsAt, time.Second, "the trial ends on the same day")
@@ -86,44 +85,17 @@ func TestMigration_ProIsTeam(t *testing.T) {
 func TestPlatformMetrics_Revenue(t *testing.T) {
 	store := newTrialTestStore(t)
 	for _, sub := range []*Subscription{
-		{WorkspaceID: "seven", Plan: PlanTeam, Status: "active", SeatCount: 7, StripeSubscriptionID: "sub_1"},
-		{WorkspaceID: "one", Plan: PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_2"},
-		{WorkspaceID: "trial", Plan: PlanTeam, Status: "trialing", SeatCount: 1},
-		{WorkspaceID: "given", Plan: PlanTeam, Status: "active", SeatCount: 3},
-		{WorkspaceID: "free", Plan: PlanNone, Status: "active", SeatCount: 1},
-		{WorkspaceID: "large", Plan: PlanEnterprise, Status: "active", SeatCount: 1},
+		{WorkspaceID: "first", Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_1"},
+		{WorkspaceID: "second", Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_2"},
+		{WorkspaceID: "trial", Plan: PlanTeam, Status: "trialing"},
+		{WorkspaceID: "given", Plan: PlanTeam, Status: "active"},
+		{WorkspaceID: "free", Plan: PlanNone, Status: "active"},
+		{WorkspaceID: "large", Plan: PlanEnterprise, Status: "active"},
 	} {
 		require.NoError(t, store.UpsertSubscription(t.Context(), sub))
 	}
 
 	metrics, err := store.GetPlatformMetrics(t.Context())
 	require.NoError(t, err)
-	assert.InDelta(t, 160.0, metrics.MRR, 0.001)
-}
-
-// A subscription from before the planned number of seats has none, until the next
-// update from Stripe.
-func TestMigration_PlannedSeats(t *testing.T) {
-	db := pgtest.NewTestDB(t)
-	ctx := t.Context()
-	before := slices.DeleteFunc(slices.Clone(Migrations), func(m storage.Migration) bool { return m.Version >= 12 })
-	require.NoError(t, storage.MigratePostgresNS(db, "billing_schema_migrations", before))
-	_, err := db.ExecContext(ctx, `
-		INSERT INTO subscriptions (id, workspace_id, stripe_subscription_id, plan, status, seat_count, current_period_start, current_period_end)
-			VALUES ('1', 'acme', 'sub_1', 'team', 'active', 4, NOW(), NOW())`)
-	require.NoError(t, err)
-
-	store, err := NewPgBillingStore(db)
-	require.NoError(t, err)
-	sub, err := store.GetSubscription(ctx, "acme")
-	require.NoError(t, err)
-	assert.Equal(t, 4, sub.SeatCount)
-	assert.Zero(t, sub.PlannedSeats)
-
-	require.NoError(t, store.SetPlannedSeats(ctx, "acme", 2))
-	listed, err := store.ListSubscriptions(ctx, 10, 0)
-	require.NoError(t, err)
-	require.Len(t, listed, 1)
-	assert.Equal(t, 4, listed[0].SeatCount)
-	assert.Equal(t, 2, listed[0].PlannedSeats)
+	assert.InDelta(t, 98.0, metrics.MRR, 0.001)
 }

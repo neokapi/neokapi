@@ -151,19 +151,6 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(req.Permissions) > 0 {
-		release, err := s.guardEditors(c, func(st *staffing) {
-			if role := st.access.Roles[roleID]; role != nil {
-				changed := *role
-				changed.Permissions = perms
-				st.access.Roles[roleID] = &changed
-			}
-		})
-		if err != nil {
-			return err
-		}
-		defer release()
-	}
 	// The change fills these in from the locked row, before the audit entry is
 	// written with it.
 	data, before, after := map[string]string{}, map[string]string{}, map[string]string{}

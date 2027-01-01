@@ -40,8 +40,6 @@ export function readOnlyText({ reason }: ReadOnly): string {
       return t("Read-only: the trial has ended.");
     case "no_subscription":
       return t("Read-only: the workspace has no plan.");
-    case "too_many_editors":
-      return t("Read-only: the workspace has too many editors.");
     default:
       return t("Read-only: the plan has ended.");
   }

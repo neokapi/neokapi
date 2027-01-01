@@ -23,9 +23,6 @@ import (
 // withdrawalInterval is the time until a withdrawal that is not complete is tried again.
 const withdrawalInterval = 10 * time.Minute
 
-// errWithdrawalWaits is a withdrawal whose last part follows after a renewal.
-var errWithdrawalWaits = errors.New("a renewal with the withdrawn seats is not complete yet")
-
 var errNoPurchase = refusal.New("you can no longer withdraw from this purchase here. Load the page again")
 
 // openPurchase is a purchase from which the customer can withdraw.
@@ -35,7 +32,6 @@ type openPurchase struct {
 	BoughtAt time.Time            `json:"bought_at"`
 	// WithdrawUntil is the last day, as a date.
 	WithdrawUntil string `json:"withdraw_until"`
-	Seats         int    `json:"seats,omitempty"`
 	Credits       int64  `json:"credits,omitempty"`
 	// Paid is what the customer paid, and Amount what they get back of it, in the smallest
 	// unit of Currency. The difference is the price of the UsedCredits.
@@ -74,7 +70,7 @@ func (s *Server) HandleListPurchases(c *echo.Context) error {
 		}
 		open := openPurchase{
 			ID: p.ID, Kind: p.Kind, BoughtAt: p.BoughtAt, WithdrawUntil: p.WithdrawUntil().Format(time.DateOnly),
-			Seats: w.Seats, Paid: w.Paid, Amount: w.Amount, Currency: w.Currency, UsedCredits: w.UsedCredits,
+			Paid: w.Paid, Amount: w.Amount, Currency: w.Currency, UsedCredits: w.UsedCredits,
 		}
 		if p.Kind == billing.PurchaseCredits {
 			open.Credits = billing.CreditPackCredits
@@ -141,19 +137,12 @@ func finishWithdrawal(ctx context.Context, store billing.PurchaseStore, account 
 	if err != nil {
 		return err
 	}
-	if w.Waits {
-		return errWithdrawalWaits
-	}
 	return store.SettleWithdrawal(ctx, p, w.Amount, w.Currency)
 }
 
-// logUnfinished logs why a withdrawal is not complete. The wait for a renewal is no error.
+// logUnfinished logs why a withdrawal is not complete.
 func logUnfinished(ctx context.Context, p billing.Purchase, err error) {
-	level := slog.LevelError
-	if errors.Is(err, errWithdrawalWaits) {
-		level = slog.LevelInfo
-	}
-	slog.Log(ctx, level, "a withdrawal is not complete yet", "workspace", p.WorkspaceID, "purchase", p.ID, "error", err)
+	slog.ErrorContext(ctx, "a withdrawal is not complete yet", "workspace", p.WorkspaceID, "purchase", p.ID, "error", err)
 }
 
 // afterWithdrawal updates the plan of the workspace, and confirms the withdrawal.

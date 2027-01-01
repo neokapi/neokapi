@@ -28,7 +28,7 @@ func TestEndCustomer(t *testing.T) {
 	srv, client := planPageAccount(t)
 	srv.AddCard("cus_1", "visa", "4242", stripetest.CardWorks)
 	srv.AddCard("cus_1", "mastercard", "4444", stripetest.CardWorks)
-	page, err := client.OpenPlanPage(t.Context(), teamOfThree)
+	page, err := client.OpenPlanPage(t.Context(), teamPlan)
 	require.NoError(t, err)
 	require.True(t, srv.Pay(srv.All("checkout/sessions")[0]["id"].(string), "visa", "1881", stripetest.CardWorks), page.URL)
 	invoices := srv.All("invoices")
@@ -127,8 +127,8 @@ func TestWebhook_DeletedWorkspaceChangesNothing(t *testing.T) {
 				Subscription: &stripe.Subscription{ID: "sub_team"}, Metadata: workspace,
 			}},
 		}),
-		"the end of its subscription": subscriptionEvent(t, "customer.subscription.deleted", "sub_team", "team", 3, stripe.SubscriptionStatusCanceled),
-		"a change of it":              subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", 3, stripe.SubscriptionStatusActive),
+		"the end of its subscription": subscriptionEvent(t, "customer.subscription.deleted", "sub_team", "team", stripe.SubscriptionStatusCanceled),
+		"a change of it":              subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", stripe.SubscriptionStatusActive),
 		"a failed bill":               failedInvoice(t, "sub_team"),
 		"a bill to confirm":           toConfirm,
 	} {
@@ -155,7 +155,7 @@ func TestWebhook_DeletedWorkspacesUnknown(t *testing.T) {
 	handler := NewWebhookHandler(&recordingStore{}, "whsec_test")
 	handler.SetDeletedWorkspaces(func(context.Context, string) (bool, error) { return false, errors.New("no connection") })
 
-	err := handler.dispatch(t.Context(), subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", 3, stripe.SubscriptionStatusActive))
+	err := handler.dispatch(t.Context(), subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", stripe.SubscriptionStatusActive))
 
 	assert.ErrorContains(t, err, "no connection")
 }

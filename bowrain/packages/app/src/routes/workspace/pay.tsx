@@ -14,26 +14,30 @@ import {
   type BillingPlansResponse,
   type Order,
 } from "@neokapi/ui";
-import type { PlanChangePreview } from "@neokapi/bowrain-client";
+import type { PaidPlan, PlanPreview } from "@neokapi/bowrain-client";
 import { usePlatform } from "../../platform";
 import { billingPlansQueryOptions } from "../../queries";
 import type { PaySearch } from "../pay-search";
 
 /** Whether the owner can buy it here. Billing shows the reason when not. */
-function canBuy(seats: number | undefined, plans: BillingPlansResponse, overview: BillingOverview) {
+function canBuy(
+  plan: PaidPlan | undefined,
+  plans: BillingPlansResponse,
+  overview: BillingOverview,
+) {
   if (!plans.publishable_key) return false;
-  if (seats === undefined) return plans.credit_pack.purchasable && !overview.readOnly;
+  if (plan === undefined) return plans.credit_pack.purchasable && !overview.readOnly;
   return (
     overview.stripeSubscriptionId === undefined &&
-    plans.plans.some((p) => p.id === "team" && p.purchasable)
+    plans.plans.some((p) => p.id === plan && p.purchasable)
   );
 }
 
-/** The payment page: the first payment of a plan with `?seats`, and a credit pack without. */
+/** The payment page: the first payment of a plan with `?plan`, and a credit pack without. */
 export function PayRoute() {
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
-  const { seats } = useSearch({ strict: false }) as PaySearch;
+  const { plan } = useSearch({ strict: false }) as PaySearch;
   const api = useApi();
   const navigate = useNavigate();
   // The desktop app opens Billing in the browser for a payment.
@@ -47,12 +51,12 @@ export function PayRoute() {
     queryKey: ["billing-overview", ws],
     queryFn: () => api.billingGetOverview(ws),
   });
-  const buyable = plans.data && overview.data && canBuy(seats, plans.data, overview.data);
+  const buyable = plans.data && overview.data && canBuy(plan, plans.data, overview.data);
   const preview = useQuery({
     ...fresh,
-    queryKey: ["billing-preview", ws, seats],
-    queryFn: () => api.billingPreviewChange(ws, { plan: "team", seats: seats ?? 1 }),
-    enabled: buyable === true && seats !== undefined,
+    queryKey: ["billing-preview", ws, plan],
+    queryFn: () => api.billingPreviewPlan(ws, plan!),
+    enabled: buyable === true && plan !== undefined,
   });
 
   // One navigation in an effect. The Navigate component starts another one with each
@@ -76,7 +80,7 @@ export function PayRoute() {
       </PageContainer>
     );
   }
-  const order = plans.data && orderOf(seats, plans.data, preview.data);
+  const order = plans.data && orderOf(plan, plans.data, preview.data);
   if (!order || !overview.data) return <SettingsSkeleton />;
   return (
     <Payment
@@ -89,12 +93,12 @@ export function PayRoute() {
 }
 
 function orderOf(
-  seats: number | undefined,
+  plan: PaidPlan | undefined,
   plans: BillingPlansResponse,
-  preview: PlanChangePreview | undefined,
+  preview: PlanPreview | undefined,
 ): Order | undefined {
-  if (seats === undefined) return { kind: "credit_pack", pack: plans.credit_pack };
-  const name = plans.plans.find((p) => p.id === "team")?.name ?? "";
+  if (plan === undefined) return { kind: "credit_pack", pack: plans.credit_pack };
+  const name = plans.plans.find((p) => p.id === plan)?.name ?? "";
   return preview && { kind: "plan", name, preview };
 }
 
@@ -126,7 +130,7 @@ function Payment({
         api.billingOpenPayment(
           ws,
           order.kind === "plan"
-            ? { kind: "plan", plan: order.preview.plan, seats: order.preview.seats }
+            ? { kind: "plan", plan: order.preview.plan }
             : { kind: "credit_pack" },
           // A bank sends the person back to Billing, which finishes the form. Stripe
           // replaces the text in braces with the id of the form.

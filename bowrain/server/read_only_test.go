@@ -28,7 +28,7 @@ func withStripe(t *testing.T) func(*Config) {
 	t.Helper()
 	account := stripetest.New()
 	t.Cleanup(account.Close)
-	account.AddPrice("price_team", "team", 2000)
+	account.AddPrice("price_team", "team", 4900)
 	return func(cfg *Config) {
 		cfg.StripeSecretKey, cfg.StripeWebhookSecret = "sk_test_1", stripeTestSecret
 		cfg.StripeTeamPriceID = "price_team"
@@ -61,7 +61,7 @@ func (s signUps) subscribe(t *testing.T, workspaceID string) {
 	t.Helper()
 	sub, err := s.BillingStore.GetSubscription(t.Context(), workspaceID)
 	require.NoError(t, err)
-	sub.Plan, sub.Status, sub.SeatCount, sub.StripeSubscriptionID = billing.PlanTeam, "active", 3, "sub_1"
+	sub.Plan, sub.Status, sub.StripeSubscriptionID = billing.PlanTeam, "active", "sub_1"
 	require.NoError(t, s.BillingStore.UpsertSubscription(t.Context(), sub))
 	require.NoError(t, s.planSyncer().SyncWorkspacePlan(t.Context(), workspaceID, "team", ""))
 }
@@ -271,7 +271,7 @@ func TestReadOnly_EveryRoute(t *testing.T) {
 			writes = append(writes, r.Method+" "+r.Path)
 		}
 	}
-	for _, list := range []map[string]string{readsWithPost, writesInReadOnly, writesWithTooManyEditors, getsWithAI, withoutWorkspace, staysOpen} {
+	for _, list := range []map[string]string{readsWithPost, writesInReadOnly, getsWithAI, withoutWorkspace, staysOpen} {
 		for _, key := range slices.Sorted(maps.Keys(list)) {
 			assert.True(t, routed[key], "%s is on a list, and the server has no such route", key)
 		}

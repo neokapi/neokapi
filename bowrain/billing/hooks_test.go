@@ -130,7 +130,7 @@ func (f *thresholdFakeStore) GetCurrentAllocation(context.Context, string) (*Cre
 }
 
 func (f *thresholdFakeStore) GetSubscription(context.Context, string) (*Subscription, error) {
-	return &Subscription{WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active", SeatCount: 1}, nil
+	return &Subscription{WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active"}, nil
 }
 
 func (f *thresholdFakeStore) CheckCredits(context.Context, string) (int64, error) {

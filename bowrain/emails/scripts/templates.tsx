@@ -82,20 +82,19 @@ export async function renderTemplates(): Promise<Record<string, string>> {
   );
 
   // A confirmation has a template for each kind of purchase.
-  for (const kind of ["trial", "plan", "seats", "credit_pack"] satisfies PurchaseKind[]) {
+  for (const kind of ["trial", "plan", "credit_pack"] satisfies PurchaseKind[]) {
     const name = kind.replace("_", "-");
     const purchase = {
       kind,
       workspaceName: "{{.WorkspaceName}}",
       boughtOn: "{{.BoughtOn}}",
-      seats: "{{.Seats}}",
       credits: "{{.Credits}}",
       amount: "{{.Amount}}",
     };
     out[`purchase-${name}`] = await render(
       PurchaseEmail({
         ...purchase,
-        seatPrice: "{{.SeatPrice}}",
+        price: "{{.Price}}",
         trialEnds: "{{.TrialEnds}}",
         withdrawUntil: "{{.WithdrawUntil}}",
         billingURL: "{{.BillingURL}}",

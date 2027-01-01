@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
@@ -38,6 +37,12 @@ func (s twoAccounts) assertReadOnly(t *testing.T, w map[string]any, reason billi
 	}
 	assert.Equal(t, http.StatusForbidden, code, "%v", answer)
 	assert.Equal(t, string(reason), answer["reason"])
+}
+
+// change sends a request of the owner in a workspace.
+func (s twoAccounts) change(t *testing.T, w map[string]any, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	return callWithToken(t, s.Server, s.admin, method, "/api/v1/"+w["slug"].(string)+path, body)
 }
 
 func (s twoAccounts) credits(t *testing.T, w map[string]any) int64 {
@@ -85,10 +90,10 @@ func TestTrialWithACard_NewWorkspace(t *testing.T) {
 	_, plans := s.billing(t, w, http.MethodGet, "/plans", "")
 	assert.Equal(t, map[string]any{"days": 14.0, "credits": float64(billing.FreeTrialGrantCredits)}, plans["trial"])
 
-	code, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team","seats":1}`)
+	code, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team"}`)
 	require.Equal(t, http.StatusOK, code, "%v", preview)
 	assert.Zero(t, preview["due_now"])
-	assert.InDelta(t, 2000, preview["amount"], 0)
+	assert.InDelta(t, 4900, preview["amount"], 0)
 	assert.InDelta(t, billing.FreeTrialGrantCredits, preview["credits_now"], 0)
 	ends, err := time.Parse(time.RFC3339, preview["trial_ends_at"].(string))
 	require.NoError(t, err)
@@ -122,7 +127,7 @@ func TestTrialWithACard_NewWorkspace(t *testing.T) {
 	record = s.subscription(t, w)
 	assert.Equal(t, "active", record.Status)
 	assert.Nil(t, record.TrialEndsAt)
-	assert.Equal(t, int64(billing.FreeTrialGrantCredits+billing.TeamCreditsPerEditor), s.credits(t, w))
+	assert.Equal(t, int64(billing.FreeTrialGrantCredits+billing.TeamMonthlyCredits), s.credits(t, w))
 	assert.Equal(t, 1, counted(s.sent(), analytics.EventTrialConverted))
 
 	s.live.Renew(sub, stripetest.CardWorks)
@@ -173,14 +178,14 @@ func TestTrialWithoutACard_EndsAndIsPaidAtOnce(t *testing.T) {
 
 	s.endTrials(t)
 	s.assertReadOnly(t, w, billing.ReadOnlyTrialEnded)
-	_, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team","seats":1}`)
-	assert.InDelta(t, 2000, preview["due_now"], 0)
+	_, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team"}`)
+	assert.InDelta(t, 4900, preview["due_now"], 0)
 	assert.Nil(t, preview["trial_ends_at"])
 
 	form := s.live.Get(s.pay(t, w, s.live, teamForm))
 	assert.Equal(t, "paid", form["payment_status"])
 	assert.Equal(t, "active", s.subscription(t, w).Status)
-	assert.Equal(t, int64(billing.FreeTrialGrantCredits+billing.TeamCreditsPerEditor), s.credits(t, w))
+	assert.Equal(t, int64(billing.FreeTrialGrantCredits+billing.TeamMonthlyCredits), s.credits(t, w))
 	s.assertReadOnly(t, w, "")
 }
 
@@ -233,52 +238,11 @@ func TestTrialWithACard_Cancel(t *testing.T) {
 	s.assertReadOnly(t, s.create(t, s.admin, "northwind"), billing.ReadOnlyNoSubscription)
 }
 
-// Each editor takes a seat in a trial with a card too. Other seats cost nothing before
-// the first payment, so every change starts at once.
-func TestTrialWithACard_Seats(t *testing.T) {
-	s, w := openForNew(t)
-	sub := s.startTrial(t, w)
-	s.person(t, "tove")
-	add := func() int {
-		code, _ := callWithToken(t, s.Server, s.admin, http.MethodPost, "/api/v1/"+w["slug"].(string)+"/members", `{"user_id":"tove","role":"admin"}`)
-		return code
-	}
-	assert.Equal(t, http.StatusForbidden, add(), "the one seat is taken")
-
-	change := func(seats string) map[string]any {
-		code, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team","seats":`+seats+`}`)
-		require.Equal(t, http.StatusOK, code, "%v", preview)
-		assert.Equal(t, true, preview["at_once"])
-		assert.Zero(t, preview["due_now"])
-		assert.Zero(t, preview["credits_now"])
-		require.NotNil(t, preview["trial_ends_at"])
-		body := `{"plan":"team","seats":` + seats + `,"due_now":0,"proration_date":` + strconv.FormatFloat(preview["proration_date"].(float64), 'f', 0, 64) + `}`
-		code, got := s.billing(t, w, http.MethodPost, "/change", body)
-		require.Equal(t, http.StatusOK, code, "%v", got)
-		assert.Equal(t, "done", got["status"])
-		return preview
-	}
-	assert.InDelta(t, 6000, change("3")["amount"], 0)
-	assert.Equal(t, 3, s.subscription(t, w).SeatCount)
-	assert.InDelta(t, 4000, change("2")["amount"], 0)
-	record := s.subscription(t, w)
-	assert.Equal(t, 2, record.SeatCount)
-	assert.Zero(t, record.PlannedSeats)
-	assert.Equal(t, "trialing", record.Status)
-	assert.Less(t, add(), 300)
-	assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, w))
-
-	s.live.Renew(sub, stripetest.CardWorks)
-	s.liveEvent(t, "customer.subscription.updated", sub)
-	s.liveEvent(t, "invoice.paid", s.live.Get(sub)["latest_invoice"].(string))
-	assert.Equal(t, int64(billing.FreeTrialGrantCredits+2*billing.TeamCreditsPerEditor), s.credits(t, w))
-}
-
 // The page of Stripe, for a server without a publishable key and for the apps, starts
 // the same trial.
 func TestTrialWithACard_OnTheStripePage(t *testing.T) {
 	s, w := openForNew(t)
-	code, got := s.billing(t, w, http.MethodPost, "/checkout", `{"plan":"team","seats":1,"start_now":true,"success_url":"https://app.test/","cancel_url":"https://app.test/"}`)
+	code, got := s.billing(t, w, http.MethodPost, "/checkout", `{"plan":"team","start_now":true,"success_url":"https://app.test/","cancel_url":"https://app.test/"}`)
 	require.Equal(t, http.StatusOK, code, "%v", got)
 	session := s.live.All("checkout/sessions")[0]
 	require.True(t, s.live.Pay(session["id"].(string), "visa", "4242", stripetest.CardWorks))
@@ -333,7 +297,7 @@ func TestTrialWithACard_CreditsOncePerCard(t *testing.T) {
 	other.live.Renew(sub, stripetest.CardWorks)
 	other.liveEvent(t, "invoice.paid", other.live.Get(sub)["latest_invoice"].(string))
 	other.liveEvent(t, "customer.subscription.updated", sub)
-	assert.Equal(t, int64(billing.TeamCreditsPerEditor), other.credits(t, second))
+	assert.Equal(t, int64(billing.TeamMonthlyCredits), other.credits(t, second))
 	_, got = other.billing(t, second, http.MethodGet, "", "")
 	assert.NotContains(t, got, "trial_credits")
 }
@@ -364,7 +328,7 @@ func TestTrialWithACard_NoCreditsWithoutACard(t *testing.T) {
 	s.live.Renew(sub, stripetest.CardWorks)
 	s.liveEvent(t, "invoice.paid", s.live.Get(sub)["latest_invoice"].(string))
 	s.liveEvent(t, "customer.subscription.updated", sub)
-	assert.Equal(t, int64(billing.TeamCreditsPerEditor), s.credits(t, w))
+	assert.Equal(t, int64(billing.TeamMonthlyCredits), s.credits(t, w))
 }
 
 // A test card gives the credits each time, and leaves the same number unused for a real

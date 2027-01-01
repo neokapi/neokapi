@@ -763,13 +763,9 @@ export interface WorkspaceReadOnly {
     | "trial_ended"
     | "subscription_ended"
     | "payment_failed"
-    | "no_subscription"
-    | "too_many_editors";
+    | "no_subscription";
   /** What the owner can do, as the server writes it into a rejected change. */
   message: string;
-  /** The editors and the paid seats of a workspace with too many editors. */
-  editors?: number;
-  seats?: number;
 }
 
 /** What the owner sees about the plan on every page (server planNotice). */
@@ -2338,7 +2334,6 @@ export type BillingStatus =
 export interface BillingSubscription {
   plan: BillingPlan;
   status: BillingStatus;
-  seatCount: number;
   currentPeriodStart?: string;
   currentPeriodEnd?: string;
   cancelAt?: string;
@@ -2401,24 +2396,17 @@ export interface BillingOverview {
 export interface BillingPlanInfo {
   id: BillingPlan;
   name: string;
-  /**
-   * The credits of each month, for each editor on a plan with a price per seat. -1
-   * means unlimited; 0 means no recurring allowance.
-   */
+  /** The credits of each month. -1 means unlimited, and 0 no recurring allowance. */
   monthly_credits: number;
   /** How many markets the plan covers. -1 = unlimited. */
   max_markets: number;
   /** The coarser boundary beside markets. -1 = unlimited. */
   max_brands: number;
-  per_seat: boolean;
-  /** The smallest number of seats to buy, on a plan with a price per seat. */
-  min_seats?: number;
   purchasable: boolean;
   current: boolean;
   /**
-   * The price per month, for one editor on a plan with a price per seat. The
-   * server reads it from Stripe; it is null when it could not, and for a plan
-   * that is not purchasable.
+   * The price per month. The server reads it from Stripe; it is null when it could
+   * not, and for a plan that is not purchasable.
    */
   price?: BillingPrice | null;
 }

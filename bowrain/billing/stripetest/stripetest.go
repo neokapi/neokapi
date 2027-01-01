@@ -326,8 +326,6 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	switch {
 	case method == http.MethodPost && path == "invoices/create_preview":
 		return s.preview(form)
-	case method == http.MethodPost && path == "subscription_schedules":
-		return s.createSchedule(form)
 	case method == http.MethodGet && path == "invoice_payments":
 		return s.invoicePayments(form), nil
 	case prefixes[path] != "" && method == http.MethodGet:
@@ -363,12 +361,10 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	case method == http.MethodPost && action != "":
 		return s.act(kind, action, o)
 	case method == http.MethodDelete && kind == "subscriptions":
-		o["status"], o["schedule"], o["pending_update"] = "canceled", nil, nil
+		o["status"], o["schedule"] = "canceled", nil
 		return o, nil
 	case method == http.MethodPost && kind == "subscriptions":
 		return s.changeSubscription(o, form)
-	case method == http.MethodPost && kind == "subscription_schedules":
-		return s.changeSchedule(o, form)
 	case method == http.MethodPost:
 		delete(form, "expand")
 		merge(o, form)

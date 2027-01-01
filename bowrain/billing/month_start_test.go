@@ -27,10 +27,10 @@ func TestMonthStart_FirstCheckOfAMonth(t *testing.T) {
 		sub  Subscription
 		want int64
 	}{
-		{"team with two seats", Subscription{Plan: PlanTeam, Status: "active", SeatCount: 2}, 2 * TeamCreditsPerEditor},
-		{"trial", Subscription{Plan: PlanTeam, Status: "trialing", SeatCount: 1}, 0},
-		{"ended subscription", Subscription{Plan: PlanNone, Status: "canceled", SeatCount: 1}, 0},
-		{"enterprise", Subscription{Plan: PlanEnterprise, Status: "active", SeatCount: 1}, UnlimitedCredits},
+		{"team", Subscription{Plan: PlanTeam, Status: "active"}, TeamMonthlyCredits},
+		{"trial", Subscription{Plan: PlanTeam, Status: "trialing"}, 0},
+		{"ended subscription", Subscription{Plan: PlanNone, Status: "canceled"}, 0},
+		{"enterprise", Subscription{Plan: PlanEnterprise, Status: "active"}, UnlimitedCredits},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newCreditTestStore(t)
@@ -51,7 +51,7 @@ func TestMonthStart_FirstCheckOfAMonth(t *testing.T) {
 func TestMonthStart_FirstChargeOfAMonth(t *testing.T) {
 	store := newCreditTestStore(t)
 	lastMonthUsed(t, store, &Subscription{
-		WorkspaceID: "ws", Plan: PlanTeam, Status: "active", SeatCount: 2,
+		WorkspaceID: "ws", Plan: PlanTeam, Status: "active",
 	})
 	grant(t, store, "ws", 5000, SourcePurchased)
 
@@ -59,18 +59,18 @@ func TestMonthStart_FirstChargeOfAMonth(t *testing.T) {
 
 	alloc, err := store.GetCurrentAllocation(t.Context(), "ws")
 	require.NoError(t, err)
-	assert.Equal(t, int64(2*TeamCreditsPerEditor), alloc.CreditsTotal)
+	assert.Equal(t, int64(TeamMonthlyCredits), alloc.CreditsTotal)
 	assert.Equal(t, int64(700), alloc.CreditsUsed)
 	balance, err := store.CheckCredits(t.Context(), "ws")
 	require.NoError(t, err)
-	assert.Equal(t, int64(2*TeamCreditsPerEditor-700+5000), balance)
+	assert.Equal(t, int64(TeamMonthlyCredits-700+5000), balance)
 }
 
 // Workers and servers reach the new month together. The credits are there once.
 func TestMonthStart_ManyAtOnce(t *testing.T) {
 	store := newCreditTestStore(t)
 	lastMonthUsed(t, store, &Subscription{
-		WorkspaceID: "ws", Plan: PlanTeam, Status: "active", SeatCount: 2,
+		WorkspaceID: "ws", Plan: PlanTeam, Status: "active",
 	})
 
 	const workers = 8
@@ -87,7 +87,7 @@ func TestMonthStart_ManyAtOnce(t *testing.T) {
 	wg.Wait()
 	for i := range workers {
 		require.NoError(t, errs[i])
-		assert.Equal(t, int64(2*TeamCreditsPerEditor), balances[i])
+		assert.Equal(t, int64(TeamMonthlyCredits), balances[i])
 	}
 
 	var allocations, grants int

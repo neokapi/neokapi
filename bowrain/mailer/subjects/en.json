@@ -12,7 +12,6 @@
   "project-claim": "Your project on Bowrain is ready",
   "purchase-credit-pack": "You bought AI credits ({{.WorkspaceName}})",
   "purchase-plan": "Your Team subscription has started ({{.WorkspaceName}})",
-  "purchase-seats": "You added seats ({{.WorkspaceName}})",
   "purchase-trial": "Your Team trial has started ({{.WorkspaceName}})",
   "review-request": "Waiting for your review: {{.ChangeSetName}} ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",
@@ -20,6 +19,5 @@
   "welcome": "Welcome to Bowrain ({{.WorkspaceName}})",
   "withdrawal-credit-pack": "We received your withdrawal ({{.WorkspaceName}})",
   "withdrawal-plan": "We received your withdrawal ({{.WorkspaceName}})",
-  "withdrawal-seats": "We received your withdrawal ({{.WorkspaceName}})",
   "withdrawal-trial": "We received your withdrawal ({{.WorkspaceName}})"
 }

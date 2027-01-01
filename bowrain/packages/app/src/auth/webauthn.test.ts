@@ -20,9 +20,9 @@ describe("isElevationRequired", () => {
 
   it("is false for an unrelated ApiError", () => {
     const err = new ApiError({
-      message: "This workspace has no free editor seat.",
+      message: "This workspace is read-only.",
       status: 403,
-      code: "editor_seats_reached",
+      code: "workspace_read_only",
       bodyText: "",
     });
     expect(isElevationRequired(err)).toBe(false);

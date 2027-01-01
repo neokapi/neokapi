@@ -74,14 +74,13 @@ func TestFunnel_CheckoutCompleted(t *testing.T) {
 	handler.SetEventTracker(tracker)
 
 	err := handler.handleCheckoutCompleted(t.Context(),
-		checkoutEvent(t, map[string]string{"workspace_id": "ws-1", "plan": "team", "seats": "3"}))
+		checkoutEvent(t, map[string]string{"workspace_id": "ws-1", "plan": "team"}))
 	require.NoError(t, err)
 
 	props := tracker.find(analytics.EventCheckoutCompleted)
 	require.NotNil(t, props, "checkout_completed not captured")
 	assert.Equal(t, "ws-1", props["workspace_id"])
 	assert.Equal(t, "team", props["plan"])
-	assert.Equal(t, 3, props["seats"])
 	assert.NotContains(t, tracker.names(), analytics.EventTrialConverted,
 		"an active (non-trialing) workspace must not emit trial_converted")
 }
@@ -102,7 +101,7 @@ func TestFunnel_TrialConverted(t *testing.T) {
 	handler.SetEventTracker(tracker)
 
 	err := handler.handleCheckoutCompleted(t.Context(),
-		checkoutEvent(t, map[string]string{"workspace_id": "ws-1", "plan": "team", "seats": "1"}))
+		checkoutEvent(t, map[string]string{"workspace_id": "ws-1", "plan": "team"}))
 	require.NoError(t, err)
 
 	assert.Contains(t, tracker.names(), analytics.EventCheckoutCompleted)

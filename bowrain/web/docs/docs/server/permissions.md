@@ -20,7 +20,7 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | Edit source | Editing the original | Developer |
 | Translate | Writing a translation, asking for a new draft, and starting a [run](/server/runs) | Translator, Reviewer, Editor, Developer |
 | Review | Approving and rejecting | Reviewer, Editor |
-| Manage terminology | Terms. Somebody with it is an [editor](/server/members-and-roles#editors) and takes a [seat](/server/billing-and-credits#editors) | Editor |
+| Manage terminology | Terms. Somebody with it is an [editor](/server/members-and-roles#editors) | Editor |
 | Manage voice | Voice profiles and rules. The same applies | Editor |
 | Manage content memory | Approved wording | |
 | Run flows | Running a flow from an assistant or the API | Developer |

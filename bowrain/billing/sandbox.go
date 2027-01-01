@@ -59,14 +59,14 @@ func (s *PgBillingStore) SetSandbox(ctx context.Context, workspaceID string, san
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO subscriptions
-				(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count, planned_seats,
+				(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status,
 				 current_period_start, current_period_end, trial_ends_at, stripe_sandbox, created_at, updated_at)
-			 VALUES ($1, $2, '', '', $3, $4, 1, 0, $5, $5, $6, $7, $8, $8)
+			 VALUES ($1, $2, '', '', $3, $4, $5, $5, $6, $7, $8, $8)
 			 ON CONFLICT (workspace_id) DO UPDATE SET
 				stripe_customer_id = '', stripe_subscription_id = '',
-				plan = EXCLUDED.plan, status = EXCLUDED.status, seat_count = 1, planned_seats = 0,
+				plan = EXCLUDED.plan, status = EXCLUDED.status,
 				current_period_start = EXCLUDED.current_period_start, current_period_end = EXCLUDED.current_period_end,
-				cancel_at = NULL, trial_ends_at = EXCLUDED.trial_ends_at, editors_over_seats = FALSE,
+				cancel_at = NULL, trial_ends_at = EXCLUDED.trial_ends_at,
 				stripe_sandbox = EXCLUDED.stripe_sandbox, updated_at = EXCLUDED.updated_at`,
 			id.New(), workspaceID, plan, status, time.Time{}, ends, sandbox, now.UTC()); err != nil {
 			return err

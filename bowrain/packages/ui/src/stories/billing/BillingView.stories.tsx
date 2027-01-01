@@ -11,16 +11,14 @@ import { NetworkError } from "../../errors";
 import {
   PERIOD_END,
   account,
-  editorSeats,
   invoices,
   overview,
   paid,
+  planPreview,
   plans,
-  previewOf,
   purchases,
   offered,
   readOnly,
-  tooManyEditors,
   trialPreview,
   trialPurchase,
   trialWithCard,
@@ -32,8 +30,7 @@ import { FormOfStripe } from "./FormOfStripe";
 const done = async () => ({ status: "done" as const });
 
 const actions: BillingActions = {
-  preview: previewOf(),
-  change: fn(done),
+  preview: planPreview,
   cancel: fn(done),
   keep: fn(done),
   pay: fn(done),
@@ -45,7 +42,6 @@ const actions: BillingActions = {
   refresh: fn(async () => true),
   openStripe: fn(async () => {}),
   openInBrowser: fn(async () => {}),
-  openPeople: fn(),
 };
 
 const meta: Meta<typeof BillingView> = {
@@ -70,17 +66,14 @@ export default meta;
 type Story = StoryObj<typeof BillingView>;
 
 /** The page of a workspace that pays for Team. */
-function paying(subscription: ReturnType<typeof paid>, editors = 1): Partial<BillingViewProps> {
+function paying(subscription: ReturnType<typeof paid>): Partial<BillingViewProps> {
   return {
     overview: overview("team", {
       status: subscription.status,
-      seatCount: subscription.seats,
       cancelAt: subscription.cancelAt,
     }),
-    account: account(subscription, editors),
-    seats: editorSeats(editors, { paidSeats: subscription.seats }),
+    account: account(subscription),
     invoices,
-    actions: { ...actions, preview: previewOf(subscription) },
   };
 }
 
@@ -88,19 +81,8 @@ function paying(subscription: ReturnType<typeof paid>, editors = 1): Partial<Bil
 export const AfterTheTrial: Story = {
   args: {
     overview: readOnly("trial_ended"),
-    account: account(undefined, 3),
-    seats: editorSeats(3),
+    account: account(),
     invoices: [],
-  },
-};
-
-/** The workspace is read-only until the owner adds seats or removes editors. */
-export const TooManyEditors: Story = {
-  args: {
-    overview: tooManyEditors(3, 1),
-    account: account(paid({ seats: 1, amount: 2000 }), 3),
-    seats: editorSeats(3, { paidSeats: 1 }),
-    actions: { ...actions, preview: previewOf(paid({ seats: 1, amount: 2000 })) },
   },
 };
 
@@ -113,7 +95,6 @@ export const WithoutASubscription: Story = {
 export const TrialWithoutAnEnd: Story = {
   args: {
     overview: { ...overview("team", { status: "trialing" }), paymentOpen: false },
-    seats: editorSeats(2, { trial: true }),
     mode: "unsold",
     plans: unsold,
   },
@@ -122,8 +103,7 @@ export const TrialWithoutAnEnd: Story = {
 export const Trial: Story = {
   args: {
     overview: overview("team", { status: "trialing", trialEndsAt: "2027-01-24T09:00:00Z" }),
-    account: account(undefined, 2),
-    seats: editorSeats(2, { trial: true }),
+    account: account(),
     invoices: [],
   },
 };
@@ -132,8 +112,7 @@ export const Trial: Story = {
 export const StartTheTrial: Story = {
   args: {
     overview: offered(),
-    account: account(undefined, 1),
-    seats: editorSeats(1),
+    account: account(),
     invoices: [],
     actions: { ...actions, preview: trialPreview },
   },
@@ -144,7 +123,6 @@ const mika = { name: "Mika Aaltonen", email: "mika@acme.example" };
 export const TrialWithACard: Story = {
   args: {
     ...trialWithCard(),
-    actions: { ...actions, preview: trialPreview },
     invoices: [],
     purchases: [trialPurchase],
     user: mika,
@@ -162,7 +140,7 @@ export const CancelTheTrial: Story = {
 
 /** The card started a trial in another workspace, so this one has no trial credits. */
 export const TrialWithAKnownCard: Story = {
-  args: { ...trialWithKnownCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
+  args: { ...trialWithKnownCard(), invoices: [] },
 };
 
 /** The owner cancelled, and the trial goes on to its last day. */
@@ -175,12 +153,12 @@ export const TestMode: Story = {
   args: { overview: { ...overview("team", { status: "trialing" }), testMode: true } },
 };
 
-export const Team: Story = { args: paying(paid({ seats: 4 }), 3) };
+export const Team: Story = { args: paying(paid()) };
 
 /** The owner can withdraw from each purchase of the last 14 days. */
 export const NewPurchases: Story = {
   args: {
-    ...paying(paid({ seats: 3 }), 2),
+    ...paying(paid()),
     purchases,
     user: mika,
   },
@@ -191,7 +169,7 @@ export const CancelThePlan: Story = {
   ...NewPurchases,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Cancel plan" }));
-    await userEvent.click(await screen.findByRole("radio", { name: "Now, with $37.50 back" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Now, with $49.00 back" }));
   },
 };
 
@@ -206,59 +184,9 @@ export const WithdrawFromTheContract: Story = {
 export const WithdrawFromACreditPack: Story = {
   ...NewPurchases,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /500K credits/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /1M credits/ }));
     await screen.findByRole("button", { name: "Confirm withdrawal" });
   },
-};
-
-/** One seat more: the amount to pay is on the button that confirms. */
-export const OneSeatMore: Story = {
-  ...Team,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
-    await userEvent.click(await canvas.findByRole("checkbox", { name: /^Start right away/ }));
-    await canvas.findByRole("button", { name: "Change and pay $12.50" });
-  },
-};
-
-/** Fewer seats, down to one for each editor. */
-export const FewerSeats: Story = {
-  ...Team,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "One seat less" }));
-    await canvas.findByRole("button", { name: "Change on February 1, 2027" });
-  },
-};
-
-/** More editors than seats, after a change of the seats at Stripe. */
-export const MoreEditorsThanSeats: Story = { args: paying(paid({ seats: 2 }), 3) };
-
-/** An earlier credit pays a part of the change. */
-export const WithACredit: Story = {
-  args: {
-    ...Team.args,
-    actions: {
-      ...actions,
-      preview: async (choice) => {
-        const preview = await previewOf(paid({ seats: 4 }))(choice);
-        return { ...preview, creditUsed: 312, dueNow: preview.dueNow - 312 };
-      },
-    },
-  },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
-    await canvas.findByRole("button", { name: "Change and pay $9.38" });
-  },
-};
-
-export const ScheduledDecrease: Story = {
-  args: paying(
-    paid({
-      seats: 3,
-      nextPayment: { at: PERIOD_END, amount: 2500 },
-      scheduled: { plan: "team", seats: 1, amount: 2000, at: PERIOD_END },
-    }),
-  ),
 };
 
 export const Cancelled: Story = {
@@ -271,7 +199,7 @@ export const PaymentNeedsConfirmation: Story = {
       paid({
         status: "past_due",
         nextPayment: undefined,
-        openInvoice: { amount: 2500, confirm: true },
+        openInvoice: { amount: 6125, confirm: true },
       }),
     ),
   },
@@ -279,23 +207,12 @@ export const PaymentNeedsConfirmation: Story = {
 
 export const PaymentFailed: Story = {
   args: {
-    ...paying(paid({ status: "past_due", nextPayment: undefined, openInvoice: { amount: 2500 } })),
+    ...paying(paid({ status: "past_due", nextPayment: undefined, openInvoice: { amount: 6125 } })),
     invoices: [
-      { ...invoices[0], id: "in_4", number: "BWR-0004", status: "open", total: 2500 },
+      { ...invoices[0], id: "in_4", number: "BWR-0004", status: "open", total: 6125 },
       ...invoices.slice(1),
     ],
   },
-};
-
-/** A change whose payment the card's bank has not confirmed. */
-export const WaitsForTheBank: Story = {
-  args: paying(
-    paid({
-      seats: 2,
-      waiting: { plan: "team", seats: 3, amount: 6000, expiresAt: "2027-01-17T09:00:00Z" },
-    }),
-    2,
-  ),
 };
 
 /** The owner has paid on the payment page. */
@@ -314,14 +231,13 @@ export const NewCard: Story = {
 
 /** Stripe has the card and shares none of its details. */
 export const CardAtStripe: Story = {
-  args: { ...paying(paid()), account: { subscription: paid(), editors: 1 } },
+  args: { ...paying(paid()), account: { subscription: paid() } },
 };
 
 /** A member who is not the owner. */
 export const Member: Story = {
   args: {
-    overview: overview("team", { seatCount: 3 }),
-    seats: editorSeats(3, { paidSeats: 3 }),
+    overview: overview("team"),
     mode: "member",
   },
 };
@@ -329,22 +245,21 @@ export const Member: Story = {
 /** A server without the key of the payment form. The owner pays on Stripe's pages. */
 export const OnStripesPages: Story = {
   args: {
-    ...paying(paid({ seats: 2 }), 2),
+    ...paying(paid()),
     mode: "stripe",
     plans: { ...plans, publishable_key: "" },
   },
 };
 
-/** The desktop app. The owner changes the plan in the browser. */
+/** The desktop app. The owner manages the plan in the browser. */
 export const DesktopApp: Story = {
-  args: { ...paying(paid({ seats: 3 }), 2), mode: "browser" },
+  args: { ...paying(paid()), mode: "browser" },
 };
 
 /** A server that puts every workspace on one plan. */
 export const NothingToBuy: Story = {
   args: {
     overview: { ...overview("enterprise"), stripeSubscriptionId: undefined, paymentOpen: false },
-    seats: editorSeats(1),
     mode: "unsold",
     plans: unsold,
   },

@@ -23,7 +23,7 @@ export const Default: Story = {
   args: {
     workspaceName: "Acme Translations",
     endDate: "January 11, 2027",
-    price: "$20",
+    price: "$49",
     billingURL: "https://app.bowrain.cloud/acme/settings/billing",
   },
 };
