@@ -259,6 +259,7 @@ describe("FilterBar", () => {
 // ---------------------------------------------------------------------------
 
 import { WorkspaceSwitcher } from "../components/WorkspaceSwitcher";
+import { MobileWorkspaceSwitcher } from "../components/MobileWorkspaceSwitcher";
 import type { Workspace } from "../types/api";
 
 function makeWorkspace(overrides: Partial<Workspace> = {}): Workspace {
@@ -297,6 +298,31 @@ describe("WorkspaceSwitcher", () => {
       </TooltipProvider>,
     );
     expect(screen.getByText("?")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the rail", WorkspaceSwitcher],
+    ["the drawer", MobileWorkspaceSwitcher],
+  ])("opens Billing from the menu of %s", async (_, Switcher) => {
+    const user = userEvent.setup();
+    const onOpenBilling = vi.fn();
+    const ws = makeWorkspace();
+    render(
+      <TooltipProvider>
+        <SidebarProvider>
+          <Switcher
+            workspaces={[ws]}
+            activeWorkspace={ws}
+            onSelectWorkspace={() => {}}
+            onOpenBilling={onOpenBilling}
+          />
+        </SidebarProvider>
+      </TooltipProvider>,
+    );
+    const opener = screen.getAllByRole("button").find((b) => b.ariaHasPopup === "menu");
+    await user.click(opener!);
+    await user.click(await screen.findByRole("menuitem", { name: "Billing" }));
+    expect(onOpenBilling).toHaveBeenCalledOnce();
   });
 });
 

@@ -9,15 +9,18 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { Workspace } from "../types/api";
 import { WorkspaceIcon } from "./WorkspaceIcon";
-import { Plus } from "./icons";
+import { CreditCard, Plus } from "./icons";
 
 interface WorkspaceSwitcherProps {
   workspaces: Workspace[];
   activeWorkspace: Workspace | null;
   onSelectWorkspace: (ws: Workspace) => void;
   onCreateWorkspace?: () => void;
+  /** Opens Billing of the active workspace. */
+  onOpenBilling?: () => void;
 }
 
 export function WorkspaceSwitcher({
@@ -25,6 +28,7 @@ export function WorkspaceSwitcher({
   activeWorkspace,
   onSelectWorkspace,
   onCreateWorkspace,
+  onOpenBilling,
 }: WorkspaceSwitcherProps) {
   return (
     <SidebarMenu>
@@ -73,6 +77,17 @@ export function WorkspaceSwitcher({
                 )}
               </DropdownMenuItem>
             ))}
+            {onOpenBilling && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onOpenBilling} className="gap-2 p-2">
+                  <div className="flex size-6 items-center justify-center">
+                    <CreditCard className="size-4" />
+                  </div>
+                  <span className="font-medium">{t("Billing")}</span>
+                </DropdownMenuItem>
+              </>
+            )}
             {onCreateWorkspace && (
               <>
                 <DropdownMenuSeparator />

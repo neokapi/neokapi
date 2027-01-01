@@ -62,3 +62,18 @@ export const AccountEmailCode: Story = {
     },
   },
 };
+
+/** The owner sees the days left of the trial in the top bar. */
+export const InATrial: Story = {
+  args: {
+    path: "/acme/settings/people",
+    api: {
+      getWorkspacePermissions: async () => ({
+        permissions: [],
+        languages: [],
+        suggests_voices: false,
+        plan_notice: { trial_ends_at: new Date(Date.now() + 8.5 * 86_400_000).toISOString() },
+      }),
+    },
+  },
+};

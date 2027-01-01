@@ -130,6 +130,39 @@ func TestTrialWithACard_NewWorkspace(t *testing.T) {
 	assert.Zero(t, counted(s.sent(), analytics.EventTrialConverted), "a later payment converts nothing")
 }
 
+// The owner sees the end of a trial and a failed payment on every page. Another member, and
+// the owner of a plan that needs nothing, do not.
+func TestPlanNotice(t *testing.T) {
+	s, w := openForNew(t)
+	notice := func(token string) any {
+		t.Helper()
+		code, got := callWithToken(t, s.Server, token, http.MethodGet, "/api/v1/"+w["slug"].(string)+"/permissions", "")
+		require.Equal(t, http.StatusOK, code, "%v", got)
+		return got["plan_notice"]
+	}
+	assert.Nil(t, notice(s.admin), "the strip of a read-only workspace has the offer")
+
+	sub := s.startTrial(t, w)
+	s.liveEvent(t, "customer.subscription.created", sub)
+	ends, _ := notice(s.admin).(map[string]any)["trial_ends_at"].(string)
+	at, err := time.Parse(time.RFC3339, ends)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), at, time.Minute)
+
+	member := s.person(t, "tove")
+	_, me := callWithToken(t, s.Server, member, http.MethodGet, "/api/v1/auth/me", "")
+	code, got := s.change(t, w, http.MethodPost, "/members", `{"user_id":"`+me["id"].(string)+`","role":"member"}`)
+	require.Less(t, code, 300, "%v", got)
+	assert.Nil(t, notice(member))
+
+	s.live.Renew(sub, stripetest.CardWorks)
+	s.liveEvent(t, "customer.subscription.updated", sub)
+	assert.Nil(t, notice(s.admin))
+	s.live.Update(sub, stripetest.Object{"status": "past_due"})
+	s.liveEvent(t, "customer.subscription.updated", sub)
+	assert.Equal(t, map[string]any{"payment_failed": true}, notice(s.admin))
+}
+
 // A workspace from before payment opened has 14 days without a card. Then it is
 // read-only until its owner subscribes, and the first month is paid at once.
 func TestTrialWithoutACard_EndsAndIsPaidAtOnce(t *testing.T) {

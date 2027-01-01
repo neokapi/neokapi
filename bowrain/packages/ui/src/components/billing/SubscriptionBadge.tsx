@@ -2,7 +2,8 @@ import type { BillingPlan, BillingStatus } from "../../types/api";
 import { cn } from "@neokapi/ui-primitives";
 
 export interface SubscriptionBadgeProps {
-  plan: BillingPlan;
+  /** Absent where the name of the plan stands beside the badge. */
+  plan?: BillingPlan;
   status?: BillingStatus;
   className?: string;
 }
@@ -42,14 +43,16 @@ const statusLabels: Record<BillingStatus, string> = {
 export function SubscriptionBadge({ plan, status, className }: SubscriptionBadgeProps) {
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
-      <span
-        className={cn(
-          "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-          planColors[plan],
-        )}
-      >
-        {planLabels[plan] ?? plan}
-      </span>
+      {plan && (
+        <span
+          className={cn(
+            "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+            planColors[plan],
+          )}
+        >
+          {planLabels[plan] ?? plan}
+        </span>
+      )}
       {status && (
         <span
           className={cn(

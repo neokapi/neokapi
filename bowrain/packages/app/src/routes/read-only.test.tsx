@@ -6,8 +6,10 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ApiProvider, type ApiAdapter, type Workspace } from "@neokapi/ui";
 import { describe, expect, it } from "vite-plus/test";
+import { PlatformProvider, webPlatform } from "../platform";
 import { ReadOnlyStrip } from "./read-only";
 
 const plans = {
@@ -21,7 +23,13 @@ const plans = {
 /** Shows the strip of a workspace on a page of it. */
 async function show(
   path: string,
-  { reason = "trial_offered", role = "owner", sells = plans as object | null } = {},
+  {
+    reason = "trial_offered",
+    role = "owner",
+    sells = plans as object | null,
+    editors = 1,
+    platform = webPlatform(),
+  } = {},
 ) {
   const api = {
     getWorkspacePermissions: async () => ({
@@ -33,6 +41,7 @@ async function show(
       if (!sells) throw new Error("no billing here");
       return sells;
     },
+    billingGetEditors: async () => ({ editors: Array.from({ length: editors }, () => ({})) }),
   } as unknown as ApiAdapter;
   const workspace = { slug: "acme", name: "Acme", role } as Workspace;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -43,9 +52,11 @@ async function show(
   });
   render(
     <QueryClientProvider client={client}>
-      <ApiProvider adapter={api}>
-        <RouterProvider router={router} />
-      </ApiProvider>
+      <PlatformProvider platform={platform}>
+        <ApiProvider adapter={api}>
+          <RouterProvider router={router} />
+        </ApiProvider>
+      </PlatformProvider>
     </QueryClientProvider>,
   );
   await waitFor(() =>
@@ -53,6 +64,7 @@ async function show(
       screen.queryByTestId("trial-offer") ?? screen.queryByTestId("read-only-notice"),
     ).not.toBeNull(),
   );
+  return router;
 }
 
 describe("a new workspace whose trial has not started", () => {
@@ -69,6 +81,35 @@ describe("a new workspace whose trial has not started", () => {
     await show(path, more);
     expect(screen.queryByTestId("trial-offer")).toBeNull();
     expect(screen.getByRole("button", { name: "Start your trial" })).toBeTruthy();
+  });
+
+  // The offer has the price and the dates, so the next page is the one for the card.
+  it.each([
+    ["the offer", "/acme", 1, "?seats=1"],
+    ["the strip", "/acme/review", 1, "?seats=1"],
+    ["the offer of a workspace with more editors", "/acme", 3, "?seats=3"],
+  ])("leads to the payment page from %s", async (_, path, editors, search) => {
+    const router = await show(path, { sells: { ...plans, publishable_key: "pk_test_1" }, editors });
+    await waitFor(async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Start your trial" }));
+      expect(router.state.location.pathname).toBe("/acme/settings/billing/pay");
+    });
+    expect(router.state.location.searchStr).toBe(search);
+  });
+
+  it.each([
+    ["a server without the key of the form", { sells: plans }],
+    [
+      "the desktop app",
+      {
+        sells: { ...plans, publishable_key: "pk_test_1" },
+        platform: { ...webPlatform(), kind: "desktop" as const },
+      },
+    ],
+  ])("leads to Billing on %s", async (_, more) => {
+    const router = await show("/acme", more);
+    await userEvent.click(screen.getByRole("button", { name: "Start your trial" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/acme/settings/billing"));
   });
 
   it("shows a member what the owner can do", async () => {

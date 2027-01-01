@@ -22,6 +22,7 @@ import {
   readOnly,
   tooManyEditors,
   trialPreview,
+  trialPurchase,
   trialWithCard,
   trialWithKnownCard,
   unsold,
@@ -138,8 +139,25 @@ export const StartTheTrial: Story = {
   },
 };
 
+const mika = { name: "Mika Aaltonen", email: "mika@acme.example" };
+
 export const TrialWithACard: Story = {
-  args: { ...trialWithCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
+  args: {
+    ...trialWithCard(),
+    actions: { ...actions, preview: trialPreview },
+    invoices: [],
+    purchases: [trialPurchase],
+    user: mika,
+  },
+};
+
+/** The owner chooses between the last day of the trial and now. */
+export const CancelTheTrial: Story = {
+  ...TrialWithACard,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel trial" }));
+    await screen.findByRole("radio", { name: "Now" });
+  },
 };
 
 /** The card started a trial in another workspace, so this one has no trial credits. */
@@ -164,14 +182,32 @@ export const NewPurchases: Story = {
   args: {
     ...paying(paid({ seats: 3 }), 2),
     purchases,
-    user: { name: "Mika Aaltonen", email: "mika@acme.example" },
+    user: mika,
   },
 };
 
-export const WithdrawFromAPurchase: Story = {
+/** The plan ends on its last day, or now with the money back. */
+export const CancelThePlan: Story = {
   ...NewPurchases,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Team, 2 seats/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel plan" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Now, with $37.50 back" }));
+  },
+};
+
+export const WithdrawFromTheContract: Story = {
+  ...NewPurchases,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Withdraw from contract/ }));
+    await screen.findByRole("button", { name: "Confirm withdrawal" });
+  },
+};
+
+export const WithdrawFromACreditPack: Story = {
+  ...NewPurchases,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /500K credits/ }));
+    await screen.findByRole("button", { name: "Confirm withdrawal" });
   },
 };
 

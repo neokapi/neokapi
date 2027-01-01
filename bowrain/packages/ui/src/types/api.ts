@@ -772,10 +772,20 @@ export interface WorkspaceReadOnly {
   seats?: number;
 }
 
+/** What the owner sees about the plan on every page (server planNotice). */
+export interface WorkspacePlanNotice {
+  /** The last moment of the trial. */
+  trial_ends_at?: string;
+  /** The last payment of the plan failed. */
+  payment_failed?: boolean;
+}
+
 /** What the caller may do in a workspace (server WorkspacePermissionsResponse). */
 export interface WorkspacePermissions extends CallerPermissions {
   /** Set while the workspace accepts no changes, whatever the permissions are. */
   read_only?: WorkspaceReadOnly;
+  /** Set for the owner while the plan needs their attention. */
+  plan_notice?: WorkspacePlanNotice;
   /** A change the caller makes to a voice profile stands as a suggestion. */
   suggests_voices: boolean;
 }
