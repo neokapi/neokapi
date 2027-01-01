@@ -140,7 +140,7 @@ func (p *AnthropicProvider) Chat(ctx context.Context, messages []Message) (*Chat
 		return nil, err
 	}
 	if err := apiResp.stopError(); err != nil {
-		return nil, err
+		return apiResp.spent(), err
 	}
 
 	var content strings.Builder
@@ -179,7 +179,7 @@ func (p *AnthropicProvider) ChatStructured(ctx context.Context, messages []Messa
 		return nil, err
 	}
 	if err := apiResp.stopError(); err != nil {
-		return nil, err
+		return apiResp.spent(), err
 	}
 
 	// The JSON is in the last text block.
@@ -194,9 +194,9 @@ func (p *AnthropicProvider) ChatStructured(ctx context.Context, messages []Messa
 		// The caller can shrink a batch, but it cannot fix a malformed response,
 		// so the two are different errors.
 		if apiResp.truncated() {
-			return nil, fmt.Errorf("anthropic: %w (max_tokens=%d)", ErrOutputTruncated, body.MaxTokens)
+			return apiResp.spent(), fmt.Errorf("anthropic: %w (max_tokens=%d)", ErrOutputTruncated, body.MaxTokens)
 		}
-		return nil, errors.New("anthropic: no text in structured response")
+		return apiResp.spent(), errors.New("anthropic: no text in structured response")
 	}
 
 	return &ChatResponse{
@@ -282,6 +282,12 @@ type anthropicResponse struct {
 
 // truncated reports that the model ran into the output cap mid-reply.
 func (r *anthropicResponse) truncated() bool { return r.StopReason == "max_tokens" }
+
+// spent is the response of a call that failed after the model had answered: what
+// it used, and no content.
+func (r *anthropicResponse) spent() *ChatResponse {
+	return &ChatResponse{Model: r.Model, Usage: r.Usage.toTokenUsage(), Truncated: r.truncated()}
+}
 
 // stopError reports a reply that is a success by its status and has no usable
 // content: a declined request, or output that never matched the schema.

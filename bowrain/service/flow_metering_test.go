@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -414,6 +417,33 @@ func TestMeteredProviderRecordsNothingForAFailedCall(t *testing.T) {
 	require.Error(t, err)
 	_, ok := aiRun.settlement()
 	assert.False(t, ok, "a failed call was billed")
+}
+
+// A provider that returns what it used beside the error was paid for the call:
+// the model answered, and the answer had no usable content.
+func TestMeteredProviderCountsAnAnsweredCallThatFailed(t *testing.T) {
+	fs, _ := newAIFlowFixture(t)
+	fs.SetAIAccountant(&recordingAccountant{})
+	aiRun := fs.BeginAIRun(context.Background(), "p1", "")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"model":"m","stop_reason":"refusal","content":[],"usage":{"input_tokens":7,"output_tokens":2}}`)
+	}))
+	defer srv.Close()
+	metered := aiRun.Meter(aiprovider.NewAnthropicProvider(aiprovider.Config{BaseURL: srv.URL, APIKey: "test-key"}), "translate", SpendPlatformKey)
+
+	ctx := context.Background()
+	hi := []aiprovider.Message{aiprovider.TextMessage(aiprovider.RoleUser, "hi")}
+	_, err := metered.Translate(ctx, aiprovider.TranslateRequest{Source: "Hello.", TargetLocale: "fr"})
+	require.Error(t, err)
+	_, err = metered.Chat(ctx, hi)
+	require.Error(t, err)
+	_, err = metered.ChatStructured(ctx, hi, aiprovider.SingleTranslationSchema())
+	require.Error(t, err)
+
+	spend, ok := aiRun.settlement()
+	require.True(t, ok)
+	assert.Equal(t, 27, spend.Total.TotalTokens(), "three calls of 9 tokens each")
 }
 
 // The operation a tool's calls are recorded under is the tool id, with the two

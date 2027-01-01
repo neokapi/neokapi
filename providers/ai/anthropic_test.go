@@ -180,22 +180,22 @@ func TestAnthropicChatStructuredReplies(t *testing.T) {
 		},
 		{
 			name:  "a budget spent before the reply",
-			reply: `{"stop_reason":"max_tokens","content":[{"type":"thinking","thinking":""}]}`,
+			reply: `{"model":"m","usage":{"input_tokens":7,"output_tokens":2},"stop_reason":"max_tokens","content":[{"type":"thinking","thinking":""}]}`,
 			err:   ErrOutputTruncated,
 		},
 		{
 			name:    "a declined request",
-			reply:   `{"stop_reason":"refusal","content":[{"type":"text","text":"{\"a\":"}]}`,
+			reply:   `{"model":"m","usage":{"input_tokens":7,"output_tokens":2},"stop_reason":"refusal","content":[{"type":"text","text":"{\"a\":"}]}`,
 			errText: "declined the request",
 		},
 		{
 			name:    "a reply outside the schema",
-			reply:   `{"stop_reason":"schema_enforcement_failed","content":[{"type":"text","text":"{\"b\":1}"}]}`,
+			reply:   `{"model":"m","usage":{"input_tokens":7,"output_tokens":2},"stop_reason":"schema_enforcement_failed","content":[{"type":"text","text":"{\"b\":1}"}]}`,
 			errText: "did not match the schema",
 		},
 		{
 			name:    "a reply without text",
-			reply:   `{"stop_reason":"end_turn","content":[]}`,
+			reply:   `{"model":"m","usage":{"input_tokens":7,"output_tokens":2},"stop_reason":"end_turn","content":[]}`,
 			errText: "no text in structured response",
 		},
 	}
@@ -209,12 +209,12 @@ func TestAnthropicChatStructuredReplies(t *testing.T) {
 			p := NewAnthropicProvider(Config{BaseURL: srv.URL, APIKey: "test-key"})
 
 			resp, err := p.ChatStructured(t.Context(), []Message{TextMessage(RoleUser, "Hi")}, SingleTranslationSchema())
-			if tt.err != nil {
-				require.ErrorIs(t, err, tt.err)
-				return
-			}
-			if tt.errText != "" {
+			if tt.err != nil || tt.errText != "" {
+				if tt.err != nil {
+					require.ErrorIs(t, err, tt.err)
+				}
 				require.ErrorContains(t, err, tt.errText)
+				assertSpent(t, resp)
 				return
 			}
 			require.NoError(t, err)
@@ -228,13 +228,31 @@ func TestAnthropicChatStructuredReplies(t *testing.T) {
 func TestAnthropicChatReportsADeclinedRequest(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"stop_reason":"refusal","content":[]}`)
+		_, _ = io.WriteString(w, `{"model":"m","usage":{"input_tokens":7,"output_tokens":2},"stop_reason":"refusal","content":[]}`)
 	}))
 	defer srv.Close()
 
 	p := NewAnthropicProvider(Config{BaseURL: srv.URL, APIKey: "test-key"})
-	_, err := p.Chat(t.Context(), []Message{TextMessage(RoleUser, "Hi")})
+	resp, err := p.Chat(t.Context(), []Message{TextMessage(RoleUser, "Hi")})
 	require.ErrorContains(t, err, "declined the request")
+	assertSpent(t, resp)
+
+	translated, err := p.Translate(t.Context(), TranslateRequest{Source: "Hi", SourceLanguage: "en", TargetLocale: "nb"})
+	require.ErrorContains(t, err, "declined the request")
+	require.NotNil(t, translated)
+	assert.Equal(t, TranslateResponse{Model: "m", Usage: spentUsage, Confidence: translated.Confidence}, *translated)
+}
+
+var spentUsage = TokenUsage{InputTokens: 7, OutputTokens: 2}
+
+// assertSpent checks the response beside the error of a call that the model
+// answered: what the call used, and no content.
+func assertSpent(t *testing.T, resp *ChatResponse) {
+	t.Helper()
+	require.NotNil(t, resp)
+	assert.Equal(t, "m", resp.Model)
+	assert.Equal(t, spentUsage, resp.Usage)
+	assert.Empty(t, resp.Content)
 }
 
 // max_tokens covers the thinking as well as the reply.
