@@ -18,6 +18,10 @@ export const TeamActive: Story = {
   args: { plan: "team", status: "active" },
 };
 
+export const ProActive: Story = {
+  args: { plan: "pro", status: "active" },
+};
+
 export const TeamTrialing: Story = {
   args: { plan: "team", status: "trialing" },
 };
@@ -37,7 +41,7 @@ export const PlanOnly: Story = {
 export const AllCombinations: Story = {
   render: () => (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {(["free", "team", "enterprise"] as const).map((plan) =>
+      {["free", "pro", "team", "enterprise"].map((plan) =>
         (["active", "trialing", "past_due", "unpaid", "paused", "canceled"] as const).map(
           (status) => (
             <div

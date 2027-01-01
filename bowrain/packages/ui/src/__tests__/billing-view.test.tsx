@@ -1,110 +1,40 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import type { PaymentOutcome, WithdrawalStatus } from "@neokapi/bowrain-client";
-import {
-  BillingView,
-  type BillingActions,
-  type BillingViewProps,
-} from "../components/billing/BillingView";
-import type { PaymentFormProps } from "../components/billing/PaymentSteps";
-import { ApiError } from "../errors";
+import { screen, waitFor, within } from "@testing-library/react";
+import type { BillingActions } from "../components/billing/BillingView";
 import type { BillingOverview } from "../types/api";
 import {
   PERIOD_END,
   account,
+  enterprise,
   invoices,
   offered,
   overview,
   paid,
-  planPreview,
   plans,
   purchases,
   readOnly,
-  trialPreview,
+  team,
   trialPurchase,
   trialWithCard,
   trialWithKnownCard,
   unsold,
 } from "../stories/billing/billingFixtures";
-
-const done = async (): Promise<PaymentOutcome> => ({ status: "done" });
-
-function actionsWith(more: Partial<BillingActions> = {}) {
-  return {
-    preview: vi.fn(planPreview),
-    cancel: vi.fn(done),
-    keep: vi.fn(done),
-    pay: vi.fn(done),
-    withdraw: vi.fn(async (): Promise<WithdrawalStatus> => "done"),
-    buy: vi.fn(),
-    openCardForm: vi.fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
-    finishForm: vi.fn(done),
-    confirmWithBank: vi.fn(async () => {}),
-    refresh: vi.fn(async () => true),
-    openStripe: vi.fn(async () => {}),
-    openInBrowser: vi.fn(async () => {}),
-    ...more,
-  };
-}
-
-/** A form with one button in place of Stripe's fields. */
-function OneButtonForm({ clientSecret, onPaid }: PaymentFormProps) {
-  return (
-    <button type="button" onClick={onPaid}>
-      Pay with {clientSecret}
-    </button>
-  );
-}
-
-/** Asks for an immediate start, without which nothing is for sale. */
-async function askToStart(user: ReturnType<typeof userEvent.setup>) {
-  const box = await screen.findByRole("checkbox", { name: /^Start right away/ });
-  expect(box).not.toBeChecked();
-  await user.click(box);
-}
-
-const inTrial = overview("team", { status: "trialing", trialEndsAt: "2027-01-24T09:00:00Z" });
-
-function show(props: Partial<BillingViewProps> = {}, actions = actionsWith()) {
-  const user = userEvent.setup();
-  const { container, unmount } = render(
-    <BillingView
-      overview={inTrial}
-      plans={plans}
-      mode="page"
-      account={account()}
-      actions={actions}
-      PaymentForm={OneButtonForm}
-      {...props}
-    />,
-  );
-  return { user, actions, container, unmount };
-}
-
-/** The props and the actions of a workspace that pays for `subscription`. */
-function paying(subscription: ReturnType<typeof paid>) {
-  return {
-    overview: overview("team", { status: subscription.status }),
-    account: account(subscription),
-  };
-}
-
-const refusal = (status: number, body: { error: string; message?: string }) =>
-  new ApiError({
-    message: body.error,
-    status,
-    code: body.error,
-    body,
-    bodyText: JSON.stringify(body),
-  });
+import { actionsWith, askToStart, done, inTrial, paying, refusal, show } from "./billingPage";
 
 describe("the plan of a workspace", () => {
-  it("shows the price for everyone, the next payment and the card", () => {
+  it("shows the price, the members, the next payment and the card", () => {
+    const { unmount } = show(paying(paid({ plan: "pro" })));
+    expect(screen.getByTestId("plan-summary")).toHaveTextContent("ProActive");
+    expect(screen.getByText("Price").nextElementSibling).toHaveTextContent(
+      /^\$9 a month plus VAT$/,
+    );
+    expect(screen.getByText("Members").nextElementSibling).toHaveTextContent(/^1 person$/);
+    unmount();
     show(paying(paid()));
     expect(screen.getByText("Price").nextElementSibling).toHaveTextContent(
-      "$49 a month plus VATEveryone in the workspace is included.",
+      /^\$49 a month plus VAT$/,
     );
+    expect(screen.getByText("Members").nextElementSibling).toHaveTextContent(/^Everyone included$/);
     expect(screen.getByText("$61.25 in total on February 1, 2027")).toBeInTheDocument();
     expect(screen.getByText("4242")).toBeInTheDocument();
   });
@@ -164,7 +94,7 @@ describe("the plan of a workspace", () => {
     (reason) => {
       show({ overview: { ...readOnly(reason), spendableCredits: 0 } });
       expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"))).toEqual([
-        screen.getByText("Subscribe to Team").id,
+        screen.getByText("Subscribe").id,
       ]);
       expect(screen.queryByText("No plan")).toBeNull();
       expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
@@ -181,20 +111,25 @@ describe("the plan of a workspace", () => {
   it("offers nothing before the account is read", () => {
     show({ overview: readOnly("trial_ended"), account: undefined });
     expect(screen.queryByText("No plan")).toBeNull();
-    expect(screen.queryByText("Subscribe to Team")).toBeNull();
+    expect(screen.queryByText("Subscribe")).toBeNull();
   });
 
   it("keeps the last plan of a read-only workspace while its owner can withdraw", () => {
     show({ overview: readOnly("subscription_ended"), purchases: [purchases[1]] });
     const plan = within(screen.getByRole("region", { name: "Your plan" }));
     expect(plan.getByText("Withdraw from contract")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Subscribe to Team" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Subscribe" })).toBeInTheDocument();
   });
 
-  it("shows a plan of a name that is not sold any more", () => {
-    const old = overview("team");
-    show({ overview: { ...old, subscription: { ...old.subscription, plan: "pro" as "team" } } });
-    expect(screen.getByText("pro")).toBeInTheDocument();
+  it("shows a plan that the server has no name for by its id", () => {
+    show({ overview: overview("studio") });
+    expect(screen.getByTestId("plan-summary")).toHaveTextContent("StudioActive");
+  });
+
+  it("offers no plan to a workspace with one that is sold by hand", () => {
+    show({ overview: { ...overview(enterprise.id), stripeSubscriptionId: undefined } });
+    expect(screen.getByTestId("plan-summary")).toHaveTextContent("Enterprise");
+    expect(screen.queryByTestId("plan-offer")).toBeNull();
   });
 
   it("lists the invoices with their page at Stripe", () => {
@@ -207,69 +142,76 @@ describe("the plan of a workspace", () => {
   });
 });
 
-describe("the first payment", () => {
-  it("shows the plan with its price, for everyone in the workspace", async () => {
-    const { actions } = show();
-    const section = within(screen.getByRole("region", { name: "Subscribe to Team" }));
-    expect(section.getByText("$49")).toBeInTheDocument();
-    expect(
-      section.getByText("a month for the whole workspace, plus VAT where it applies"),
-    ).toBeInTheDocument();
-    expect(
-      section.getByText(/^Everyone in the workspace is included · 2M AI credits each month/),
-    ).toBeInTheDocument();
-    const first = await section.findByTestId("plan-first-payment");
-    expect(first).toHaveTextContent("TodayEach month");
-    expect(first).toHaveTextContent("Price$49.00 plus VAT$49.00 plus VATAI credits2M2M");
-    expect(actions.preview).toHaveBeenCalledExactlyOnceWith("team");
+describe("the offer of the plans", () => {
+  const cards = () => screen.getAllByTestId("plan-card");
+
+  it("has a card for each plan that the owner can buy, from the server", () => {
+    show({ suggestedPlan: "team" });
+    const section = within(screen.getByRole("region", { name: "Subscribe" }));
+    expect(section.getAllByTestId("plan-card")).toEqual(cards());
+    expect(cards().map((card) => card.textContent)).toEqual([
+      "Pro$9a month plus VAT300K AI credits each month1 person25 markets3 brandsChoose Pro",
+      "RecommendedTeam$49a month plus VAT2M AI credits each monthEveryone included25 markets3 brandsChoose Team",
+    ]);
   });
 
-  it("shows why the price could not be read, and reads it again", async () => {
-    const preview = vi
-      .fn<BillingActions["preview"]>()
-      .mockRejectedValueOnce(new Error("Bad gateway"))
-      .mockImplementationOnce(planPreview);
-    const { user } = show({}, actionsWith({ preview }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The price could not be read");
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByTestId("plan-first-payment")).toBeInTheDocument();
+  it("has a card for a plan that the app has never seen", async () => {
+    const studio = {
+      ...team,
+      id: "studio",
+      name: "Studio",
+      max_members: 5,
+      price: { amount: 2900, currency: "usd" },
+    };
+    const { user, actions } = show({ plans: { ...plans, plans: [studio, ...plans.plans] } });
+    expect(cards()).toHaveLength(3);
+    expect(cards()[0]).toHaveTextContent("Studio$29a month plus VAT");
+    expect(cards()[0]).toHaveTextContent("Up to 5 people");
+    await user.click(screen.getByRole("button", { name: "Choose Studio" }));
+    expect(actions.buy).toHaveBeenCalledWith({ kind: "plan", plan: "studio" });
   });
 
-  it("opens the payment page", async () => {
+  it("marks none as recommended when there is one", () => {
+    show({ plans: { ...plans, plans: [team] }, suggestedPlan: "team" });
+    expect(cards()).toHaveLength(1);
+    expect(screen.queryByText("Recommended")).toBeNull();
+  });
+
+  it("has the plan without its price when Stripe did not respond", () => {
+    show({ plans: { ...plans, plans: [{ ...team, price: null }] } });
+    expect(cards()[0]).toHaveTextContent(/^Team2M AI credits each month/);
+    expect(screen.getByRole("button", { name: "Choose Team" })).toBeEnabled();
+  });
+
+  it("opens the payment page of the chosen plan", async () => {
     const { user, actions } = show();
-    await user.click(await screen.findByRole("button", { name: "Continue to payment" }));
-    expect(actions.buy).toHaveBeenCalledWith({ kind: "plan", plan: "team" });
+    await user.click(screen.getByRole("button", { name: "Choose Pro" }));
+    expect(actions.buy).toHaveBeenLastCalledWith({ kind: "plan", plan: "pro" });
+    await user.click(screen.getByRole("button", { name: "Choose Team" }));
+    expect(actions.buy).toHaveBeenLastCalledWith({ kind: "plan", plan: "team" });
     await user.click(screen.getByRole("button", { name: "Buy credits" }));
     expect(actions.buy).toHaveBeenLastCalledWith({ kind: "credit_pack" });
   });
 });
 
 describe("a trial with a card", () => {
-  it("shows the first payment with its day, and leads to the card", async () => {
-    const actions = actionsWith({ preview: vi.fn(trialPreview) });
-    const { user } = show({ overview: offered() }, actions);
+  it("starts with either plan", async () => {
+    const { user, actions } = show({ overview: offered() });
     expect(screen.getByRole("region")).toHaveAccessibleName("Start your trial");
-    const first = await screen.findByTestId("plan-first-payment");
-    expect(first).toHaveTextContent("Each month from January 24, 2027");
-    expect(first).toHaveTextContent("Price$0.00$49.00 plus VAT");
-    expect(first).toHaveTextContent("AI credits200K2M");
-    expect(first).toHaveTextContent(
-      "Cancel before January 24, 2027, and you pay nothing. The trial credits need a card, and each card gives them once.",
+    expect(screen.getByTestId("plan-offer")).toHaveTextContent(
+      "14 days free with 200K AI credits, then the price of the plan. Each card gives the trial credits once.",
     );
-
-    await user.click(screen.getByRole("button", { name: "Continue to your card" }));
-    expect(actions.buy).toHaveBeenCalledWith({ kind: "plan", plan: "team" });
+    await user.click(screen.getByRole("button", { name: "Choose Pro" }));
+    expect(actions.buy).toHaveBeenCalledWith({ kind: "plan", plan: "pro" });
   });
 
-  it("shows the days on a server that uses the pages of Stripe", async () => {
+  it("starts on a server that uses the pages of Stripe", async () => {
     const { user, actions } = show({ overview: offered(), mode: "stripe" });
-    expect(
-      screen.getByText("You pay nothing today. The first payment is in 14 days."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enter your card at Stripe" })).toBeDisabled();
+    expect(screen.getByTestId("plan-offer")).toHaveTextContent("14 days free");
+    expect(screen.getByRole("button", { name: "Choose Team" })).toBeDisabled();
     await askToStart(user);
-    await user.click(screen.getByRole("button", { name: "Enter your card at Stripe" }));
-    expect(actions.openStripe).toHaveBeenCalledWith("team", true);
+    await user.click(screen.getByRole("button", { name: "Choose Team" }));
+    expect(actions.openStripe).toHaveBeenCalledWith({ plan: "team" }, true);
   });
 
   it("shows the first payment with what it takes to pay nothing", () => {
@@ -590,8 +532,8 @@ describe("who can change the plan", () => {
     const { user, actions } = show({ mode: "stripe" });
     expect(screen.getByTestId("seller-note")).toBeInTheDocument();
     await askToStart(user);
-    await user.click(screen.getByRole("button", { name: "Pay at Stripe" }));
-    expect(actions.openStripe).toHaveBeenCalledWith("team", true);
+    await user.click(screen.getByRole("button", { name: "Choose Pro" }));
+    expect(actions.openStripe).toHaveBeenCalledWith({ plan: "pro" }, true);
     expect(actions.preview).not.toHaveBeenCalled();
     expect(actions.buy).not.toHaveBeenCalled();
   });

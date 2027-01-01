@@ -1639,6 +1639,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.POST("/portal", s.HandleCreatePortal, aiLimit)
 		billingGroup.POST("/buy-credits", s.HandleBuyCredits, aiLimit)
 		billingGroup.POST("/payments", s.HandleOpenPayment, aiLimit)
+		billingGroup.POST("/change", s.HandleChangePlan, aiLimit)
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)

@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ApiProvider,
+  ApiError,
   AuthProvider,
   WorkspaceProvider,
   useWorkspace,
@@ -44,10 +45,17 @@ const acme: Workspace = {
   role: "admin",
 };
 
-function setup(accepted: Partial<AcceptInviteResponse>, workspaces: Workspace[] = [acme]) {
+/** The page of an invitation for which the server has this answer. */
+function setup(
+  accepted: Partial<AcceptInviteResponse> | ApiError,
+  workspaces: Workspace[] = [acme],
+) {
   const api = {
     getCurrentUser: vi.fn().mockResolvedValue(user),
-    acceptInvite: vi.fn().mockResolvedValue(accepted as AcceptInviteResponse),
+    acceptInvite: vi.fn(async () => {
+      if (accepted instanceof ApiError) throw accepted;
+      return accepted as AcceptInviteResponse;
+    }),
     listWorkspaces: vi.fn().mockResolvedValue(workspaces),
   } as unknown as ApiAdapter;
 
@@ -111,6 +119,28 @@ describe("JoinPage", () => {
     // so an acceptance that omitted it left the user on their previous one.
     await waitFor(() => expect(api.listWorkspaces).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("active-workspace")).toHaveTextContent("acme"));
+  });
+
+  it("shows that the workspace has no room for another person", async () => {
+    const sentence = "Nobody else can join this workspace now. Ask its owner about it.";
+    const body = {
+      error: sentence,
+      message: sentence,
+      code: "member_limit",
+      plan: "Pro",
+      max_members: 1,
+      members: 1,
+      joining: true,
+    };
+    setup(new ApiError({ message: sentence, status: 409, body, bodyText: JSON.stringify(body) }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't accept the invitation");
+    expect(alert).toHaveTextContent("Nobody else can join this workspace now");
+    expect(alert).toHaveTextContent("Ask its owner about it.");
+    // The plan is not the business of a person who is no member.
+    expect(alert).not.toHaveTextContent("Pro");
+    expect(screen.queryByText("Joined!")).not.toBeInTheDocument();
   });
 
   it("still confirms a join whose workspace the server could not name", async () => {

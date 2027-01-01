@@ -285,7 +285,7 @@ func TestTrialSweeper_EndsATrialOfAPlanThatIsGone(t *testing.T) {
 // The default plan of new workspaces is a stored setting too.
 func TestStartTrial_OfAPlanThatIsGone(t *testing.T) {
 	store := newTrialTestStore(t)
-	require.True(t, startsTrial(t.Context(), store, "u-1", "ws-1", NewTrial("pro", 14), nil))
+	require.True(t, startsTrial(t.Context(), store, "u-1", "ws-1", NewTrial("starter", 14), nil))
 	sub, err := store.GetSubscription(t.Context(), "ws-1")
 	require.NoError(t, err)
 	assert.Equal(t, DefaultTrialPlan, sub.Plan)

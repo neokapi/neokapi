@@ -22,7 +22,7 @@ import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { serverOrigin } from "../serverOrigin";
-import { ErrorNotice } from "../errors";
+import { ErrorNotice, parseAppError } from "../errors";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsTableShape } from "./skeletons";
 import { UserPlus, Trash2, Copy, Clock } from "./icons";
@@ -32,9 +32,11 @@ interface InviteManagerProps {
   workspace: Workspace;
   /** Whether the server sends the invitation. Without that, it is a link to copy. */
   sendsEmail?: boolean;
+  /** Opens Billing, for an owner whose plan has no room for more people. */
+  onOpenBilling?: () => void;
 }
 
-export function InviteManager({ workspace, sendsEmail = true }: InviteManagerProps) {
+export function InviteManager({ workspace, sendsEmail = true, onOpenBilling }: InviteManagerProps) {
   const api = useApi();
   const { capture } = useAnalytics();
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -106,6 +108,8 @@ export function InviteManager({ workspace, sendsEmail = true }: InviteManagerPro
 
   const isExpired = (inv: Invite) => new Date(inv.expires_at) < new Date();
   const isUsedUp = (inv: Invite) => inv.max_uses > 0 && inv.use_count >= inv.max_uses;
+
+  const full = parseAppError(error?.cause).code === "member_limit";
 
   const canManage = workspace.role === "owner" || workspace.role === "admin";
   const roles = { member: t("Member"), admin: t("Admin"), viewer: t("Viewer") };
@@ -272,6 +276,11 @@ export function InviteManager({ workspace, sendsEmail = true }: InviteManagerPro
               </p>
             )}
             {error && <ErrorNotice title={error.title} error={error.cause} variant="inline" />}
+            {full && onOpenBilling && (
+              <Button variant="outline" size="sm" className="self-start" onClick={onOpenBilling}>
+                {t("Open Billing")}
+              </Button>
+            )}
           </div>
 
           <DialogFooter>

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -125,6 +126,30 @@ func TestMessageFor(t *testing.T) {
 			code:    "credits_exhausted",
 			details: map[string]any{"resets_at": "2026-07-20T00:00:00Z", "can_buy": true},
 			want:    "This workspace has no AI credits left. The next ones come at 2026-07-20T00:00:00Z. The owner can get more on the Billing page.",
+		},
+		{
+			name:    "a plan for one person",
+			code:    CodeMemberLimit,
+			details: map[string]any{"plan": "Pro", "max_members": 1, "members": 1},
+			want:    "Pro is for one person. More people can join after the owner moves the workspace to a higher plan on the Billing page.",
+		},
+		{
+			name:    "a plan for some people, planned",
+			code:    CodeMemberLimit,
+			details: map[string]any{"plan": "Small", "max_members": 5, "members": 6, "from": time.Date(2027, 2, 1, 9, 0, 0, 0, time.UTC)},
+			want:    "Small is for 5 people, and this workspace moves to it on February 1, 2027. Its owner can undo that on the Billing page, and then more people can join.",
+		},
+		{
+			name:    "a plan that is too small",
+			code:    CodeMemberLimit,
+			details: map[string]any{"plan": "Pro", "max_members": 1, "members": 3, "choosing": true},
+			want:    "Pro is for one person, and this workspace has 3 members. Remove members first.",
+		},
+		{
+			name:    "an invitation to a full workspace",
+			code:    CodeMemberLimit,
+			details: map[string]any{"plan": "Pro", "max_members": 1, "members": 1, "joining": true},
+			want:    "Nobody else can join this workspace now. Ask its owner about it.",
 		},
 		{
 			name:    "a workspace whose trial has not started",

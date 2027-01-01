@@ -227,8 +227,6 @@ type Config struct {
 	// Billing (Bowrain AD-018)
 	StripeSecretKey     string
 	StripeWebhookSecret string
-	StripeTeamPriceID   string
-	StripeCreditPriceID string
 	// StripePublishableKey is the key the browser uses for the payment form in
 	// the Billing page. Without it the page opens Stripe's own pages.
 	StripePublishableKey string

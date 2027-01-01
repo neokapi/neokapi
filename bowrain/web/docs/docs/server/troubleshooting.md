@@ -43,11 +43,11 @@ transfer everything again, also what has not changed, use `kapi push --force` or
 
 The workspace has no AI credits left. Editing, review, pushing and pulling go on.
 
-- **Wait**, on a paid plan. New credits come with the next payment on Team, and on the 1st of
-  the month at 00:00 UTC on Enterprise. **Billing** shows the day. The trial credits do not
-  return.
-- **Buy credits**, or subscribe to Team. The owner does this under **Billing** in
-  **Settings**.
+- **Wait**, on a paid plan. New credits come with the next payment on Pro and Team, and on the
+  1st of the month at 00:00 UTC on Enterprise. **Billing** shows the day. The trial credits do
+  not return.
+- **Buy credits**, subscribe, or change from Pro to Team. The owner does this under
+  **Billing** in **Settings**.
 - **Use your own AI key.** An owner or admin adds it under **Connections**.
 
 See [Billing and credits](/server/billing-and-credits).

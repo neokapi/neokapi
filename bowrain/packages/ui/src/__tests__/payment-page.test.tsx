@@ -10,16 +10,22 @@ import {
 } from "../components/billing/PaymentPage";
 import type { PaymentFormProps } from "../components/billing/PaymentSteps";
 import { formLook } from "../components/billing/formLook";
-import { planPreview, plans, trialPreview } from "../stories/billing/billingFixtures";
+import {
+  planPreview,
+  plans,
+  pro,
+  team as teamPlan,
+  trialPreview,
+} from "../stories/billing/billingFixtures";
 
 const trial: Order = {
   kind: "plan",
-  name: "Team",
+  plan: teamPlan,
   preview: await trialPreview("team"),
 };
 const team: Order = {
   kind: "plan",
-  name: "Team",
+  plan: teamPlan,
   preview: await planPreview("team"),
 };
 const credits: Order = { kind: "credit_pack", pack: plans.credit_pack };
@@ -60,7 +66,7 @@ describe("the payment page", () => {
     show(trial);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Start your trial");
     const summary = screen.getByTestId("order-summary");
-    expect(summary).toHaveTextContent("TeamThe whole workspace, everyone included");
+    expect(summary).toHaveTextContent("TeamEveryone included");
     expect(summary).toHaveTextContent(
       "Today$0.00From January 24, 2027$49.00 a month plus VATCancel before then and pay nothing",
     );
@@ -74,6 +80,26 @@ describe("the payment page", () => {
     expect(screen.getByTestId("order-summary")).toHaveTextContent(
       "Today$49.00 plus VATEach month$49.00 plus VAT",
     );
+  });
+
+  it("shows the plan that was chosen, and leads to the others", async () => {
+    const onOtherPlan = vi.fn();
+    const { user } = show(
+      { kind: "plan", plan: pro, preview: await planPreview("pro") },
+      { onOtherPlan },
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Subscribe to Pro");
+    const summary = screen.getByTestId("order-summary");
+    expect(summary).toHaveTextContent("Pro1 person");
+    expect(summary).toHaveTextContent("Today$9.00 plus VATEach month$9.00 plus VAT");
+    expect(summary).toHaveTextContent("AI credits each month300K");
+    await user.click(screen.getByRole("button", { name: "Choose another plan" }));
+    expect(onOtherPlan).toHaveBeenCalledOnce();
+  });
+
+  it("has no way to another plan when there is none", () => {
+    show(team);
+    expect(screen.queryByRole("button", { name: "Choose another plan" })).toBeNull();
   });
 
   it("shows a credit pack as one payment", () => {

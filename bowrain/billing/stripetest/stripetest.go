@@ -326,6 +326,19 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	switch {
 	case method == http.MethodPost && path == "invoices/create_preview":
 		return s.preview(form)
+	case method == http.MethodPost && path == "subscription_schedules":
+		return s.createSchedule(form)
+	case method == http.MethodPost && path == "prices" && form["lookup_key"] != nil:
+		for _, id := range s.kinds["prices"] {
+			if before := s.objects[id]; before != nil && before["lookup_key"] == form["lookup_key"] {
+				if form["transfer_lookup_key"] != true {
+					return nil, invalid("another price has the lookup key " + str(form["lookup_key"]))
+				}
+				before["lookup_key"] = nil
+			}
+		}
+		delete(form, "transfer_lookup_key")
+		return s.post(path, form)
 	case method == http.MethodGet && path == "invoice_payments":
 		return s.invoicePayments(form), nil
 	case prefixes[path] != "" && method == http.MethodGet:
@@ -361,10 +374,12 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	case method == http.MethodPost && action != "":
 		return s.act(kind, action, o)
 	case method == http.MethodDelete && kind == "subscriptions":
-		o["status"], o["schedule"] = "canceled", nil
+		o["status"], o["schedule"], o["pending_update"] = "canceled", nil, nil
 		return o, nil
 	case method == http.MethodPost && kind == "subscriptions":
 		return s.changeSubscription(o, form)
+	case method == http.MethodPost && kind == "subscription_schedules":
+		return s.changeSchedule(o, form)
 	case method == http.MethodPost:
 		delete(form, "expand")
 		merge(o, form)

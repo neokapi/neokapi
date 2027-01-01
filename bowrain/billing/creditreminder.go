@@ -14,7 +14,7 @@ import (
 // every other workspace (creditOccasion). A workspace that spent nothing in it is left
 // out: its credits were used up before, or it never had any. So is one whose subscription
 // has ended, because its credits ended with it (creditEmailsFor).
-const creditEmailsDueQuery = `
+var creditEmailsDueQuery = `
 		WITH plan AS (` + currentPlanCredits + ` ORDER BY a.workspace_id, a.week_end DESC),
 		     balance AS (
 			SELECT c.workspace_id, SUM(c.credits_total - c.credits_used) AS credits

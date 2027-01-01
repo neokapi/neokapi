@@ -27,8 +27,9 @@ type PurchaseKind string
 const (
 	// PurchaseTrial is a subscription that starts with a trial. Nothing is paid yet.
 	PurchaseTrial PurchaseKind = "trial"
-	// PurchasePlan is a subscription with its first payment. The payment after a trial
-	// is one too, so the days for a withdrawal start again with it.
+	// PurchasePlan is a subscription with its first payment for a plan. The payment after a
+	// trial and the one for a higher plan are too, so the days for a withdrawal start
+	// again with them.
 	PurchasePlan PurchaseKind = "plan"
 	// PurchaseCredits is a credit pack.
 	PurchaseCredits PurchaseKind = "credit_pack"
@@ -41,9 +42,14 @@ type Purchase struct {
 	// Checkout session of a credit pack.
 	ID   string
 	Kind PurchaseKind
-	// SubscriptionID is empty for a credit pack.
+	// SubscriptionID and Plan are empty for a credit pack.
 	SubscriptionID string
+	Plan           Plan
 	BoughtAt       time.Time
+	// PaidSince is the time of the first payment that a withdrawal from a PurchasePlan pays
+	// back. A customer who moves to a higher plan soon after the first purchase gets the
+	// money for both.
+	PaidSince time.Time
 	// Sandbox is true for a test purchase.
 	Sandbox bool
 	// StartRequested is true when the customer asked for a start before the days for a
@@ -71,7 +77,7 @@ func boughtSince(now time.Time) time.Time {
 
 // PurchaseStore has the purchases of the workspaces.
 type PurchaseStore interface {
-	// RecordPurchase stores a purchase. A second time changes nothing.
+	// RecordPurchase stores a purchase. A second time changes only the plan of a trial.
 	RecordPurchase(ctx context.Context, p Purchase) error
 	// OpenPurchases returns the purchases from which a workspace can withdraw, from the
 	// newest.
@@ -123,11 +129,15 @@ func (u CreditUse) refundOf(amount int64) int64 {
 }
 
 const purchaseColumns = `p.workspace_id, p.id, p.kind, p.stripe_subscription_id, p.bought_at, p.stripe_sandbox,
-	p.start_requested_at IS NOT NULL, p.withdrawn_at, p.withdrawn_by, p.refunded, p.currency`
+	p.start_requested_at IS NOT NULL, p.withdrawn_at, p.withdrawn_by, p.refunded, p.currency, p.plan,
+	COALESCE((SELECT MIN(f.bought_at) FROM billing_purchases f
+	           WHERE f.workspace_id = p.workspace_id AND f.stripe_subscription_id = p.stripe_subscription_id
+	             AND p.kind = 'plan' AND f.kind = 'plan'
+	             AND f.bought_at BETWEEN p.bought_at - INTERVAL '14 days' AND p.bought_at), p.bought_at)`
 
 // openPurchase is the condition for a purchase from which the customer can withdraw. $2
-// is boughtSince. The first payment takes the place of the trial before it, and a
-// withdrawn subscription has no purchases left. A workspace that changed its account of
+// is boughtSince. The first payment takes the place of the trial before it, a higher plan
+// that of the one before it, and a withdrawn subscription has no purchases left. A workspace that changed its account of
 // Stripe has only those of the present one.
 const openPurchase = `p.withdrawn_at IS NULL AND p.bought_at >= $2
 	AND p.stripe_sandbox = COALESCE((SELECT s.stripe_sandbox FROM subscriptions s WHERE s.workspace_id = p.workspace_id), FALSE)
@@ -135,7 +145,9 @@ const openPurchase = `p.withdrawn_at IS NULL AND p.bought_at >= $2
 		SELECT 1 FROM billing_purchases o
 		 WHERE o.workspace_id = p.workspace_id AND o.stripe_subscription_id = p.stripe_subscription_id
 		   AND p.stripe_subscription_id <> '' AND o.id <> p.id
-		   AND (o.kind = 'plan' AND p.kind = 'trial' OR o.kind IN ('trial', 'plan') AND o.withdrawn_at IS NOT NULL))`
+		   AND (o.kind = 'plan' AND p.kind = 'trial'
+		        OR o.kind = 'plan' AND p.kind = 'plan' AND (o.bought_at, o.id) > (p.bought_at, p.id)
+		        OR o.kind IN ('trial', 'plan') AND o.withdrawn_at IS NOT NULL))`
 
 // sqlRunner is a database or a transaction.
 type sqlRunner interface {
@@ -167,12 +179,14 @@ func recordPurchase(ctx context.Context, db sqlRunner, p Purchase) error {
 	}
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO billing_purchases (workspace_id, id, kind, stripe_subscription_id, bought_at, stripe_sandbox,
-			start_requested_at, start_requested_by)
-		 SELECT w.id, $2, $3, $4, $5::timestamptz, COALESCE(s.stripe_sandbox, FALSE), r.requested_at, COALESCE(r.requested_by, '')
+			start_requested_at, start_requested_by, plan)
+		 SELECT w.id, $2, $3, $4, $5::timestamptz, COALESCE(s.stripe_sandbox, FALSE), r.requested_at, COALESCE(r.requested_by, ''), $7
 		   FROM (SELECT $1::text AS id) w
 		   LEFT JOIN subscriptions s ON s.workspace_id = w.id
 		   LEFT JOIN billing_start_requests r ON r.workspace_id = w.id AND r.kind = $6
-		 ON CONFLICT DO NOTHING`, p.WorkspaceID, p.ID, string(p.Kind), p.SubscriptionID, p.BoughtAt.UTC(), string(request))
+		 ON CONFLICT (workspace_id, id) DO UPDATE SET plan = EXCLUDED.plan
+		  WHERE billing_purchases.kind = 'trial' AND billing_purchases.withdrawn_at IS NULL`,
+		p.WorkspaceID, p.ID, string(p.Kind), p.SubscriptionID, p.BoughtAt.UTC(), string(request), string(p.Plan))
 	if err != nil {
 		return fmt.Errorf("record a purchase: %w", err)
 	}
@@ -206,7 +220,7 @@ func scanPurchase(row interface{ Scan(dest ...any) error }) (Purchase, error) {
 	var p Purchase
 	var kind string
 	err := row.Scan(&p.WorkspaceID, &p.ID, &kind, &p.SubscriptionID, &p.BoughtAt, &p.Sandbox,
-		&p.StartRequested, &p.WithdrawnAt, &p.WithdrawnBy, &p.Refunded, &p.Currency)
+		&p.StartRequested, &p.WithdrawnAt, &p.WithdrawnBy, &p.Refunded, &p.Currency, &p.Plan, &p.PaidSince)
 	p.Kind = PurchaseKind(kind)
 	return p, err
 }

@@ -12,9 +12,12 @@ import {
 // (bowrain/server/handlers_billing_change.go).
 
 const preview = {
-  plan: "team" as const,
+  plan: "team",
+  at_once: true,
   starts_at: "2027-01-16T10:00:00Z",
   due_now: 4900,
+  vat_included: false,
+  credit: 0,
   credits_now: 2_000_000,
   monthly_credits: 2_000_000,
   amount: 4900,
@@ -66,6 +69,31 @@ describe("the paid plan of a workspace", () => {
     expect(account.card).toBeUndefined();
   });
 
+  it("has a plan that starts later, and one that waits for its payment", () => {
+    const sub = { plan: "team", status: "active", amount: 4900, currency: "usd" } as const;
+    const scheduled = { plan: "pro", at: "2027-02-01T00:00:00Z", amount: 900, currency: "usd" };
+    const planned = billingAccountFromServer({
+      subscription: { ...sub, scheduled, waiting: null },
+    }).subscription;
+    expect(planned?.scheduled).toEqual(scheduled);
+    expect(planned?.waiting).toBeUndefined();
+    const waiting = billingAccountFromServer({
+      subscription: {
+        ...sub,
+        plan: "pro",
+        scheduled: null,
+        waiting: { plan: "team", due: 5525, confirm: true, expires_at: "2027-01-17T00:00:00Z" },
+      },
+    }).subscription;
+    expect(waiting?.waiting).toEqual({
+      plan: "team",
+      due: 5525,
+      confirm: true,
+      expiresAt: "2027-01-17T00:00:00Z",
+    });
+    expect(waiting?.scheduled).toBeUndefined();
+  });
+
   it("is empty for a workspace that pays for nothing", () => {
     expect(billingAccountFromServer({ subscription: null, card: null })).toEqual({
       subscription: undefined,
@@ -78,8 +106,11 @@ describe("the first payment of a plan", () => {
   it("has what is due today, the price and the credits", () => {
     expect(planPreviewFromServer(preview)).toEqual({
       plan: "team",
+      atOnce: true,
       startsAt: "2027-01-16T10:00:00Z",
       dueNow: 4900,
+      vatIncluded: false,
+      credit: 0,
       amount: 4900,
       currency: "usd",
       creditsNow: 2_000_000,
@@ -168,6 +199,20 @@ describe("the client", () => {
     const { client, request } = recording(preview);
     expect(await client.previewPlan("acme", "team")).toMatchObject({ dueNow: 4900 });
     expect(request()).toEqual({ url: at("preview"), method: "POST", body: { plan: "team" } });
+  });
+
+  it("changes the plan for the amount that the owner saw", async () => {
+    const { client, request } = recording({ status: "confirm", client_secret: "pi_1_secret" });
+    const seen = planPreviewFromServer({ ...preview, due_now: 5525, vat_included: true });
+    expect(await client.changePlan("acme", seen, true)).toEqual({
+      status: "confirm",
+      clientSecret: "pi_1_secret",
+    });
+    expect(request()).toEqual({
+      url: at("change"),
+      method: "POST",
+      body: { plan: "team", due_now: 5525, start_now: true },
+    });
   });
 
   it.each([

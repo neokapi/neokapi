@@ -32,19 +32,20 @@ func newTwoAccounts(t *testing.T, change ...func(*Config)) twoAccounts {
 	t.Cleanup(live.Close)
 	t.Cleanup(sandbox.Close)
 	sandbox.CountFrom(1000)
+	live.AddPrice("price_live_pro", "pro", 900)
 	live.AddPrice("price_live", "team", 4900)
-	live.AddPrice("price_live_pack", "", 500)
+	live.AddPrice("price_live_pack", "", 1500)
+	sandbox.AddPrice("price_test_pro", "pro", 900)
 	sandbox.AddPrice("price_test", "team", 4900)
-	sandbox.AddPrice("price_test_pack", "", 500)
+	sandbox.AddPrice("price_test_pack", "", 1500)
 	s := newSignUps(t, append([]func(*Config){withAdmin, func(cfg *Config) {
 		cfg.StripeSecretKey, cfg.StripeWebhookSecret = "sk_live_1", stripeTestSecret
-		cfg.StripeTeamPriceID, cfg.StripeCreditPriceID = "price_live", "price_live_pack"
 		cfg.StripePublishableKey = "pk_live_1"
 		cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(live.URL)}
 		cfg.StripeSandbox = StripeSandboxConfig{
 			SecretKey: "sk_test_1", WebhookSecret: sandboxTestSecret,
-			TeamPriceID: "price_test", CreditPriceID: "price_test_pack", PublishableKey: "pk_test_1",
-			Options: []billing.StripeOption{billing.WithStripeAPI(sandbox.URL)},
+			PublishableKey: "pk_test_1",
+			Options:        []billing.StripeOption{billing.WithStripeAPI(sandbox.URL)},
 		}
 	}}, change...)...)
 	return twoAccounts{s, live, sandbox, s.person(t, "admin")}
@@ -345,12 +346,16 @@ func TestStripeSandbox_KeepsAGivenPlan(t *testing.T) {
 }
 
 func TestStripeSandbox_Rejected(t *testing.T) {
+	empty := stripetest.New()
+	t.Cleanup(empty.Close)
 	for name, c := range map[string]struct {
 		change func(*Config)
 		why    string
 	}{
-		"no key":            {func(cfg *Config) { cfg.StripeSandbox.SecretKey = "" }, "the server has no key for the Stripe sandbox"},
-		"no price":          {func(cfg *Config) { cfg.StripeSandbox.TeamPriceID = "" }, "the server has no Stripe price for Team"},
+		"no key": {func(cfg *Config) { cfg.StripeSandbox.SecretKey = "" }, "the server has no key for the Stripe sandbox"},
+		"no price": {func(cfg *Config) {
+			cfg.StripeSandbox.Options = []billing.StripeOption{billing.WithStripeAPI(empty.URL)}
+		}, "Stripe has no active price for Pro"},
 		"no webhook secret": {func(cfg *Config) { cfg.StripeSandbox.WebhookSecret = "" }, "the server has no webhook secret"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -23,7 +23,7 @@ import {
   cn,
   useSetBreadcrumb,
 } from "@neokapi/ui";
-import type { BillingPlan, BillingStatus, CreditLedgerEntry } from "@neokapi/ui";
+import type { BillingStatus, CreditLedgerEntry } from "@neokapi/ui";
 import { ExternalLink, UserPlus } from "lucide-react";
 import {
   getWorkspace,
@@ -41,6 +41,7 @@ import { AddNoteDialog } from "../components/AddNoteDialog";
 import { AddMemberDialog } from "../components/AddMemberDialog";
 import { WorkspaceDetailShape } from "../components/shapes";
 import { capture } from "../analytics";
+import { planName } from "../plans";
 
 function CreditBar({ used, total }: { used: number; total: number }) {
   const pct = total > 0 ? Math.min((used / total) * 100, 100) : 0;
@@ -204,7 +205,8 @@ export function WorkspaceDetailRoute() {
         <div className="rounded-lg border p-4 space-y-1">
           <p className="text-sm text-muted-foreground">Plan</p>
           <SubscriptionBadge
-            plan={workspace.plan as BillingPlan}
+            plan={workspace.plan}
+            name={planName(workspace.plan)}
             status={workspace.status as BillingStatus}
           />
         </div>

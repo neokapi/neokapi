@@ -38,9 +38,9 @@ func (w *stripeWorkspace) account(t *testing.T) billing.Account {
 	return read[billing.Account](t, w.call(t, http.MethodGet, "account", ""))
 }
 
-func (w *stripeWorkspace) preview(t *testing.T) billing.FirstPayment {
+func (w *stripeWorkspace) preview(t *testing.T, plan string) billing.PlanPreview {
 	t.Helper()
-	return read[billing.FirstPayment](t, w.call(t, http.MethodPost, "preview", `{"plan":"team"}`))
+	return read[billing.PlanPreview](t, w.call(t, http.MethodPost, "preview", `{"plan":"`+plan+`"}`))
 }
 
 func (w *stripeWorkspace) openForm(t *testing.T, body string) billing.PaymentForm {
@@ -57,7 +57,13 @@ func (w *stripeWorkspace) finish(t *testing.T, id string) *httptest.ResponseReco
 // period is over.
 func (w *stripeWorkspace) buy(t *testing.T, card stripetest.CardResult) string {
 	t.Helper()
-	form := w.openForm(t, teamForm)
+	return w.buyPlan(t, "team", card)
+}
+
+// buyPlan is buy for a plan. The later payments have the result of the card.
+func (w *stripeWorkspace) buyPlan(t *testing.T, plan string, card stripetest.CardResult) string {
+	t.Helper()
+	form := w.openForm(t, strings.ReplaceAll(teamForm, `"plan":"team"`, `"plan":"`+plan+`"`))
 	w.stripe.SetClock(func() time.Time { return time.Now().AddDate(0, 0, -15) })
 	require.True(t, w.stripe.Pay(form.ID, "visa", "4242", stripetest.CardWorks))
 	w.stripe.SetClock(time.Now)
@@ -83,7 +89,7 @@ func TestBillingAccount_FirstPayment(t *testing.T) {
 	w := newStripeWorkspace(t)
 	assert.JSONEq(t, noAccount, w.call(t, http.MethodGet, "account", "").Body.String(), "a new workspace")
 
-	preview := w.preview(t)
+	preview := w.preview(t, "team")
 	assert.WithinDuration(t, time.Now(), preview.StartsAt, time.Minute)
 	assert.Equal(t, int64(4900), preview.DueNow)
 	assert.Equal(t, int64(4900), preview.Amount)
@@ -125,7 +131,7 @@ func TestBillingAccount_FirstPayment(t *testing.T) {
 
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"plan","plan":"team","start_now":true,"return_url":"https://app.test/"}`),
 		http.StatusConflict, "has a paid plan")
-	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team"}`), http.StatusConflict, "has a paid plan")
+	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team"}`), http.StatusConflict, "has this plan")
 	assert.Equal(t, int64(billing.TeamMonthlyCredits), w.credits(t))
 }
 
@@ -395,7 +401,7 @@ func TestBillingAccount_FinishTheFormOfAnotherWorkspace(t *testing.T) {
 
 func TestBillingAccount_RejectedRequests(t *testing.T) {
 	w := newStripeWorkspace(t)
-	for _, plan := range []string{"", "free", "pro", "enterprise"} {
+	for _, plan := range []string{"", "free", "starter", "enterprise"} {
 		w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"`+plan+`"}`), http.StatusBadRequest, "unknown plan")
 	}
 	for _, route := range []string{"cancel", "keep", "pay"} {
@@ -405,8 +411,11 @@ func TestBillingAccount_RejectedRequests(t *testing.T) {
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"card","return_url":"https://app.test/"}`), http.StatusConflict, "no paid plan")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"plan","plan":"team"}`), http.StatusBadRequest, "return_url")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"card"}`), http.StatusBadRequest, "return_url")
-	w.Config.StripeTeamPriceID = ""
-	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team"}`), http.StatusServiceUnavailable, "not purchasable")
+	w.stripe.Update("price_team", stripetest.Object{"active": false})
+	w.useStripe()
+	for path, body := range map[string]string{"preview": `{"plan":"team"}`, "payments": teamForm} {
+		w.rejected(t, w.call(t, http.MethodPost, path, body), http.StatusServiceUnavailable, "not purchasable")
+	}
 }
 
 // The page applies a payment on a server without a webhook secret too, and such
@@ -429,31 +438,44 @@ func TestBillingAccount_WithoutAWebhookSecret(t *testing.T) {
 	assert.Error(t, handler.HandleWebhook(payload, signature))
 }
 
+type listedPlans struct {
+	Plans      []billing.PlanInfo `json:"plans"`
+	CreditPack struct {
+		Purchasable bool           `json:"purchasable"`
+		Price       *billing.Price `json:"price"`
+	} `json:"credit_pack"`
+	PublishableKey string `json:"publishable_key"`
+}
+
 // The plans have their prices from Stripe. Without a response from Stripe they can
 // still be bought.
 func TestBillingAccount_PlansHaveTheirPrices(t *testing.T) {
-	type plans struct {
-		Plans      []billing.PlanInfo `json:"plans"`
-		CreditPack struct {
-			Purchasable bool           `json:"purchasable"`
-			Price       *billing.Price `json:"price"`
-		} `json:"credit_pack"`
-		PublishableKey string `json:"publishable_key"`
-	}
 	w := newStripeWorkspace(t)
-	w.stripe.Fail("GET /v1/prices/price_credits", stripetest.Failure{Status: http.StatusBadGateway, Type: "api_error", Message: "down"})
+	w.stripe.Update("price_pro", stripetest.Object{"active": false})
 
-	got := read[plans](t, w.call(t, http.MethodGet, "plans", ""))
+	got := read[listedPlans](t, w.call(t, http.MethodGet, "plans", ""))
 
-	prices := map[billing.Plan]*billing.Price{}
+	prices, sold := map[billing.Plan]*billing.Price{}, map[billing.Plan]bool{}
 	for _, p := range got.Plans {
-		prices[p.ID] = p.Price
-		assert.Equal(t, p.ID == billing.PlanTeam, p.Purchasable, p.ID)
+		prices[p.ID], sold[p.ID] = p.Price, p.Purchasable
 	}
 	assert.Equal(t, map[billing.Plan]*billing.Price{
-		billing.PlanTeam: {Amount: 4900, Currency: "usd"}, billing.PlanEnterprise: nil,
+		billing.PlanPro: nil, billing.PlanTeam: {Amount: 4900, Currency: "usd"}, billing.PlanEnterprise: nil,
 	}, prices)
-	assert.Nil(t, got.CreditPack.Price)
+	assert.Equal(t, map[billing.Plan]bool{billing.PlanPro: false, billing.PlanTeam: true, billing.PlanEnterprise: false}, sold)
+	assert.Equal(t, int64(1500), got.CreditPack.Price.Amount)
 	assert.True(t, got.CreditPack.Purchasable)
 	assert.Equal(t, "pk_test_1", got.PublishableKey)
+
+	w.stripe.Fail("GET /v1/prices", stripetest.Failure{Status: http.StatusBadGateway, Type: "api_error", Message: "down"})
+	assert.Equal(t, got, read[listedPlans](t, w.call(t, http.MethodGet, "plans", "")), "the prices are kept for some minutes")
+	w.useStripe()
+	got = read[listedPlans](t, w.call(t, http.MethodGet, "plans", ""))
+	for _, p := range got.Plans {
+		assert.Nil(t, p.Price, p.ID)
+		assert.Equal(t, p.ID != billing.PlanEnterprise, p.Purchasable, p.ID)
+	}
+	assert.Nil(t, got.CreditPack.Price)
+	assert.True(t, got.CreditPack.Purchasable)
+	assert.Equal(t, http.StatusInternalServerError, w.call(t, http.MethodPost, "payments", teamForm).Code, "a purchase needs the price")
 }

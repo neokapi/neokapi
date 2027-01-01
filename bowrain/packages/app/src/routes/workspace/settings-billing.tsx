@@ -27,6 +27,7 @@ import type { BillingAccount, BillingInvoice, Purchase } from "@neokapi/bowrain-
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@neokapi/i18n-react/runtime";
+import catalog from "../../generated/plans.json";
 import { usePlatform } from "../../platform";
 import { SettingsPage } from "./settings-page";
 
@@ -74,14 +75,19 @@ function hasNoBilling(err: unknown): boolean {
 
 /** Whether the workspace waits for a payment that is on its way. */
 function waitsForPayment(account: BillingAccount | null): boolean {
-  return account?.subscription?.openInvoice !== undefined;
+  const sub = account?.subscription;
+  return sub?.openInvoice !== undefined || sub?.waiting !== undefined;
 }
 
 /** Whether the overview has the plan that the account has. */
 function samePlan(overview: BillingOverview, account: BillingAccount): boolean {
   const sub = account.subscription;
   if (!sub) return overview.stripeSubscriptionId === undefined;
-  return overview.subscription.status === sub.status && overview.stripeSubscriptionId !== undefined;
+  return (
+    overview.subscription.plan === sub.plan &&
+    overview.subscription.status === sub.status &&
+    overview.stripeSubscriptionId !== undefined
+  );
 }
 
 export function SettingsBillingRoute() {
@@ -252,6 +258,7 @@ export function SettingsBillingRoute() {
     const page = `${window.location.origin}/${ws}/settings/billing`;
     return {
       preview: (plan) => api.billingPreviewPlan(ws, plan),
+      change: (preview, startNow) => api.billingChangePlan(ws, preview, startNow),
       cancel: () => api.billingCancelPlan(ws),
       keep: () => api.billingKeepPlan(ws),
       pay: () => api.billingPayInvoice(ws),
@@ -283,9 +290,17 @@ export function SettingsBillingRoute() {
             ? await api.billingCreatePortal(ws, page)
             : what === "credits"
               ? await api.billingBuyCredits(ws, `${page}?credits=purchased`, page, startNow)
-              : await api.billingCreateCheckout(ws, what, `${page}?success=true`, page, startNow);
+              : await api.billingCreateCheckout(
+                  ws,
+                  what.plan,
+                  `${page}?success=true`,
+                  page,
+                  startNow,
+                );
         window.location.href = url;
       },
+      openPeople: () =>
+        void navigate({ to: "/$workspace/settings/people", params: { workspace: ws } }),
       openInBrowser: async () => {
         const base = await platform.webBaseUrl?.();
         if (!base) throw new Error(t("The address of the server is unknown"));
@@ -339,6 +354,7 @@ export function SettingsBillingRoute() {
         user={user ?? undefined}
         returnedForm={returnedForm}
         bought={bought}
+        suggestedPlan={catalog.trialPlan}
         actions={actions}
       >
         {hasUsage && (

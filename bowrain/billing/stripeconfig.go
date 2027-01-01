@@ -52,12 +52,6 @@ func IsStripeWebhookSecret(v string) bool {
 	return strings.HasPrefix(v, webhookSecretPrefix)
 }
 
-// IsStripePriceID checks the shape of a Stripe price ID. Missing or placeholder
-// IDs make the plan unavailable for purchase in GET /billing/plans.
-func IsStripePriceID(v string) bool {
-	return strings.HasPrefix(v, pricePrefix)
-}
-
 // IsPlaceholder reports whether v is the placeholder value Terraform seeds the
 // Stripe SSM parameters with. Callers use it to distinguish "an operator has not
 // provisioned Stripe yet" (expected before epic 005's provisioning step, worth a

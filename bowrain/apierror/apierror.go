@@ -28,6 +28,7 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v5"
 )
@@ -121,6 +122,14 @@ const (
 	// of billing.ReadOnlyReason. "joining" is true for a person who accepts an
 	// invitation, and who cannot read the workspace yet.
 	CodeWorkspaceReadOnly = "workspace_read_only"
+
+	// CodeMemberLimit is a person too many for the plan of a workspace
+	// (billing.MemberLimitError). It is written with WriteSentence, so it is in "code".
+	// Detail fields: "plan" is the name of the plan, "max_members" its limit, and
+	// "members" how many the workspace has. "from" is the time at which that plan
+	// starts, when it is planned. "choosing" is true for an owner who wants the plan, and
+	// "joining" for a person who accepts an invitation.
+	CodeMemberLimit = "member_limit"
 )
 
 // RequestID returns the per-request correlation ID set by
@@ -273,6 +282,8 @@ func MessageFor(code string, details map[string]any) string {
 			return readOnlyMessage(details)
 		}
 		return readOnlyMessage(details) + " You can still read and export everything."
+	case CodeMemberLimit:
+		return memberLimitMessage(details)
 	case "credits_exhausted":
 		text := "This workspace has no AI credits left."
 		if at, ok := details["resets_at"]; ok {
@@ -325,6 +336,24 @@ func MessageFor(code string, details map[string]any) string {
 		return m
 	}
 	return code
+}
+
+// memberLimitMessage is why a person cannot be in a workspace, and what its owner can do.
+func memberLimitMessage(details map[string]any) string {
+	if details["joining"] == true {
+		return "Nobody else can join this workspace now. Ask its owner about it."
+	}
+	plan := fmt.Sprintf("%v is for %v people", detailOr(details, "plan", "This plan"), details["max_members"])
+	if details["max_members"] == 1 {
+		plan = fmt.Sprintf("%v is for one person", detailOr(details, "plan", "This plan"))
+	}
+	if details["choosing"] == true {
+		return fmt.Sprintf("%s, and this workspace has %v members. Remove members first.", plan, details["members"])
+	}
+	if from, ok := details["from"].(time.Time); ok {
+		return fmt.Sprintf("%s, and this workspace moves to it on %s. Its owner can undo that on the Billing page, and then more people can join.", plan, from.Format("January 2, 2006"))
+	}
+	return plan + ". More people can join after the owner moves the workspace to a higher plan on the Billing page."
 }
 
 // readOnlyMessage is why a workspace is read-only, and what its owner can do.

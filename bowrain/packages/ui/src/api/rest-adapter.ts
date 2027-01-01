@@ -5,7 +5,6 @@ import type {
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
-  PaidPlan,
   PaymentForm,
   FormLook,
   PaymentFormRequest,
@@ -32,6 +31,7 @@ import {
   paymentFormFromServer,
   paymentFormToServer,
   paymentOutcomeFromServer,
+  planChangeToServer,
   planPreviewFromServer,
   purchaseFromServer,
 } from "@neokapi/bowrain-client";
@@ -3548,10 +3548,18 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async billingPreviewPlan(workspaceSlug: string, plan: PaidPlan): Promise<PlanPreview> {
+  async billingPreviewPlan(workspaceSlug: string, plan: BillingPlan): Promise<PlanPreview> {
     return planPreviewFromServer(
       await this.postBilling<ServerPlanPreview>(workspaceSlug, "preview", { plan }),
     );
+  }
+
+  billingChangePlan(
+    workspaceSlug: string,
+    confirmed: PlanPreview,
+    startNow: boolean,
+  ): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed, startNow));
   }
 
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome> {

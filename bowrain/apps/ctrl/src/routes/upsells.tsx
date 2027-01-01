@@ -6,6 +6,7 @@ import type { FilterField } from "@neokapi/ui";
 import { getUpsells } from "../api";
 import { UpsellTable } from "../components/UpsellTable";
 import { useUrlFilters } from "../hooks/useUrlFilters";
+import { NO_PLAN, PLANS } from "../plans";
 import type { UpsellOpportunity } from "../types";
 
 const UPSELL_FIELDS: FilterField[] = [
@@ -13,10 +14,7 @@ const UPSELL_FIELDS: FilterField[] = [
     key: "plan",
     label: "Current Plan",
     hint: "filter by current plan",
-    values: [
-      { value: "free", label: "No plan" },
-      { value: "team", label: "Team" },
-    ],
+    values: [{ value: NO_PLAN, label: "No plan" }, ...PLANS],
   },
   {
     key: "signal",

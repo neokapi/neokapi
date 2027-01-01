@@ -1,6 +1,7 @@
 import { SubscriptionBadge, cn } from "@neokapi/ui";
-import type { BillingPlan, BillingStatus } from "@neokapi/ui";
+import type { BillingStatus } from "@neokapi/ui";
 import type { AdminWorkspace } from "../types";
+import { planName } from "../plans";
 import { ListTableShape } from "./shapes";
 
 interface WorkspaceTableProps {
@@ -77,7 +78,8 @@ export function WorkspaceTable({ workspaces, loading, onRowClick }: WorkspaceTab
               <td className="px-4 py-2.5 text-sm text-muted-foreground">{ws.owner_email}</td>
               <td className="px-4 py-2.5">
                 <SubscriptionBadge
-                  plan={ws.plan as BillingPlan}
+                  plan={ws.plan}
+                  name={planName(ws.plan)}
                   status={ws.status as BillingStatus}
                 />
               </td>

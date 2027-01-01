@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
   Label,
@@ -13,10 +12,9 @@ import {
 } from "@neokapi/ui";
 import { updatePlan } from "../api";
 import { capture } from "../analytics";
+import { NO_PLAN, PLANS, planName } from "../plans";
 
-const PLANS = ["free", "team", "enterprise"] as const;
-
-const planName = (plan: string) => (plan === "free" ? t("No plan") : plan);
+const CHOICES = [NO_PLAN, ...PLANS.map((plan) => plan.value)];
 
 interface ChangePlanDialogProps {
   open: boolean;
@@ -57,11 +55,13 @@ export function ChangePlanDialog({
           <div className="space-y-2">
             <Label>Select Plan</Label>
             <div className="grid grid-cols-2 gap-2">
-              {PLANS.map((plan) => (
+              {CHOICES.map((plan) => (
                 <button
                   key={plan}
+                  type="button"
+                  aria-pressed={selectedPlan === plan}
                   onClick={() => setSelectedPlan(plan)}
-                  className={`rounded-md border px-3 py-2 text-sm capitalize cursor-pointer transition-colors ${
+                  className={`rounded-md border px-3 py-2 text-sm cursor-pointer transition-colors ${
                     selectedPlan === plan
                       ? "border-primary bg-primary/10 text-primary font-medium"
                       : "border-border hover:bg-muted"
@@ -71,7 +71,7 @@ export function ChangePlanDialog({
                 </button>
               ))}
             </div>
-            {selectedPlan === "free" && (
+            {selectedPlan === NO_PLAN && (
               <p className="text-sm text-muted-foreground">
                 While payment is closed, the workspace gets a trial. While payment is open, it is
                 read-only.

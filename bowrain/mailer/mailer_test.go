@@ -171,7 +171,7 @@ func TestSendPlanEmails(t *testing.T) {
 func purchase(kind string) mailer.PurchaseData {
 	return mailer.PurchaseData{
 		Kind: kind, WorkspaceName: `Acme & "Co" <Ltd>`, BoughtOn: "January 11, 2027", Credits: "1,000,000",
-		Amount: "$75", Price: "$49", TrialEnds: "January 24, 2027", WithdrawUntil: "January 25, 2027",
+		Amount: "$75", Plan: "Team", Price: "$49", TrialEnds: "January 24, 2027", WithdrawUntil: "January 25, 2027",
 		WithdrawnAt: "January 14, 2027, 09:30 UTC", BillingURL: "https://app.example.com/acme/settings/billing",
 	}
 }
@@ -405,7 +405,7 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 		},
 		"trial-ending": func(l string) error {
 			return m.SendTrialEnding(t.Context(), "to@example.com", l, mailer.TrialEndingData{
-				WorkspaceName: "Acme", EndDate: "January 11, 2027", Price: "$49",
+				WorkspaceName: "Acme", EndDate: "January 11, 2027", Plan: "Team", Price: "$49",
 				BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},

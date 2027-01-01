@@ -1,6 +1,6 @@
 import { Badge, SubscriptionBadge } from "@neokapi/ui";
-import type { BillingPlan } from "@neokapi/ui";
 import type { UpsellOpportunity, UpsellSignal } from "../types";
+import { planName } from "../plans";
 import { ListTableShape } from "./shapes";
 
 const signalBadge: Record<UpsellSignal, { label: string; className: string }> = {
@@ -77,10 +77,14 @@ export function UpsellTable({ upsells, loading, onRowClick }: UpsellTableProps) 
                   </span>
                 </td>
                 <td className="px-4 py-2">
-                  <SubscriptionBadge plan={upsell.current_plan as BillingPlan} status="active" />
+                  <SubscriptionBadge
+                    plan={upsell.current_plan}
+                    name={planName(upsell.current_plan)}
+                    status="active"
+                  />
                 </td>
                 <td className="px-4 py-2">
-                  <Badge variant="outline">{upsell.suggested_plan}</Badge>
+                  <Badge variant="outline">{planName(upsell.suggested_plan)}</Badge>
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums font-medium">{upsell.score}</td>
                 <td className="px-4 py-2 text-muted-foreground max-w-xs truncate">

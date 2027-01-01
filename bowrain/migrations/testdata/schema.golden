@@ -323,6 +323,7 @@ billing_purchases.credit_use jsonb NOT NULL DEFAULT '{}'::jsonb
 billing_purchases.currency text NOT NULL DEFAULT ''::text
 billing_purchases.id text NOT NULL
 billing_purchases.kind text NOT NULL
+billing_purchases.plan text NOT NULL DEFAULT ''::text
 billing_purchases.refunded bigint NOT NULL DEFAULT 0
 billing_purchases.settled_at timestamp with time zone NULL
 billing_purchases.start_requested_at timestamp with time zone NULL
@@ -1356,6 +1357,7 @@ subscriptions.current_period_start timestamp with time zone NULL
 subscriptions.editors_over_seats boolean NOT NULL DEFAULT false
 subscriptions.id text NOT NULL
 subscriptions.plan text NOT NULL DEFAULT 'free'::text
+subscriptions.planned_plan text NOT NULL DEFAULT ''::text
 subscriptions.planned_seats integer NOT NULL DEFAULT 0
 subscriptions.seat_count integer NOT NULL DEFAULT 1
 subscriptions.status text NOT NULL DEFAULT 'active'::text

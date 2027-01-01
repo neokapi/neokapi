@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Users, Building2, type LucideIcon } from "lucide-react";
+import { Check, User, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { CONTACT_EMAIL, SIGNUP_URL } from "../links";
 import { useReveal } from "../useReveal";
@@ -15,7 +15,7 @@ import plansCatalog from "../generated/plans.json";
 // Descriptions, icons and CTA labels are authored here and joined to generated
 // fields by plan ID.
 
-type PlanId = "team" | "enterprise";
+type PlanId = "pro" | "team" | "enterprise";
 
 type PlanFacts = (typeof plansCatalog.plans)[number];
 
@@ -43,21 +43,32 @@ type Marketing = {
   features: (f: PlanFacts) => string[];
 };
 
-const MARKETING: Record<PlanId, Marketing> = {
-  team: {
-    icon: Users,
-    name: t("Team"),
-    description: t("For one person or a whole team, with connectors and automation."),
+/**
+ * The link to sign up for a plan. The app opens the payment for it after that. While
+ * payment is closed, a new account is in the trial at once and has no plan to pay for.
+ */
+function signupFor(plan: PlanId): string {
+  return plansCatalog.paymentOpen ? `${SIGNUP_URL}?plan=${plan}` : SIGNUP_URL;
+}
+
+/** The text of each plan. A test checks that no plan of the catalog is without one. */
+export const MARKETING: Record<PlanId, Marketing> = {
+  pro: {
+    icon: User,
+    name: t("Pro"),
+    description: t(
+      "For one person. A low price each month, and more AI credits when you need them.",
+    ),
     priceNote: t("a month for each workspace"),
     cta: t("Start your trial"),
-    // A new account is in the trial at once, so the link has no plan to pay for.
-    ctaHref: SIGNUP_URL,
-    featured: true,
+    ctaHref: signupFor("pro"),
     features: (f) => [
-      t("Everyone included, with no price per person"),
-      t("{credits} AI credits each month, shared by the workspace", {
-        credits: formatCredits(f.monthlyCredits),
+      t("{credits} AI credits each month", { credits: formatCredits(f.monthlyCredits) }),
+      t("{credits} more for {price}, which never expire", {
+        credits: formatCredits(plansCatalog.creditPack.credits),
+        price: formatDollars(plansCatalog.creditPack.priceCents / 100),
       }),
+      t("Bring your own AI key: uses no credits"),
       t("Up to {markets} markets across {brands} brands", {
         markets: f.maxMarkets,
         brands: f.maxBrands,
@@ -65,10 +76,25 @@ const MARKETING: Record<PlanId, Marketing> = {
       t("Unlimited projects and checks"),
       t("All formats and workflow tools"),
       t("Content memory and terms"),
-      t("Translate and review together"),
       t("Git and custom connectors"),
       t("REST API access"),
-      t("Bring your own AI key: uses no credits"),
+    ],
+  },
+  team: {
+    icon: Users,
+    name: t("Team"),
+    description: t("For everyone who works on the content, in one workspace."),
+    priceNote: t("a month for each workspace"),
+    cta: t("Start your trial"),
+    ctaHref: signupFor("team"),
+    featured: true,
+    features: (f) => [
+      t("Everything in Pro, plus:"),
+      t("Everyone included, with no price per person"),
+      t("{credits} AI credits each month, shared by the workspace", {
+        credits: formatCredits(f.monthlyCredits),
+      }),
+      t("Translate and review together"),
       t("Priority support"),
     ],
   },
@@ -109,8 +135,8 @@ type Tier = {
 
 const isPlanId = (id: string): id is PlanId => id in MARKETING;
 
-// Tier order follows the generated catalog (team → enterprise). An entry of the
-// catalog without a text here is not for sale.
+// Tier order follows the generated catalog (pro → team → enterprise). Each has
+// its text above.
 const TIERS: Tier[] = plansCatalog.plans.flatMap((facts): Tier[] => {
   const { id } = facts;
   if (!isPlanId(id)) return [];
@@ -151,6 +177,13 @@ function vatNote(priceCents: number, country: string): string {
   });
 }
 
+/** The plans that a person can choose for the trial: "Pro or Team". */
+const TRIAL_CHOICE = new Intl.ListFormat(NAMES_LOCALE, { type: "disjunction" }).format(
+  plansCatalog.plans.filter((plan) => plan.selfServe).map((plan) => plan.name),
+);
+/** The plan of a trial while payment is closed. */
+const CLOSED_TRIAL = plansCatalog.plans.find((plan) => plan.id === plansCatalog.trialPlan)?.name;
+
 export function Plans() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_PLANS);
   const ref = useReveal();
@@ -167,7 +200,9 @@ export function Plans() {
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
           {plansCatalog.paymentOpen ? (
             <>
-              <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days.</p>
+              <p className="mt-4 text-lg font-medium">
+                Try {TRIAL_CHOICE} for {trialDays} days.
+              </p>
               <p className="mt-1 text-muted-foreground">
                 The trial starts when you enter a card. Cancel before it ends, and you pay nothing.
               </p>
@@ -175,7 +210,7 @@ export function Plans() {
           ) : (
             <>
               <p className="mt-4 text-lg font-medium">
-                Try Team for {trialDays} days, without a card.
+                Try {CLOSED_TRIAL} for {trialDays} days, without a card.
               </p>
               <p className="mt-1 text-muted-foreground">
                 Payment is not open yet, and your trial does not end before it is.
@@ -188,8 +223,7 @@ export function Plans() {
           <div>
             <dt className="font-medium">The trial</dt>
             <dd className="mt-1 text-muted-foreground">
-              Your first workspace starts with {trialDays} days of Team and {trialCredits} AI
-              credits.
+              Your first workspace has a trial of {trialDays} days with {trialCredits} AI credits.
             </dd>
           </div>
           <div>
@@ -202,13 +236,14 @@ export function Plans() {
           <div>
             <dt className="font-medium">AI credits</dt>
             <dd className="mt-1 text-muted-foreground">
-              Team adds credits with each monthly payment. If you need more, {packCredits} credits
-              cost {packPrice} plus VAT and never expire. With your own AI key, you use no credits.
+              Each monthly payment adds the credits of your plan. If you need more, {packCredits}{" "}
+              credits cost {packPrice} plus VAT and never expire. With your own AI key, you use no
+              credits.
             </dd>
           </div>
         </dl>
 
-        <div className="mt-10 grid gap-6 md:grid-cols-2">
+        <div className="mt-10 grid gap-6 lg:grid-cols-3">
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";

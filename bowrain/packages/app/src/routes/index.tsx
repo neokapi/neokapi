@@ -133,9 +133,9 @@ export const rootRoute = createRootRouteWithContext<RouterContext>()({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  // A landing CTA appends `?plan=<id>` so a self-serve paid tier can be
-  // pre-selected after signup. Validate it against the known self-serve plans;
-  // ignore anything else (the server re-validates on checkout).
+  // A pricing page appends `?plan=<id>`, so that the payment for the chosen plan
+  // opens after signup. Validate it against the known self-serve plans; ignore
+  // anything else (the server re-validates on checkout).
   validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan } => ({
     plan: searchPlan(search.plan),
   }),
@@ -213,14 +213,15 @@ const indexRoute = createRoute({
     const target = (lastSlug && workspaces.find((w) => w.slug === lastSlug)) || workspaces[0];
 
     // Plan passthrough: a fresh `?plan` (a returning, already-onboarded user who
-    // clicked a landing CTA) or a stashed one (returned from OIDC without the
-    // query string) routes to billing with the plan pre-selected instead of the
-    // dashboard. Clear the stash so a later plain visit isn't hijacked.
+    // chose a plan on a pricing page) or a stashed one (returned from OIDC without
+    // the query string) routes to the payment page of that plan instead of the
+    // dashboard. That page leads on to Billing for a workspace that cannot buy it.
+    // Clear the stash so a later plain visit isn't hijacked.
     const intended = search.plan ? { plan: search.plan } : readIntendedPlan();
     if (intended) {
       clearIntendedPlan();
       throw redirect({
-        to: "/$workspace/settings/billing",
+        to: "/$workspace/settings/billing/pay",
         params: { workspace: target.slug },
         search: { plan: intended.plan },
         replace: true,
@@ -962,14 +963,11 @@ const settingsAssistantRoute = createRoute({
 const settingsBillingRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "billing",
-  // `?plan` pre-selects a plan when the user arrives from a landing CTA
-  // (via the index route's plan passthrough) so that one click subscribes to it.
   // `?payment` is the payment form that a bank sent the owner back from, and `?card`
   // is the form for a new card. `?bought` is what the owner paid for on the payment page.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { plan?: IntendedPlan; payment?: string; card?: string; bought?: Bought } => ({
-    plan: searchPlan(search.plan),
+  ): { payment?: string; card?: string; bought?: Bought } => ({
     payment: typeof search.payment === "string" ? search.payment : undefined,
     card: typeof search.card === "string" ? search.card : undefined,
     bought: searchBought(search.bought),

@@ -35,8 +35,9 @@ type AuthService struct {
 	emailChanged func(ctx context.Context, user *platauth.User, former string)
 }
 
-// Admission checks that a person may join a workspace.
-type Admission func(ctx context.Context, workspaceID string) error
+// Admission checks that a person may join a workspace. What it checked holds until done,
+// which the caller calls after the person has joined. done is nil with an error.
+type Admission func(ctx context.Context, workspaceID string) (done func(), err error)
 
 // SetAdmission sets the check that AcceptInvite makes before a person joins.
 func (s *AuthService) SetAdmission(admit Admission) { s.admit = admit }
@@ -722,9 +723,11 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 	}
 
 	if s.admit != nil {
-		if err := s.admit(ctx, inv.WorkspaceID); err != nil {
+		joined, err := s.admit(ctx, inv.WorkspaceID)
+		if err != nil {
 			return nil, &NotAdmittedError{WorkspaceID: inv.WorkspaceID, Err: err}
 		}
+		defer joined()
 	}
 
 	if err := s.store.AddMember(ctx, inv.WorkspaceID, userID, inv.Role); err != nil {

@@ -11,7 +11,7 @@ import type {
   PassageStanding,
   ValueChange,
 } from "@neokapi/contract-types";
-import type { FeedText } from "@neokapi/bowrain-client";
+import type { FeedText, PlanId } from "@neokapi/bowrain-client";
 import type { FormOffer, QueueKind } from "@neokapi/project-screens";
 import type { Validity } from "./brand-graph";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
@@ -2307,8 +2307,11 @@ export interface FlowDefinitionInfo {
 // Billing types (Bowrain AD-018)
 // ---------------------------------------------------------------------------
 
-/** The plan of a workspace. `free` is the value of a workspace without a plan. */
-export type BillingPlan = "free" | "team" | "enterprise";
+/**
+ * The id of a plan. `free` is the value of a workspace without a plan. The names, the
+ * prices and the limits come from the server (BillingPlanInfo).
+ */
+export type BillingPlan = PlanId;
 
 /**
  * The status of a subscription. `trial_offered` is a new workspace without a plan, whose
@@ -2388,16 +2391,18 @@ export interface BillingOverview {
 }
 
 /**
- * A plan the workspace may switch to. `purchasable` is decided by the server: it
- * is false when this deployment has no Stripe price configured for the plan (a
- * self-hosted install, or production before billing is provisioned), and the UI
- * renders no upgrade button rather than one that fails.
+ * A plan that the server has, also one that it does not sell. `purchasable` is false for
+ * a plan that is sold by hand, and when this deployment has no price for the plan in
+ * Stripe (a self-hosted install, or production before billing is provisioned). The UI
+ * then has no button for it.
  */
 export interface BillingPlanInfo {
   id: BillingPlan;
   name: string;
   /** The credits of each month. -1 means unlimited, and 0 no recurring allowance. */
   monthly_credits: number;
+  /** How many people can be in the workspace. -1 = unlimited. */
+  max_members: number;
   /** How many markets the plan covers. -1 = unlimited. */
   max_markets: number;
   /** The coarser boundary beside markets. -1 = unlimited. */
@@ -2405,8 +2410,8 @@ export interface BillingPlanInfo {
   purchasable: boolean;
   current: boolean;
   /**
-   * The price per month. The server reads it from Stripe; it is null when it could
-   * not, and for a plan that is not purchasable.
+   * The price per month, without VAT. The server reads it from Stripe; it is null when
+   * Stripe did not respond, and for a plan that is not purchasable.
    */
   price?: BillingPrice | null;
 }
@@ -2419,6 +2424,7 @@ export interface BillingPrice {
 
 /** What this deployment can sell. */
 export interface BillingPlansResponse {
+  /** From the lowest plan to the highest. */
   plans: BillingPlanInfo[];
   credit_pack: {
     credits: number;

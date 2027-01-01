@@ -1,35 +1,72 @@
 import type {
   BillingAccount,
   BillingInvoice,
-  PaidPlan,
   PaidSubscription,
+  PlanId,
   PlanPreview,
   Purchase,
 } from "@neokapi/bowrain-client";
-import type { BillingOverview, BillingPlansResponse, WorkspaceReadOnly } from "../../types/api";
+import { NO_PLAN } from "@neokapi/bowrain-client";
+import type {
+  BillingOverview,
+  BillingPlanInfo,
+  BillingPlansResponse,
+  WorkspaceReadOnly,
+} from "../../types/api";
 
 // The amounts are examples. The server reads the real ones from Stripe.
 
 export const PERIOD_END = "2027-02-01T09:00:00Z";
 export const PERIOD_START = "2027-01-01T09:00:00Z";
 
-/** The price and the credits of a workspace on Team, for one month. */
-const TEAM = { price: 4900, credits: 2_000_000 };
+const usd = (amount: number) => ({ amount, currency: "usd" });
+
+export const pro: BillingPlanInfo = {
+  id: "pro",
+  name: "Pro",
+  monthly_credits: 300_000,
+  max_members: 1,
+  max_markets: 25,
+  max_brands: 3,
+  purchasable: true,
+  current: false,
+  price: usd(900),
+};
+
+export const team: BillingPlanInfo = {
+  id: "team",
+  name: "Team",
+  monthly_credits: 2_000_000,
+  max_members: -1,
+  max_markets: 25,
+  max_brands: 3,
+  purchasable: true,
+  current: false,
+  price: usd(4900),
+};
+
+/** A plan that is sold by hand. */
+export const enterprise: BillingPlanInfo = {
+  id: "enterprise",
+  name: "Enterprise",
+  monthly_credits: -1,
+  max_members: -1,
+  max_markets: -1,
+  max_brands: -1,
+  purchasable: false,
+  current: false,
+  price: null,
+};
+
+/** A plan with a price, for the calculations of this file. */
+function priced(id: PlanId) {
+  const { monthly_credits: credits, price } = id === pro.id ? pro : team;
+  return { credits, price: price!.amount };
+}
 
 export const plans: BillingPlansResponse = {
-  plans: [
-    {
-      id: "team",
-      name: "Team",
-      monthly_credits: TEAM.credits,
-      max_markets: 25,
-      max_brands: 3,
-      purchasable: true,
-      current: false,
-      price: { amount: TEAM.price, currency: "usd" },
-    },
-  ],
-  credit_pack: { credits: 1_000_000, purchasable: true, price: { amount: 1500, currency: "usd" } },
+  plans: [pro, team, enterprise],
+  credit_pack: { credits: 1_000_000, purchasable: true, price: usd(1500) },
   publishable_key: "pk_test_story",
   trial: { days: 14, credits: 200_000 },
 };
@@ -68,6 +105,7 @@ export const purchases: Purchase[] = [
   {
     id: "in_2",
     kind: "plan" as const,
+    plan: "team",
     credits: 0,
     paid: 6125,
     amount: 4900,
@@ -96,7 +134,10 @@ export function overview(
   subscription: Partial<BillingOverview["subscription"]> = {},
 ): BillingOverview {
   const trial = subscription.status === "trialing";
-  const total = plan === "team" && !trial ? TEAM.credits : 0;
+  const sold = plans.plans.find((p) => p.id === plan && p.purchasable);
+  // The server grants this number for a plan without a limit.
+  const without = plan === NO_PLAN || trial ? 0 : 2 ** 62;
+  const total = sold && !trial ? sold.monthly_credits : without;
   return {
     subscription: { plan, status: "active", ...subscription },
     credits: {
@@ -108,14 +149,14 @@ export function overview(
       until: total === 0 ? undefined : subscription.cancelAt,
     },
     spendableCredits: total === 0 ? 140_000 : total * 0.65,
-    stripeSubscriptionId: plan === "free" || trial ? undefined : "sub_1",
+    stripeSubscriptionId: plan === NO_PLAN || trial ? undefined : "sub_1",
     paymentOpen: true,
   };
 }
 
 /** The page of a workspace that accepts no changes, for `reason`. */
 export function readOnly(reason: WorkspaceReadOnly["reason"]): BillingOverview {
-  return { ...overview("free"), readOnly: { reason, message: "" } };
+  return { ...overview(NO_PLAN), readOnly: { reason, message: "" } };
 }
 
 const TRIAL_END = "2027-01-24T09:00:00Z";
@@ -131,7 +172,7 @@ export function offered(): BillingOverview {
 }
 
 /** What the server returns for a plan that starts with a trial. */
-export async function trialPreview(plan: PaidPlan): Promise<PlanPreview> {
+export async function trialPreview(plan: PlanId): Promise<PlanPreview> {
   return {
     ...(await planPreview(plan)),
     dueNow: 0,
@@ -152,7 +193,7 @@ export function trialWithCard(more: Partial<PaidSubscription> = {}) {
       paid({
         status: "trialing",
         periodEnd: TRIAL_END,
-        nextPayment: cancelAt ? undefined : { at: TRIAL_END, amount: TEAM.price * 1.25 },
+        nextPayment: cancelAt ? undefined : { at: TRIAL_END, amount: 6125 },
         ...more,
       }),
     ),
@@ -171,15 +212,17 @@ export function trialWithKnownCard(more: Partial<PaidSubscription> = {}) {
   };
 }
 
-/** A subscription to Team. The next payment has 25 percent VAT in it. */
+/** A subscription, to Team when `more` has no other plan. The next payment has 25 percent VAT. */
 export function paid(more: Partial<PaidSubscription> = {}): PaidSubscription {
+  const plan = more.plan ?? team.id;
+  const { price } = priced(plan);
   return {
-    plan: "team",
+    plan,
     status: "active",
-    amount: TEAM.price,
+    amount: price,
     currency: "usd",
     periodEnd: PERIOD_END,
-    nextPayment: { at: PERIOD_END, amount: TEAM.price * 1.25 },
+    nextPayment: { at: PERIOD_END, amount: price * 1.25 },
     ...more,
   };
 }
@@ -189,14 +232,29 @@ export function account(subscription?: PaidSubscription): BillingAccount {
 }
 
 /** What the server returns for the first payment of a plan, whose VAT is not known yet. */
-export async function planPreview(plan: PaidPlan): Promise<PlanPreview> {
+export async function planPreview(plan: PlanId): Promise<PlanPreview> {
+  const { price, credits } = priced(plan);
   return {
     plan,
+    atOnce: true,
     startsAt: "2027-01-16T09:00:00Z",
-    dueNow: TEAM.price,
-    creditsNow: TEAM.credits,
-    monthlyCredits: TEAM.credits,
-    amount: TEAM.price,
+    dueNow: price,
+    vatIncluded: false,
+    credit: 0,
+    creditsNow: credits,
+    monthlyCredits: credits,
+    amount: price,
     currency: "usd",
   };
+}
+
+/**
+ * What the server returns for another plan, in the middle of a paid month: a higher one
+ * starts at once, and a lower one at the end of the month.
+ */
+export async function changePreview(plan: PlanId): Promise<PlanPreview> {
+  const preview = await planPreview(plan);
+  return plan === pro.id
+    ? { ...preview, atOnce: false, startsAt: PERIOD_END, dueNow: 0, creditsNow: 0 }
+    : { ...preview, dueNow: 5563, vatIncluded: true, credit: 562 };
 }

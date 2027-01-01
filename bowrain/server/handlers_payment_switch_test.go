@@ -21,30 +21,34 @@ func withAdmin(cfg *Config) { cfg.AllowInsecureAdminAuth = true }
 // forDevelopment makes the server a development server, which sells with a test key.
 func forDevelopment(cfg *Config) { cfg.DevMode = true }
 
-// Payment opens on a server that could sell Team, and on no other. The page shows
+// Payment opens on a server that could sell each plan, and on no other. The page shows
 // what is missing.
 func TestPaymentSwitch_NeedsWhatASaleNeeds(t *testing.T) {
 	empty := stripetest.New()
 	t.Cleanup(empty.Close)
-	other := stripetest.New()
-	t.Cleanup(other.Close)
-	other.AddPrice("price_team", "enterprise", 4900)
+	one := stripetest.New()
+	t.Cleanup(one.Close)
+	one.AddPrice("price_team", "team", 4900)
 
 	for name, c := range map[string]struct {
 		change func(*Config)
 		why    string
 	}{
 		"no key":            {func(cfg *Config) { cfg.StripeSecretKey = "" }, "the server has no Stripe key"},
-		"no price":          {func(cfg *Config) { cfg.StripeTeamPriceID = "" }, "the server has no Stripe price for Team"},
 		"no webhook secret": {func(cfg *Config) { cfg.StripeWebhookSecret = "" }, "the server has no webhook secret"},
 		"a plan for every workspace": {
 			func(cfg *Config) { cfg.WorkspacePlan = billing.PlanEnterprise }, "BOWRAIN_WORKSPACE_PLAN puts every workspace",
 		},
-		"a price that Stripe does not have": {
-			func(cfg *Config) { cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(empty.URL)} }, "the Stripe key cannot sell Team",
+		"an account without prices": {
+			func(cfg *Config) { cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(empty.URL)} }, "Stripe has no active price for Pro",
 		},
-		"the price of another plan": {
-			func(cfg *Config) { cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(other.URL)} }, "the Stripe key cannot sell Team",
+		"the price of one plan": {
+			func(cfg *Config) { cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(one.URL)} }, "Stripe has no active price for Pro",
+		},
+		"no response from Stripe": {
+			func(cfg *Config) {
+				cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI("http://127.0.0.1:1")}
+			}, "the Stripe key cannot read the prices",
 		},
 		"a test key in production": {func(cfg *Config) { cfg.DevMode = false }, "the Stripe key is a test key"},
 	} {
@@ -223,7 +227,6 @@ func TestPurchases_WhilePaymentIsClosed(t *testing.T) {
 // read-only workspace could not use them.
 func TestPurchases_InAReadOnlyWorkspace(t *testing.T) {
 	w := newReadOnlyWorkspace(t)
-	w.Config.StripeCreditPriceID = "price_credits"
 	for path, body := range map[string]string{
 		"/billing/buy-credits": `{"start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
 		"/billing/payments":    `{"kind":"credit_pack","start_now":true,"return_url":"https://app.test/billing"}`,

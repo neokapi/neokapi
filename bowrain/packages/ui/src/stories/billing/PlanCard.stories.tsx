@@ -12,12 +12,25 @@ const meta: Meta<typeof PlanCard> = {
 export default meta;
 type Story = StoryObj<typeof PlanCard>;
 
+const pro = {
+  name: "Pro",
+  price: "$9",
+  period: "a month plus VAT",
+  credits: "300K AI credits each month",
+  features: [
+    { label: "1 person", included: true },
+    { label: "25 markets", included: true },
+    { label: "3 brands", included: true },
+    { label: "Git and custom connectors", included: true },
+    { label: "Single sign-on", included: false },
+  ],
+};
+
 const team = {
-  plan: "team" as const,
   name: "Team",
   price: "$49",
-  period: "a month for each workspace",
-  credits: "2M AI credits each month, shared by the workspace",
+  period: "a month plus VAT",
+  credits: "2M AI credits each month",
   features: [
     { label: "Everyone included", included: true },
     { label: "25 markets", included: true },
@@ -28,7 +41,6 @@ const team = {
 };
 
 const enterprise = {
-  plan: "enterprise" as const,
   name: "Enterprise",
   price: "Custom",
   credits: "Additional AI credits",
@@ -40,8 +52,10 @@ const enterprise = {
   ],
 };
 
+export const Pro: Story = { args: { ...pro, description: "For one person" } };
+
 export const TeamRecommended: Story = {
-  args: { ...team, description: "Plus VAT where it applies", recommended: true },
+  args: { ...team, description: "For everyone in a workspace", recommended: true },
 };
 
 export const Enterprise: Story = {
@@ -52,7 +66,8 @@ export const CurrentPlan: Story = { args: { ...team, current: true } };
 
 export const AllPlans: Story = {
   render: () => (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 16, maxWidth: 640 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, maxWidth: 960 }}>
+      <PlanCard {...pro} />
       <PlanCard {...team} recommended />
       <PlanCard {...enterprise} />
     </div>

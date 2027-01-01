@@ -10,10 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v87"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 )
 
-const testWebhook = "https://app.test/api/webhooks/stripe"
+const (
+	testWebhook = "https://app.test/api/webhooks/stripe"
+
+	// The keys as they are in the accounts.
+	proKey  = "bowrain_pro_monthly"
+	teamKey = "bowrain_team_monthly"
+)
 
 func testAccount(t *testing.T) (*stripetest.Server, *stripe.Client) {
 	t.Helper()
@@ -46,7 +53,7 @@ func TestProvision_SetsThePortal(t *testing.T) {
 	srv, sc := testAccount(t)
 	id := savedPortal(srv)
 
-	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
 
 	conf := srv.Get(id)
 	assert.Equal(t, "Bowrain", conf["business_profile"].(stripetest.Object)["headline"], "the other settings stay")
@@ -60,6 +67,63 @@ func TestProvision_SetsThePortal(t *testing.T) {
 	assert.Equal(t, false, features["subscription_update"].(stripetest.Object)["enabled"], "a workspace has one subscription, without a quantity")
 }
 
+// Each plan that a customer can buy gets a product and a price, with what the server and
+// the webhook read.
+func TestProvision_CreatesEachPlan(t *testing.T) {
+	srv, sc := testAccount(t)
+	savedPortal(srv)
+
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
+
+	for key, want := range map[string]struct {
+		product  string
+		cents    float64
+		metadata stripetest.Object
+	}{
+		proKey:                      {"Bowrain Pro", 900, stripetest.Object{"bowrain_plan": "pro"}},
+		teamKey:                     {"Bowrain Team", 4900, stripetest.Object{"bowrain_plan": "team"}},
+		billing.CreditPackLookupKey: {"Bowrain Credits 1M", 1500, stripetest.Object{"bowrain_credits": "1000000"}},
+	} {
+		price := priceOf(t, srv, key)
+		assert.Equal(t, want.product, srv.Get(price["product"].(string))["name"])
+		assert.InDelta(t, want.cents, price["unit_amount"], 0)
+		assert.Equal(t, want.metadata, price["metadata"])
+	}
+}
+
+// priceOf returns the price that has a lookup key.
+func priceOf(t *testing.T, srv *stripetest.Server, key string) stripetest.Object {
+	t.Helper()
+	for _, p := range srv.All("prices") {
+		if p["lookup_key"] == key {
+			return p
+		}
+	}
+	require.Fail(t, "no price has the key", key)
+	return nil
+}
+
+// A price with another amount stays until the run has -new-prices. Then the next
+// customers get a new price, and the one before stays active for those who have it.
+func TestProvision_ANewAmount(t *testing.T) {
+	srv, sc := testAccount(t)
+	savedPortal(srv)
+	srv.Create("prices", stripetest.Object{"id": "price_before", "lookup_key": teamKey, "active": true, "unit_amount": 2000, "tax_behavior": "exclusive", "metadata": stripetest.Object{"bowrain_plan": "team"}})
+
+	printed := output(t, func() { require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook})) })
+	assert.Contains(t, printed, "-new-prices")
+	assert.Equal(t, "price_before", priceOf(t, srv, teamKey)["id"])
+
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook, newPrices: true}))
+	assert.InDelta(t, 4900, priceOf(t, srv, teamKey)["unit_amount"], 0)
+	assert.Nil(t, srv.Get("price_before")["lookup_key"])
+	assert.Equal(t, true, srv.Get("price_before")["active"])
+
+	first := len(srv.Requests())
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook, newPrices: true}))
+	assert.Empty(t, srv.Requests()[first:], "the amounts are right now")
+}
+
 // Stripe sells only a product with a code for its VAT, and adds the VAT to a price
 // without it. Both are set on what an account has already.
 func TestProvision_Tax(t *testing.T) {
@@ -67,9 +131,9 @@ func TestProvision_Tax(t *testing.T) {
 	savedPortal(srv)
 	team := srv.Create("products", stripetest.Object{"active": true, "metadata": stripetest.Object{"bowrain_type": "team"}})
 	pack := srv.Create("products", stripetest.Object{"active": true, "tax_code": "txcd_10000000", "metadata": stripetest.Object{"bowrain_type": "credit_pack"}})
-	srv.Create("prices", stripetest.Object{"id": "price_team", "lookup_key": teamLookupKey, "active": true, "tax_behavior": "unspecified"})
+	srv.Create("prices", stripetest.Object{"id": "price_team", "lookup_key": teamKey, "active": true, "tax_behavior": "unspecified"})
 
-	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
 
 	assert.Equal(t, taxCode, srv.Get(team)["tax_code"])
 	assert.Equal(t, taxCode, srv.Get(pack)["tax_code"])
@@ -77,7 +141,7 @@ func TestProvision_Tax(t *testing.T) {
 	for _, p := range srv.All("prices") {
 		behaviors[p["lookup_key"]] = p["tax_behavior"]
 	}
-	assert.Equal(t, map[any]any{teamLookupKey: "exclusive", creditPackLookupKey: "exclusive"}, behaviors)
+	assert.Equal(t, map[any]any{proKey: "exclusive", teamKey: "exclusive", billing.CreditPackLookupKey: "exclusive"}, behaviors)
 }
 
 // An account that was set up earlier gets the names and the metadata of today. The
@@ -87,9 +151,9 @@ func TestProvision_RepairsNamesAndMetadata(t *testing.T) {
 	savedPortal(srv)
 	team := srv.Create("products", stripetest.Object{"active": true, "name": "Bowrain Team", "tax_code": taxCode, "metadata": stripetest.Object{"bowrain_type": "team"}})
 	pack := srv.Create("products", stripetest.Object{"active": true, "name": "Bowrain Credits 200K", "tax_code": taxCode, "metadata": stripetest.Object{"bowrain_type": "credit_pack"}})
-	srv.Create("prices", stripetest.Object{"id": "price_pack", "lookup_key": creditPackLookupKey, "active": true, "unit_amount": 1500, "tax_behavior": "exclusive", "metadata": stripetest.Object{"bowrain_credits": "200000", "note": "kept"}})
+	srv.Create("prices", stripetest.Object{"id": "price_pack", "lookup_key": billing.CreditPackLookupKey, "active": true, "unit_amount": 1500, "tax_behavior": "exclusive", "metadata": stripetest.Object{"bowrain_credits": "200000", "note": "kept"}})
 
-	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
 
 	assert.Equal(t, stripetest.Object{"bowrain_credits": "1000000", "note": "kept"}, srv.Get("price_pack")["metadata"])
 	assert.Equal(t, "Bowrain Team", srv.Get(team)["name"])
@@ -102,9 +166,9 @@ func TestProvision_RepairsNamesAndMetadata(t *testing.T) {
 func TestProvision_StopsAtAPriceWithVAT(t *testing.T) {
 	srv, sc := testAccount(t)
 	savedPortal(srv)
-	srv.Create("prices", stripetest.Object{"id": "price_team", "lookup_key": teamLookupKey, "active": true, "tax_behavior": "inclusive"})
+	srv.Create("prices", stripetest.Object{"id": "price_team", "lookup_key": teamKey, "active": true, "tax_behavior": "inclusive"})
 
-	err := provision(t.Context(), sc, testWebhook, "", false)
+	err := provision(t.Context(), sc, target{webhookURL: testWebhook})
 
 	require.ErrorContains(t, err, "price_team")
 	require.ErrorContains(t, err, "tax_behavior=inclusive")
@@ -116,10 +180,10 @@ func TestProvision_StopsAtAPriceWithVAT(t *testing.T) {
 func TestProvision_TwiceChangesNothing(t *testing.T) {
 	srv, sc := testAccount(t)
 	savedPortal(srv)
-	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
 	first := len(srv.Requests())
 
-	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
 
 	assert.Empty(t, srv.Requests()[first:])
 }
@@ -134,15 +198,15 @@ func TestProvision_WithoutADefaultPortal(t *testing.T) {
 		srv, sc := testAccount(t)
 		srv.Create("billing_portal/configurations", stripetest.Object{"active": true, "is_default": false})
 
-		err := provision(t.Context(), sc, testWebhook, "", live)
+		err := provision(t.Context(), sc, target{webhookURL: testWebhook, live: live})
 
 		require.ErrorIs(t, err, errNoDefaultPortal)
 		assert.Contains(t, err.Error(), page)
-		assert.Len(t, srv.All("prices"), 2)
+		assert.Len(t, srv.All("prices"), 3)
 		assert.Len(t, srv.All("webhook_endpoints"), 1)
 
 		savedPortal(srv)
-		require.NoError(t, provision(t.Context(), sc, testWebhook, "", live))
+		require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook, live: live}))
 	}
 }
 
@@ -152,7 +216,7 @@ func TestProvision_AddsMissingWebhookEvents(t *testing.T) {
 	savedPortal(srv)
 	id := srv.Create("webhook_endpoints", stripetest.Object{"url": testWebhook, "enabled_events": []string{"invoice.paid"}})
 
-	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+	require.NoError(t, provision(t.Context(), sc, target{webhookURL: testWebhook}))
 
 	var events []string
 	for _, e := range srv.Get(id)["enabled_events"].([]any) {
@@ -170,15 +234,17 @@ func TestProvision_PrintsTheNamesOfTheAccount(t *testing.T) {
 		names, others []string
 	}{
 		{testWebhook, true,
-			[]string{"\nSTRIPE_TEAM_PRICE_ID=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret "},
+			[]string{"\nSTRIPE_PUBLISHABLE_KEY=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret "},
 			[]string{"SANDBOX", "sandbox"}},
 		{testWebhook + "/sandbox", false,
-			[]string{"\nSTRIPE_SANDBOX_TEAM_PRICE_ID=", "/bowrain/prod/stripe-sandbox-secret-key ", "/bowrain/prod/stripe-sandbox-webhook-secret "},
-			[]string{"\nSTRIPE_TEAM_PRICE_ID=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret ", "price-id"}},
+			[]string{"\nSTRIPE_SANDBOX_PUBLISHABLE_KEY=", "/bowrain/prod/stripe-sandbox-secret-key ", "/bowrain/prod/stripe-sandbox-webhook-secret "},
+			[]string{"\nSTRIPE_PUBLISHABLE_KEY=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret "}},
 	} {
 		srv, sc := testAccount(t)
 		savedPortal(srv)
-		printed := output(t, func() { require.NoError(t, provision(t.Context(), sc, tt.url, "prod", tt.live)) })
+		printed := output(t, func() {
+			require.NoError(t, provision(t.Context(), sc, target{webhookURL: tt.url, env: "prod", live: tt.live}))
+		})
 		for _, name := range tt.names {
 			assert.Contains(t, printed, name)
 		}

@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ExternalLink } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
-  BILLING_REFUSALS,
+  NO_PLAN,
   type BillingAccount,
   type BillingInvoice,
   type FormLook,
-  type PaidPlan,
   type PaidSubscription,
-  type PaymentCard,
   type PaymentForm,
   type PaymentOutcome,
   type PlanPreview,
@@ -28,15 +34,26 @@ import {
 } from "@neokapi/ui-primitives";
 import type { BillingOverview, BillingPlan, BillingPlansResponse } from "../../types/api";
 import { ErrorNotice } from "../../errors/ErrorNotice";
-import { ApiError } from "../../errors/ApiError";
 import { CardDialog } from "./CardDialog";
+import { CardText } from "./CardText";
 import { EndPlanDialog } from "./EndPlanDialog";
 import { Fact } from "./Fact";
-import { formatCredits, formatDay, formatMoney, isUnlimited, monthText, timeLeft } from "./format";
+import {
+  formatCredits,
+  formatDay,
+  formatMoment,
+  formatMoney,
+  isUnlimited,
+  monthText,
+  timeLeft,
+} from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import type { Bought } from "./PaymentPage";
 import type { PaymentFormProps } from "./PaymentSteps";
-import { PlanOffer, type SoldPlan } from "./PlanOffer";
+import { PlanChangeDialog } from "./PlanChangeDialog";
+import { PlanOffer } from "./PlanOffer";
+import { UNLIMITED, membersText, planName, soldPlans } from "./plans";
+import { isRefusal } from "./refusal";
 import { SellerNote } from "./SellerNote";
 import { StartNow } from "./StartNow";
 import { SubscriptionBadge } from "./SubscriptionBadge";
@@ -44,14 +61,20 @@ import { TestModeNotice } from "./TestModeNotice";
 import { UsageBar } from "./UsageBar";
 import { WithdrawRows, planPurchases, purchaseText, withdrawText } from "./Withdrawal";
 
+/** A page at Stripe: the payment for a plan or a credit pack, or the subscription. */
+export type StripePage = { plan: BillingPlan } | "credits" | "manage";
+
 /** What the owner can do about the plan. Each one reads and changes the server. */
 export interface BillingActions {
-  preview: (plan: PaidPlan) => Promise<PlanPreview>;
+  /** Reads what another plan costs, and when it starts. */
+  preview: (plan: BillingPlan) => Promise<PlanPreview>;
+  /** Makes the change that the preview has. */
+  change: (preview: PlanPreview, startNow: boolean) => Promise<PaymentOutcome>;
   /** Ends the plan at the end of the paid period. */
   cancel: () => Promise<PaymentOutcome>;
-  /** Undoes a cancellation. */
+  /** Undoes a cancellation, a planned change, or a change that waits for its payment. */
   keep: () => Promise<PaymentOutcome>;
-  /** Pays the open invoice with the card of the workspace. */
+  /** Pays the open invoice, or the one of a waiting change, with the card of the workspace. */
   pay: () => Promise<PaymentOutcome>;
   /** Withdraws from a purchase, given by its id. */
   withdraw: (purchaseId: string) => Promise<WithdrawalStatus>;
@@ -68,7 +91,9 @@ export interface BillingActions {
    */
   refresh: (options?: { settled?: boolean }) => Promise<boolean>;
   /** Opens the page at Stripe for a plan, a credit pack, or the subscription. */
-  openStripe: (page: PaidPlan | "credits" | "manage", startNow: boolean) => Promise<void>;
+  openStripe: (page: StripePage, startNow: boolean) => Promise<void>;
+  /** Opens the page with the members of the workspace. */
+  openPeople: () => void;
   /** Opens this page in the browser. */
   openInBrowser: () => Promise<void>;
 }
@@ -109,25 +134,13 @@ export interface BillingViewProps {
   returnedForm?: ReturnedForm;
   /** What the owner has bought on the payment page just before. */
   bought?: Bought;
+  /** The plan to suggest to a workspace without one. */
+  suggestedPlan?: BillingPlan;
   actions: BillingActions;
   /** The details of the credits used, which the page shows on request. */
   children?: ReactNode;
   /** The form in place of Stripe's, for a story or a test. */
   PaymentForm?: React.ComponentType<PaymentFormProps>;
-}
-
-function planName(plan: BillingPlan): string {
-  switch (plan) {
-    case "free":
-      return t("No plan");
-    case "team":
-      return "Team";
-    case "enterprise":
-      return "Enterprise";
-    default:
-      // A plan that is not sold any more.
-      return plan;
-  }
 }
 
 interface Failure {
@@ -150,6 +163,7 @@ export function BillingView({
   user,
   returnedForm,
   bought,
+  suggestedPlan,
   actions,
   children,
   PaymentForm,
@@ -163,11 +177,13 @@ export function BillingView({
     act: "cancel" | "withdraw";
     purchase?: Purchase;
   }>({ open: false, act: "cancel" });
+  const [changing, setChanging] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
   const [newCard, setNewCard] = useState(false);
   const [packAtStripe, setPackAtStripe] = useState(false);
   const [startNow, setStartNow] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
+  const changer = useRef<HTMLButtonElement>(null);
   const status = useRef<HTMLDivElement>(null);
   const ids = {
     plan: useId(),
@@ -180,16 +196,19 @@ export function BillingView({
   const sub = account?.subscription;
   const inPage = mode === "page";
   const owner = mode === "page" || mode === "stripe" || mode === "browser";
-  const sold = plans?.plans.find((p): p is SoldPlan => p.purchasable && p.id === "team");
+  const sold = soldPlans(plans);
+  const plan = overview.subscription.plan;
+  const nameOf = (id: BillingPlan) => planName(id, plans);
   // The trial of a new workspace starts when the owner enters a card.
   const offered = overview.subscription.status === "trial_offered";
 
   // The focus follows what happened: to the result, or back to the button that
-  // opened the form for a card.
-  useEffect(() => {
+  // opened the form for a card. It moves with the change of the page, so a key
+  // pressed right after it does not reach the element from before.
+  useLayoutEffect(() => {
     if (failure || message) status.current?.focus();
   }, [failure, message]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (newCard) return;
     opener.current?.focus();
     opener.current = null;
@@ -237,8 +256,8 @@ export function BillingView({
     }
   };
 
-  const changeCard = () => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const changeCard = (from: Element | null = document.activeElement) => {
+    opener.current = from instanceof HTMLElement ? from : null;
     setFailure(null);
     setMessage(null);
     setNewCard(true);
@@ -247,14 +266,19 @@ export function BillingView({
   // The person comes from the payment page, or from the page of a bank with the form to
   // finish.
   const returned = useRef({ form: returnedForm, bought });
+  // The name of the plan is read after the page has the one that was paid for.
+  const present = useRef("");
+  present.current = nameOf(plan);
   useEffect(() => {
     const { form, bought: paidFor } = returned.current;
     returned.current = { form: undefined, bought: undefined };
     if (paidFor) {
       // The money can still be on its way.
-      void run(t("The page could not be read again"), boughtMessage(paidFor), async () => ({
-        status: "processing",
-      }));
+      void run(
+        t("The page could not be read again"),
+        () => boughtMessage(paidFor, present.current),
+        async () => ({ status: "processing" }),
+      );
     }
     if (!form) return;
     void run(
@@ -264,14 +288,35 @@ export function BillingView({
     );
   }, [actions, run]);
 
-  const subscribe = (plan: PaidPlan, startNow: boolean) =>
+  const subscribe = (id: BillingPlan, now: boolean) =>
     inPage
-      ? actions.buy({ kind: "plan", plan })
-      : void openPage(() => actions.openStripe(plan, startNow));
+      ? actions.buy({ kind: "plan", plan: id })
+      : void openPage(() => actions.openStripe({ plan: id }, now));
 
   const keep = () =>
-    void run(t("The cancellation was not undone"), t("Your plan stays as it is"), actions.keep);
-  const pay = () => void run(t("The payment did not go through"), t("Paid"), actions.pay);
+    void run(
+      sub?.cancelAt ? t("The cancellation was not undone") : t("The change was not undone"),
+      t("Your plan stays as it is"),
+      actions.keep,
+    );
+  const pay = () =>
+    void run(
+      t("The payment did not go through"),
+      sub?.waiting ? t("Paid. You are on {plan}", { plan: nameOf(sub.waiting.plan) }) : t("Paid"),
+      actions.pay,
+    );
+
+  // The bank of the card can ask for a confirmation, which needs the dialog out of the way.
+  const changed = (to: PlanPreview, outcome: PaymentOutcome) => {
+    setChanging(false);
+    void run(
+      outcome.status === "confirm"
+        ? t("The payment did not go through")
+        : t("The page could not be read again"),
+      changeMessage(to, nameOf(to.plan)),
+      () => Promise.resolve(outcome),
+    );
+  };
 
   const withdraw = (purchase: Purchase) => {
     let status: WithdrawalStatus = "done";
@@ -304,6 +349,9 @@ export function BillingView({
 
   const credits = overview.credits;
   const hasAllowance = credits.creditsTotal > 0;
+  const unlimited =
+    isUnlimited(overview.spendableCredits) ||
+    plans?.plans.find((p) => p.id === plan)?.monthly_credits === UNLIMITED;
   const note = creditsNote(overview);
   const trial = overview.subscription.status === "trialing";
   const trialEndsAt = trial ? overview.subscription.trialEndsAt : undefined;
@@ -319,20 +367,29 @@ export function BillingView({
   const sells = mode === "page" || mode === "stripe";
   const withoutPlan =
     sells &&
-    overview.subscription.plan === "free" &&
+    plan === NO_PLAN &&
     ofPlan.length === 0 &&
     (accountError === undefined || accountError === null);
   const loadingOffer = withoutPlan && !account;
-  const offer = sells && account && !sub && overview.subscription.plan !== "enterprise" && sold && (
+  // A plan that the server has and does not sell is one that we sell by hand.
+  const byHand = plans?.plans.some((p) => p.id === plan && !p.purchasable) ?? false;
+  const offer = sells && account && !sub && !byHand && sold.length > 0 && (
     <PlanOffer
-      plan={sold}
-      onPreview={inPage ? actions.preview : undefined}
-      onConfirm={(startNow) => subscribe(sold.id, startNow)}
-      trialDays={offered ? plans?.trial?.days : undefined}
+      plans={sold}
+      suggested={suggestedPlan}
+      trial={offered ? plans?.trial : undefined}
+      atStripe={!inPage}
       busy={busy}
+      onChoose={subscribe}
     />
   );
   const offersOnly = withoutPlan && Boolean(offer);
+
+  // The server changes a plan when nothing else about it is open.
+  const settled =
+    sub !== undefined && !sub.cancelAt && !sub.scheduled && !sub.waiting && !unpaid(sub);
+  const changeable =
+    settled && sold.some((p) => p.id === sub.plan) && sold.some((p) => p.id !== sub.plan);
 
   return (
     <>
@@ -358,7 +415,7 @@ export function BillingView({
           readOnly={readOnly}
           busy={busy}
           onPay={inPage ? pay : undefined}
-          onNewCard={inPage ? changeCard : undefined}
+          onNewCard={inPage ? () => changeCard() : undefined}
         />
       )}
 
@@ -390,12 +447,8 @@ export function BillingView({
                 data-testid="plan-summary"
               >
                 <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-xl leading-tight font-semibold">
-                    {planName(overview.subscription.plan)}
-                  </span>
-                  {overview.subscription.plan !== "free" && (
-                    <SubscriptionBadge status={overview.subscription.status} />
-                  )}
+                  <span className="text-xl leading-tight font-semibold">{nameOf(plan)}</span>
+                  {plan !== NO_PLAN && <SubscriptionBadge status={overview.subscription.status} />}
                   {trialEndsAt && <span className="text-sm">{timeLeft(trialEndsAt)}</span>}
                 </p>
                 {mode === "browser" && (
@@ -421,14 +474,27 @@ export function BillingView({
                   </Button>
                 )}
                 {inPage && sub && !sub.cancelAt && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setEnding({ open: true, act: "cancel", purchase: ofPlan[0] })}
-                  >
-                    {trial ? t("Cancel trial") : t("Cancel plan")}
-                  </Button>
+                  <span className="flex flex-wrap gap-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setEnding({ open: true, act: "cancel", purchase: ofPlan[0] })}
+                    >
+                      {trial ? t("Cancel trial") : t("Cancel plan")}
+                    </Button>
+                    {changeable && (
+                      <Button
+                        ref={changer}
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setChanging(true)}
+                      >
+                        {t("Change plan")}
+                      </Button>
+                    )}
+                  </span>
                 )}
               </div>
               <dl className="divide-y divide-border border-t border-border empty:hidden">
@@ -445,9 +511,12 @@ export function BillingView({
                 {sub ? (
                   <PaidFacts
                     sub={sub}
+                    room={plans?.plans.find((p) => p.id === sub.plan)?.max_members}
+                    nameOf={nameOf}
                     busy={busy}
                     afterTrial={trialEndsAt && afterTrialText(owner, overview)}
                     onKeep={inPage ? keep : undefined}
+                    onPay={inPage ? pay : undefined}
                   />
                 ) : (
                   owner &&
@@ -463,7 +532,12 @@ export function BillingView({
                     label={t("Card")}
                     action={
                       inPage && (
-                        <Button variant="outline" size="sm" disabled={busy} onClick={changeCard}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => changeCard()}
+                        >
                           {t("Change card")}
                         </Button>
                       )
@@ -482,7 +556,7 @@ export function BillingView({
                         size="sm"
                         disabled={busy}
                         aria-label={t("Withdraw from contract: {purchase}", {
-                          purchase: purchaseText(purchase),
+                          purchase: purchaseText(purchase, nameOf),
                         })}
                         onClick={() => setEnding({ open: true, act: "withdraw", purchase })}
                       >
@@ -530,17 +604,13 @@ export function BillingView({
       {offer && (
         <section aria-labelledby={ids.offer} className="space-y-3">
           <SectionHeading>
-            <span id={ids.offer}>
-              {offered
-                ? t("Start your trial")
-                : t("Subscribe to {plan}", { plan: sold?.name ?? "" })}
-            </span>
+            <span id={ids.offer}>{offered ? t("Start your trial") : t("Subscribe")}</span>
           </SectionHeading>
           {offer}
         </section>
       )}
 
-      {(overview.subscription.plan !== "free" || overview.spendableCredits > 0 || children) && (
+      {(plan !== NO_PLAN || overview.spendableCredits > 0 || children) && (
         <section aria-labelledby={ids.credits} className="space-y-3">
           <SectionHeading>
             <span id={ids.credits}>{t("AI credits")}</span>
@@ -550,9 +620,7 @@ export function BillingView({
               <dl className="divide-y divide-border">
                 <Fact label={t("Credits left")} help={hasAllowance ? undefined : note}>
                   <span className="text-xl leading-tight font-semibold tabular-nums">
-                    {overview.subscription.plan === "enterprise"
-                      ? t("Unlimited")
-                      : formatCredits(overview.spendableCredits)}
+                    {unlimited ? t("Unlimited") : formatCredits(overview.spendableCredits)}
                   </span>
                 </Fact>
                 {hasAllowance && (
@@ -616,6 +684,7 @@ export function BillingView({
               </dl>
               <WithdrawRows
                 purchases={withdrawable.filter(({ kind }) => kind === "credit_pack")}
+                nameOf={nameOf}
                 user={user}
                 busy={busy}
                 onWithdraw={withdraw}
@@ -663,7 +732,8 @@ export function BillingView({
         open={ending.open}
         act={ending.act}
         purchase={ending.purchase}
-        plan={planName(sub?.plan ?? "team")}
+        plan={nameOf(sub?.plan ?? plan)}
+        nameOf={nameOf}
         trial={trial}
         lastDay={sub && !unpaid(sub) ? sub.periodEnd : undefined}
         user={user}
@@ -681,12 +751,25 @@ export function BillingView({
           withdraw(purchase);
         }}
       />
+      {sub && (
+        <PlanChangeDialog
+          open={changing}
+          plans={sold}
+          subscription={sub}
+          card={account.card}
+          onClose={() => setChanging(false)}
+          onPreview={actions.preview}
+          onConfirm={actions.change}
+          onChanged={changed}
+          onNewCard={() => {
+            setChanging(false);
+            changeCard(changer.current);
+          }}
+          onOpenPeople={actions.openPeople}
+        />
+      )}
     </>
   );
-}
-
-function isRefusal(error: unknown, reason: keyof typeof BILLING_REFUSALS): boolean {
-  return error instanceof ApiError && error.code === BILLING_REFUSALS[reason];
 }
 
 /** Whether the workspace has, or had, a subscription that Stripe's page shows. */
@@ -730,29 +813,71 @@ function unpaid(sub: PaidSubscription): boolean {
 
 function PaidFacts({
   sub,
+  room,
+  nameOf,
   busy,
   afterTrial,
   onKeep,
+  onPay,
 }: {
   sub: PaidSubscription;
+  /** How many people can be in the workspace. */
+  room?: number;
+  nameOf: (plan: BillingPlan) => string;
   busy: boolean;
   /** What happens after the trial, while the workspace is in one. */
   afterTrial?: string;
   onKeep?: () => void;
+  /** Pays for the change that waits. */
+  onPay?: () => void;
 }) {
+  const { nextPayment, cancelAt, scheduled, waiting } = sub;
   const keep = onKeep && (
     <Button variant="outline" size="sm" disabled={busy} onClick={onKeep}>
-      {t("Keep {plan}", { plan: planName(sub.plan) })}
+      {t("Keep {plan}", { plan: nameOf(sub.plan) })}
     </Button>
   );
+  const due = waiting && formatMoney(waiting.due, sub.currency);
   return (
     <>
-      <Fact label={t("Price")} help={t("Everyone in the workspace is included.")}>
+      {waiting && due && (
+        <Fact
+          label={t("Change to {plan}", { plan: nameOf(waiting.plan) })}
+          action={
+            keep &&
+            onPay && (
+              <span className="flex flex-wrap gap-3">
+                {keep}
+                <Button size="sm" disabled={busy} onClick={onPay}>
+                  {waiting.confirm ? t("Confirm payment") : t("Pay {amount}", { amount: due })}
+                </Button>
+              </span>
+            )
+          }
+        >
+          <span className="tabular-nums">
+            {t("{amount} to pay until {time}", {
+              amount: due,
+              time: formatMoment(waiting.expiresAt),
+            })}
+          </span>
+        </Fact>
+      )}
+      {scheduled && (
+        <Fact label={t("Next plan")} action={keep}>
+          {t("Changes to {plan} on {day}", {
+            plan: nameOf(scheduled.plan),
+            day: formatDay(scheduled.at),
+          })}
+        </Fact>
+      )}
+      <Fact label={t("Price")}>
         <span className="tabular-nums">
           {monthText(formatMoney(sub.amount, sub.currency, true))}
         </span>
       </Fact>
-      {sub.nextPayment && (
+      {room !== undefined && <Fact label={t("Members")}>{membersText(room)}</Fact>}
+      {nextPayment && (
         <Fact
           label={sub.status === "trialing" ? t("First payment") : t("Next payment")}
           help={
@@ -763,42 +888,18 @@ function PaidFacts({
         >
           <span className="tabular-nums">
             {t("{amount} in total on {day}", {
-              amount: formatMoney(sub.nextPayment.amount, sub.currency),
-              day: formatDay(sub.nextPayment.at),
+              amount: formatMoney(nextPayment.amount, sub.currency),
+              day: formatDay(nextPayment.at),
             })}
           </span>
         </Fact>
       )}
-      {sub.cancelAt && (
+      {cancelAt && (
         <Fact label={afterTrial ? t("Trial ends") : t("Ends")} help={afterTrial} action={keep}>
-          {formatDay(sub.cancelAt)}
+          {formatDay(cancelAt)}
         </Fact>
       )}
     </>
-  );
-}
-
-function CardText({ card }: { card: PaymentCard }) {
-  const expiry =
-    card.expMonth && card.expYear
-      ? `${String(card.expMonth).padStart(2, "0")}/${card.expYear}`
-      : undefined;
-  return (
-    <span className="flex flex-wrap items-baseline gap-x-3">
-      <span className="capitalize">{card.brand.replace(/_/g, " ")}</span>
-      {card.last4 && (
-        <span className="tabular-nums">
-          <span aria-hidden>•••• </span>
-          <span className="sr-only">{t("ending in")} </span>
-          {card.last4}
-        </span>
-      )}
-      {expiry && (
-        <span className="text-[11px] text-muted-foreground tabular-nums">
-          {t("Expires {date}", { date: expiry })}
-        </span>
-      )}
-    </span>
   );
 }
 
@@ -871,12 +972,20 @@ function cardSummary(sub?: PaidSubscription): string {
     : t("It pays from the next payment. You pay nothing now.");
 }
 
-function boughtMessage(bought: Bought): string {
+/** What has happened after a change, or will happen on its day. */
+function changeMessage(to: PlanPreview, plan: string): string {
+  if (!to.atOnce) {
+    return t("Your plan changes to {plan} on {day}", { plan, day: formatDay(to.startsAt) });
+  }
+  return to.dueNow > 0 ? t("Paid. You are on {plan}", { plan }) : t("You are on {plan}", { plan });
+}
+
+function boughtMessage(bought: Bought, plan: string): string {
   switch (bought) {
     case "trial":
       return t("Your trial has started");
     case "plan":
-      return t("Paid. You are on {plan}", { plan: planName("team") });
+      return t("Paid. You are on {plan}", { plan });
     case "credit_pack":
       return t("Paid. The credits are in your workspace");
   }

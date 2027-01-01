@@ -315,7 +315,9 @@ type TrialEndingData struct {
 	WorkspaceName string
 	// EndDate is the day the trial ends, in the form of the reader's language.
 	EndDate string
-	// Price is what one editor costs for a month, with the currency (e.g. "$20").
+	// Plan is the name of the plan that the owner can subscribe to.
+	Plan string
+	// Price is the price of that plan for a month without VAT, with the currency.
 	Price string
 	// BillingURL is the full URL of the workspace's Billing page.
 	BillingURL string
@@ -326,6 +328,7 @@ func (m *Mailer) SendTrialEnding(ctx context.Context, to, locale string, data Tr
 	return m.sendAboutPlan(ctx, to, locale, "trial-ending", data, map[string]string{
 		"WorkspaceName": html.EscapeString(data.WorkspaceName),
 		"EndDate":       html.EscapeString(data.EndDate),
+		"Plan":          html.EscapeString(data.Plan),
 		"Price":         html.EscapeString(data.Price),
 		"BillingURL":    escapeURL(data.BillingURL),
 	})
@@ -345,6 +348,8 @@ type PurchaseData struct {
 	// Amount is what the customer paid, or gets back, with VAT and the currency. It is
 	// empty when nothing was paid.
 	Amount string
+	// Plan is the name of the plan. A credit pack has none.
+	Plan string
 	// Price is the price of the plan for a month without VAT, with the currency.
 	Price string
 	// TrialEnds is the day of the first payment after a trial.
@@ -363,6 +368,7 @@ func (d PurchaseData) escaped() map[string]string {
 		"BoughtOn":      html.EscapeString(d.BoughtOn),
 		"Credits":       html.EscapeString(d.Credits),
 		"Amount":        html.EscapeString(d.Amount),
+		"Plan":          html.EscapeString(d.Plan),
 		"Price":         html.EscapeString(d.Price),
 		"TrialEnds":     html.EscapeString(d.TrialEnds),
 		"WithdrawUntil": html.EscapeString(d.WithdrawUntil),

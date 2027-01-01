@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiProvider, type ApiAdapter } from "@neokapi/ui";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import catalog from "../generated/plans.json";
-import { PricingRoute } from "./pricing";
+import { PLAN_TEXTS, PricingRoute } from "./pricing";
 
 /** A number of credits as the page shows it, such as "1M". */
 const compact = (n: number) => (n >= 1_000_000 ? n / 1_000_000 + "M" : n / 1000 + "K");
@@ -35,33 +35,62 @@ async function answer(question: string) {
 }
 
 describe("the pricing page", () => {
-  it("has the prices, the credits and the days of the generated catalog", async () => {
-    const team = catalog.plans.find((p) => p.id === "team");
-    const price = "$" + (team?.priceCents ?? 0) / 100;
+  it("has a text for each plan of the generated catalog, and for no other", () => {
+    expect(Object.keys(PLAN_TEXTS)).toEqual(catalog.plans.map((p) => p.id));
+    for (const text of Object.values(PLAN_TEXTS)) {
+      expect(text().description).not.toBe("");
+    }
+  });
+
+  it("has a card for each plan with its price, credits and members", async () => {
+    await show(true);
+    const cards = screen.getAllByTestId("plan-card");
+    expect(cards).toHaveLength(catalog.plans.length);
+    for (const [i, plan] of catalog.plans.entries()) {
+      const card = within(cards[i]);
+      expect(card.getByText(plan.name)).toBeTruthy();
+      expect(card.getByText(PLAN_TEXTS[plan.id]().description)).toBeTruthy();
+      if (plan.priceCents === null) {
+        expect(card.getByText("Custom")).toBeTruthy();
+        expect(card.getByText("Additional AI credits")).toBeTruthy();
+        expect(card.getByRole("button", { name: "Contact sales" })).toBeTruthy();
+        continue;
+      }
+      expect(card.getByText("$" + plan.priceCents / 100)).toBeTruthy();
+      expect(card.getByText("a month plus VAT")).toBeTruthy();
+      expect(card.getByText(compact(plan.monthlyCredits) + " AI credits each month")).toBeTruthy();
+      expect(
+        card.getByText(plan.maxMembers === -1 ? "Everyone included" : plan.maxMembers + " person"),
+      ).toBeTruthy();
+      expect(card.getByText(plan.maxMarkets + " markets")).toBeTruthy();
+      expect(card.getByText(plan.maxBrands + " brands")).toBeTruthy();
+      expect(card.getByRole("button", { name: "Start your trial" })).toBeTruthy();
+    }
+  });
+
+  it("has the prices, the credits and the days in the answers and in the table", async () => {
     const { credits, priceCents } = catalog.creditPack;
     await show(true);
-
-    expect(screen.getByText(price)).toBeTruthy();
-    expect(screen.getByText("a month for each workspace")).toBeTruthy();
-    const monthly = compact(team?.monthlyCredits ?? 0);
-    expect(
-      screen.getByText(monthly + " AI credits each month, shared by the workspace"),
-    ).toBeTruthy();
     const prices = within(screen.getByRole("row", { name: /^Price/ }));
-    expect(prices.getByText(price + " a month for each workspace")).toBeTruthy();
-    expect(screen.getByText("Everyone included")).toBeTruthy();
-    expect(await answer("What do you pay for on Team?")).toContain(
-      "You pay " + price + " a month for each workspace",
-    );
+    const paid = await answer("What do you pay for?");
+    const monthly = await answer("How do the monthly credits work?");
+    for (const plan of catalog.plans.filter((p) => p.selfServe)) {
+      const price = "$" + (plan.priceCents ?? 0) / 100;
+      expect(prices.getByText(price + " a month for each workspace")).toBeTruthy();
+      expect(paid).toContain(price + " for " + plan.name);
+      expect(monthly).toContain(compact(plan.monthlyCredits) + " on " + plan.name);
+    }
     const aiCredits = within(screen.getByRole("row", { name: /^AI credits/ }));
     expect(aiCredits.getByText("Agreed with you")).toBeTruthy();
-    expect(screen.getByText("Additional AI credits")).toBeTruthy();
-    expect(screen.getByText("25 markets, 3 brands")).toBeTruthy();
+    expect(screen.getByRole("row", { name: /^Members/ }).textContent).toBe(
+      "Members" +
+        catalog.plans.map((p) => (p.maxMembers === -1 ? "Unlimited" : p.maxMembers)).join(""),
+    );
     expect(
       screen.getByText("Start with " + catalog.trialDays + " free days. You need a card."),
     ).toBeTruthy();
     expect(await answer("How does the trial work?")).toContain(
-      catalog.trialDays + " days of Team and " + compact(catalog.trialGrantCredits) + " AI credits",
+      catalog.trialDays + " free days and " + compact(catalog.trialGrantCredits) + " AI credits",
     );
     expect(await answer("What happens when the credits run out?")).toContain(
       compact(credits) + " credits for $" + priceCents / 100,
@@ -72,10 +101,35 @@ describe("the pricing page", () => {
     await show(true);
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "Feature",
-      "TeamRecommended",
-      "Enterprise",
+      ...catalog.plans.map((p) => p.name + (p.id === catalog.trialPlan ? "Recommended" : "")),
     ]);
     expect(document.body.textContent).not.toMatch(/\bFree\b/);
+  });
+
+  describe("the button of a plan", () => {
+    const realLocation = window.location;
+    beforeEach(() => {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        writable: true,
+        value: Object.assign({}, realLocation, { href: "https://app.example/pricing" }),
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    });
+
+    it("carries the plan through the sign-in, and only when payment is open", async () => {
+      await show(true);
+      for (const [i, plan] of catalog.plans.filter((p) => p.selfServe).entries()) {
+        await userEvent.click(screen.getAllByRole("button", { name: "Start your trial" })[i]);
+        expect(window.location.href).toBe("/?plan=" + plan.id);
+      }
+      cleanup();
+      await show(false);
+      await userEvent.click(screen.getAllByRole("button", { name: "Start your trial" })[0]);
+      expect(window.location.href).toBe("/api/v1/auth/login");
+    });
   });
 
   it("states that a trial has no end while payment is closed", async () => {

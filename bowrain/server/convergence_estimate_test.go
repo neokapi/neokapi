@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -191,7 +192,10 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 	// A client offers to buy credits only where the owner can do that.
 	assert.False(t, view.Credits.Purchasable, "this server takes no payment")
 	s.PlatformConfig = openedPayment()
-	s.StripeClient, s.Config.StripeCreditPriceID = &billing.StripeClient{}, "price_credits"
+	account := stripetest.New()
+	t.Cleanup(account.Close)
+	addPrices(account)
+	s.StripeClient = billing.NewStripeClient("sk_test_1", billing.WithStripeAPI(account.URL))
 	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
 	require.NoError(t, err)
 	assert.True(t, view.Credits.Purchasable)

@@ -31,6 +31,8 @@ import {
 
 interface WithdrawalEmailProps {
   kind: PurchaseKind;
+  /** The name of the plan. */
+  plan: string;
   /** Human-readable name of the workspace. */
   workspaceName: string;
   /** The day of the purchase. */
@@ -53,6 +55,7 @@ interface WithdrawalEmailProps {
  */
 export const WithdrawalEmail = ({
   kind,
+  plan,
   workspaceName,
   boughtOn,
   credits,
@@ -79,7 +82,7 @@ export const WithdrawalEmail = ({
           <Text style={paragraph}>You have withdrawn from this purchase:</Text>
 
           <Section style={facts}>
-            <BoughtRows kind={kind} workspaceName={workspaceName} credits={credits} />
+            <BoughtRows kind={kind} plan={plan} workspaceName={workspaceName} credits={credits} />
             <Row>
               <Column style={factLabel}>Bought on</Column>
               <Column style={factValue}>{boughtOn}</Column>

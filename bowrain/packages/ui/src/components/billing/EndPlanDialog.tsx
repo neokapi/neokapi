@@ -11,13 +11,14 @@ import {
   DialogTitle,
 } from "@neokapi/ui-primitives";
 import { formatDay, formatMoney } from "./format";
-import { WithdrawalFacts, type Withdrawer } from "./Withdrawal";
+import { WithdrawalFacts, type PlanNames, type Withdrawer } from "./Withdrawal";
 
 interface EndPlanProps {
   /** What the person pressed: the button that cancels, or the one that withdraws. */
   act: "cancel" | "withdraw";
   /** The name of the plan. */
   plan: string;
+  nameOf: PlanNames;
   trial: boolean;
   /** The last day after a cancellation. Without one, a cancellation counts at once. */
   lastDay?: string;
@@ -46,6 +47,7 @@ export function EndPlanDialog({ open, ...props }: EndPlanProps & { open: boolean
 function EndPlan({
   act,
   plan,
+  nameOf,
   trial,
   lastDay,
   purchase,
@@ -111,7 +113,7 @@ function EndPlan({
               : t("It ends now.")}
         </p>
       )}
-      {withdrawal && <WithdrawalFacts purchase={withdrawal} user={user} />}
+      {withdrawal && <WithdrawalFacts purchase={withdrawal} nameOf={nameOf} user={user} />}
       <DialogFooter className="gap-4">
         <Button variant="outline" onClick={onClose}>
           {t("Keep {plan}", { plan })}

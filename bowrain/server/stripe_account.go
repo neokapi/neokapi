@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -15,8 +18,6 @@ import (
 type StripeSandboxConfig struct {
 	SecretKey      string
 	WebhookSecret  string
-	TeamPriceID    string
-	CreditPriceID  string
 	PublishableKey string
 	Options        []billing.StripeOption
 }
@@ -25,8 +26,6 @@ type StripeSandboxConfig struct {
 type stripeAccount struct {
 	client         *billing.StripeClient
 	webhooks       *billing.WebhookHandler
-	teamPriceID    string
-	creditPriceID  string
 	publishableKey string
 	sandbox        bool
 }
@@ -43,8 +42,6 @@ func (s *Server) sellingAccount() *stripeAccount {
 	return &stripeAccount{
 		client:         s.StripeClient,
 		webhooks:       s.WebhookHandler,
-		teamPriceID:    s.Config.StripeTeamPriceID,
-		creditPriceID:  s.Config.StripeCreditPriceID,
 		publishableKey: s.Config.StripePublishableKey,
 	}
 }
@@ -112,14 +109,25 @@ func (s *Server) lockAccount(ctx context.Context, wsID string, account *stripeAc
 	return sub, unlock, nil
 }
 
-// priceFor resolves a plan to the id of its price in the account. Only the self-serve
-// plans have one: Enterprise is sold by hand. A price that is not set yields "", which
-// the caller turns into "not purchasable", never into a call to Stripe.
-func (a *stripeAccount) priceFor(plan billing.Plan) string {
-	if a != nil && plan == billing.PlanTeam {
-		return a.teamPriceID
+// priceReadTimeout is how long a page waits for the prices. What is for sale is known
+// without the amounts, so the page then has none.
+const priceReadTimeout = 3 * time.Second
+
+// offer reports whether something is for sale in the account, and for how much. read is
+// PlanPrice or CreditPackPrice. Without an answer from Stripe the amount is nil, and the
+// purchase itself asks again.
+func (a *stripeAccount) offer(ctx context.Context, read func(ctx context.Context) (billing.Price, error)) (bool, *billing.Price) {
+	ctx, cancel := context.WithTimeout(ctx, priceReadTimeout)
+	defer cancel()
+	price, err := read(ctx)
+	switch {
+	case errors.Is(err, billing.ErrNoPrice):
+		return false, nil
+	case err != nil:
+		slog.WarnContext(ctx, "cannot read a price from Stripe", "error", err)
+		return true, nil
 	}
-	return ""
+	return true, &price
 }
 
 // newWebhookHandler creates the handler for the events of an account. The Billing page
@@ -152,8 +160,6 @@ func (s *Server) openSandboxAccount(cfg StripeSandboxConfig) *stripeAccount {
 	return &stripeAccount{
 		client:         client,
 		webhooks:       webhooks,
-		teamPriceID:    cfg.TeamPriceID,
-		creditPriceID:  cfg.CreditPriceID,
 		publishableKey: cfg.PublishableKey,
 		sandbox:        true,
 	}

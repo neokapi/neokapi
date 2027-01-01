@@ -17,6 +17,9 @@ type Subscription struct {
 	// TrialEndsAt is the end of a trial. Without a card the TrialSweeper then takes
 	// the plan away. With one (OfferTrial) Stripe takes the first payment.
 	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
+	// PlannedPlan is the plan from the end of the paid period, or "" without a change
+	// (StripeClient.ChangePlan).
+	PlannedPlan Plan `json:"planned_plan,omitempty"`
 	// Sandbox is true for a workspace that pays in the server's Stripe sandbox
 	// (SetSandbox). Its customer and its subscription are in that account.
 	Sandbox   bool      `json:"sandbox,omitempty"`

@@ -1,7 +1,9 @@
+import catalog from "../generated/plans.json";
+
 /**
- * Plan passthrough from the landing page. A visitor who clicks "Start free
- * trial" on the paid plan arrives at the app root with `?plan=<id>`, and the app
- * opens the billing page after signup.
+ * Plan passthrough from the pricing pages. A visitor who chooses a plan there arrives
+ * at the app root with `?plan=<id>`, and the app opens the payment page for that plan
+ * after signup.
  *
  * The plan must survive the OIDC round-trip: a brand-new visitor hits the app
  * unauthenticated, bounces to the identity provider, and returns to `/` with the
@@ -15,15 +17,16 @@
  * the client trusts nothing here beyond "is this one of the self-serve ids".
  */
 
-// The self-serve plans that a landing CTA may have. Mirrors
-// billing.SelfServePlans. The server is authoritative and rejects anything
-// else, so this is only a client-side allowlist that ignores junk.
-export const SELF_SERVE_PLANS = ["team"] as const;
+/** The id of a plan that a person can buy without our help. */
+export type IntendedPlan = string;
 
-export type IntendedPlan = (typeof SELF_SERVE_PLANS)[number];
+// The server is authoritative and rejects anything else, so this only ignores junk.
+const SELF_SERVE_PLANS: readonly unknown[] = catalog.plans
+  .filter((p) => p.selfServe)
+  .map((p) => p.id);
 
 export function isIntendedPlan(value: unknown): value is IntendedPlan {
-  return typeof value === "string" && (SELF_SERVE_PLANS as readonly string[]).includes(value);
+  return SELF_SERVE_PLANS.includes(value);
 }
 
 /** validateSearch coercer: keep a valid self-serve plan id, drop anything else. */

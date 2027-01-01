@@ -23,15 +23,14 @@ import (
 )
 
 // withStripe gives the server a key of a Stripe account that is in memory, with the
-// price of Team. Payment stays closed.
+// prices. Payment stays closed.
 func withStripe(t *testing.T) func(*Config) {
 	t.Helper()
 	account := stripetest.New()
 	t.Cleanup(account.Close)
-	account.AddPrice("price_team", "team", 4900)
+	addPrices(account)
 	return func(cfg *Config) {
 		cfg.StripeSecretKey, cfg.StripeWebhookSecret = "sk_test_1", stripeTestSecret
-		cfg.StripeTeamPriceID = "price_team"
 		cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(account.URL)}
 	}
 }

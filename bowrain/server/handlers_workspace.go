@@ -396,11 +396,6 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 		return err
 	}
 
-	// Members are free and uncapped on every plan: the people most worth having
-	// in the system notice what no rule caught (the country manager, the brand
-	// owner, the support lead). A plan has a number of editors, and of the
-	// workspace roles only an owner's and an admin's make somebody one.
-
 	role := platauth.Role(req.Role)
 	may, err := s.rolesWithinCaller(c)
 	if err != nil {
@@ -409,6 +404,11 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
+	joined, err := s.holdRoom(ctx, w.ID)
+	if err != nil {
+		return limitWritten(c, err)
+	}
+	defer joined()
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,

@@ -40,15 +40,20 @@ func newStripeWorkspace(t *testing.T) *stripeWorkspace {
 	srv.BillingStore = store
 	account := stripetest.New()
 	t.Cleanup(account.Close)
-	account.AddPrice("price_team", "team", 4900)
-	account.AddPrice("price_credits", "", 500)
-	srv.Config.StripeTeamPriceID = "price_team"
-	srv.Config.StripeCreditPriceID = "price_credits"
+	addPrices(account)
 	srv.Config.StripePublishableKey = "pk_test_1"
 	srv.PlatformConfig = openedPayment()
 	w := &stripeWorkspace{Server: srv, stripe: account, token: token, slug: slug, id: wsID}
 	w.useStripe()
 	return w
+}
+
+// addPrices puts into an account what cmd/stripe-provision creates.
+func addPrices(account *stripetest.Server) {
+	for _, p := range billing.SelfServePlans() {
+		account.AddPrice("price_"+string(p.ID), string(p.ID), int(p.PriceCents))
+	}
+	account.AddPrice("price_credits", "", billing.CreditPackPriceCents)
 }
 
 // openedPayment is the settings of a platform where somebody has opened payment.

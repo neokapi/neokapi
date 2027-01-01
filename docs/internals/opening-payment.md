@@ -29,8 +29,8 @@ anybody opens them.
       ([terms](https://stripe.com/legal/managed-payments),
       [countries](https://docs.stripe.com/payments/managed-payments/tax-compliance)).
 - [ ] **Look at the real cost of the credits.** Compare what the AI provider charges for the
-      monthly credits with the price of Team, and for a credit pack with its price. Use a
-      workspace of ours with real content, for translating and for finding terms. Do it
+      monthly credits of each plan with its price, and for a credit pack with its price. Use
+      a workspace of ours with real content, for translating and for finding terms. Do it
       again after the first ten customers.
 - [ ] **Look at the phone app.** It has no price, and no button, link or sentence that leads
       to a purchase (Apple's App Store Review Guidelines, 3.1.1). Two tests check the
@@ -41,7 +41,7 @@ anybody opens them.
       the infrastructure repository. A merge to `main` applies there by itself, so leave it
       open until step 1.
 - [ ] **Prepare the texts.** On a branch, set `SitePaymentOpen` to `true`. Run
-      `go generate ./billing` in `bowrain/`, and commit the constant and the two
+      `go generate ./billing` in `bowrain/`, and commit the constant and the
       `plans.json` files. Open the pull request, and leave it open until step 4.
       Look at its preview: the pricing section and the docs page no longer have the
       sentence "Payment is not open yet".
@@ -56,9 +56,11 @@ anybody opens them.
         -webhook-url https://app.bowrain.cloud/api/webhooks/stripe -env prod
       ```
 
-      The command prints the two prices, the webhook secret and the commands that
-      store them. It also lists what to set by hand in the Stripe Dashboard. Do these
-      steps, and run it again: the second run changes nothing. Then close the shell.
+      The command creates a product and a price for each plan and for the credit pack. It
+      prints them, the webhook secret and the commands that store the two secrets. The server
+      finds the prices by itself. The command also lists what to set by hand in the Stripe
+      Dashboard. Do these steps, and run it again: the second run changes nothing. Then close
+      the shell.
 - [ ] **Run the command once more shortly before the day.** The webhook endpoint in Stripe
       has a list of events, and Bowrain can handle more of them after an update. The command
       adds the ones that are missing, and prints them. Examples are
@@ -95,7 +97,7 @@ Set it up once:
       ```
 
       An address that ends in `/sandbox` accepts only a test key. The command prints the
-      settings with the names `STRIPE_SANDBOX_…`.
+      settings with the names `STRIPE_SANDBOX_…`, and the commands that store the two secrets.
 - [ ] Store them, and deploy the server and the worker again.
 
 For each test:
@@ -112,8 +114,7 @@ AI provider. So only an administrator can start a test.
 
 ## 1. Give the server the live keys
 
-- [ ] Store `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_TEAM_PRICE_ID` and
-      `STRIPE_CREDIT_PRICE_ID` with the commands from above.
+- [ ] Store `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` with the commands from above.
 - [ ] Merge the pull request with `STRIPE_PUBLISHABLE_KEY` in the infrastructure repository,
       and wait until it is applied. The owner then pays inside the app.
 - [ ] Deploy the server and the worker again. A running task keeps the old values.
@@ -122,6 +123,7 @@ The keys alone sell nothing. Look at:
 
 - [ ] ctrl, **Platform**, **Payment**: the card shows **Closed**, without a line "Not
       ready" and without the mark **Stripe test mode**. The button **Open payment** is on.
+      When a plan has no price in Stripe, the line has its name: run `stripe-provision` again.
 - [ ] The app, **Settings**, **Billing** of any workspace: it still shows that payment is
       not open.
 - [ ] Stripe: the webhook endpoint is enabled.
@@ -144,22 +146,27 @@ Look at:
 
 ## 3. Pay once yourself
 
-Use a workspace of your own and a real card.
+Use a workspace of your own, without other members, and a real card.
 
-- [ ] Subscribe to Team, inside the app. The form shows the price of
+- [ ] Subscribe to Pro, inside the app. The form shows the price of
       the pricing page plus the VAT.
-- [ ] **Billing** shows Team, the card, the invoice and the monthly credits.
+- [ ] **Billing** shows Pro, the card, the invoice and the monthly credits.
+- [ ] Select **Change plan**, and then Team. You see the price of Team less the money for the
+      rest of the month on Pro. After you confirm, **Billing** shows Team, a whole new month
+      and the credits of Team.
+- [ ] Change back to Pro. **Billing** shows the day on which it starts. An invitation is
+      rejected. Press **Keep Team**.
 - [ ] Buy one credit pack. The credits are there after the payment.
-- [ ] The receipt has come by email, from Link.
+- [ ] The receipts have come by email, from Link.
 - [ ] In Stripe, each event of the webhook has the response 200.
 - [ ] Cancel the plan. **Billing** shows the last day of the plan. Press **Keep Team**, and
       cancel again.
 - [ ] The email about each purchase has come from Bowrain, with the last day for a
       withdrawal.
 - [ ] Under **Billing**, select **Withdraw from purchase** for the credit pack, and then
-      **Withdraw from contract** for the subscription. The dialog shows the price of the credits that you used, and Stripe
-      shows the rest of both payments as refunded. The workspace is read-only, and the two
-      confirmations have come by email.
+      **Withdraw from contract** for the subscription. The dialog shows the price of the
+      credits that you used. Stripe shows the rest of all three payments as refunded, the one
+      for Pro too. The workspace is read-only, and the two confirmations have come by email.
 
 When one of these fails, [close payment](#when-something-is-wrong) before you look for
 the cause.
@@ -216,3 +223,30 @@ nobody a shorter time.
 
 If payment stays closed, set the constant back to `false` in the same two places as in
 step 4.
+
+## Change a plan or a price
+
+The list `plans` in `bowrain/billing/plans.go` has every plan, from the lowest to the highest.
+The server sells a plan only when Stripe has a price for it, so Stripe comes before the deploy.
+
+1. On a branch, change the entry, or add one at its place in the order. Run
+   `go generate ./billing` in `bowrain/`.
+2. For a new plan, write its text on the two pricing pages:
+   `bowrain/web/landing/src/components/Plans.tsx` and
+   `bowrain/packages/app/src/routes/pricing.tsx`.
+3. Update [Billing and credits](../../bowrain/web/docs/docs/server/billing-and-credits.md).
+4. Run `stripe-provision` from the branch, with the key and the address of the sandbox, and
+   then with those of the live account. The two commands are above. When you changed the
+   amount of a plan or of the credit pack, add `-new-prices`. Without it, the command prints a
+   warning and the price stays.
+5. Merge the pull request soon after that. The running server sells for the new price within
+   10 minutes, and the pricing pages show it only after the deploy.
+
+Look at:
+
+- [ ] ctrl, **Platform**, **Payment**: the card has no line "Not ready".
+- [ ] **Billing** of a workspace in the sandbox shows the new plan or the new price.
+
+Present customers keep their price, also after `-new-prices`. The credits and the limits of a
+plan apply to them too: the limits with the deploy, and the credits with their next payment.
+Keep the entry of a plan as long as a workspace has it.

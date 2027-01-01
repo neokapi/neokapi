@@ -1784,6 +1784,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     billingGetPurchases: async () => [],
     billingWithdraw: async () => "done" as const,
     billingPreviewPlan: async (_ws, plan) => billing.planPreview(plan),
+    billingChangePlan: async () => ({ status: "done" as const }),
     billingCancelPlan: async () => ({ status: "done" as const }),
     billingKeepPlan: async () => ({ status: "done" as const }),
     billingPayInvoice: async () => ({ status: "done" as const }),

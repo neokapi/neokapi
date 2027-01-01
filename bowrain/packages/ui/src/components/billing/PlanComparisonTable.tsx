@@ -2,26 +2,25 @@ import type { BillingPlan } from "../../types/api";
 import { cn } from "@neokapi/ui-primitives";
 import { Check, X } from "lucide-react";
 
-/** A plan that a workspace can subscribe to. */
-type SoldPlan = Exclude<BillingPlan, "free">;
+/** A plan as a column of the table. */
+export interface ComparedPlan {
+  id: BillingPlan;
+  name: string;
+}
 
 export interface ComparisonFeature {
   label: string;
-  values: Record<SoldPlan, string | boolean>;
+  /** What each plan has of it, by the id of the plan. */
+  values: Record<BillingPlan, string | boolean>;
 }
 
 export interface PlanComparisonTableProps {
+  /** The columns, in their order. */
+  plans: ComparedPlan[];
   features: ComparisonFeature[];
-  recommendedPlan?: SoldPlan;
+  recommendedPlan?: BillingPlan;
   className?: string;
 }
-
-const planLabels: Record<SoldPlan, string> = {
-  team: "Team",
-  enterprise: "Enterprise",
-};
-
-const plans: SoldPlan[] = ["team", "enterprise"];
 
 function CellValue({ value }: { value: string | boolean }) {
   if (typeof value === "boolean") {
@@ -35,8 +34,9 @@ function CellValue({ value }: { value: string | boolean }) {
 }
 
 export function PlanComparisonTable({
+  plans,
   features,
-  recommendedPlan = "team",
+  recommendedPlan,
   className,
 }: PlanComparisonTableProps) {
   return (
@@ -44,19 +44,21 @@ export function PlanComparisonTable({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border">
-            <th className="py-3 pr-4 text-left font-medium text-muted-foreground">Feature</th>
-            {plans.map((p) => (
+            <th className="py-3 pr-2 text-left sm:pr-4 font-medium text-muted-foreground">
+              Feature
+            </th>
+            {plans.map(({ id, name }) => (
               <th
-                key={p}
+                key={id}
                 className={cn(
-                  "px-4 py-3 text-center font-semibold",
-                  p === recommendedPlan
+                  "px-1.5 py-3 text-center sm:px-4 font-semibold",
+                  id === recommendedPlan
                     ? "bg-primary/5 text-primary dark:bg-primary/10"
                     : "text-foreground",
                 )}
               >
-                {planLabels[p]}
-                {p === recommendedPlan && (
+                {name}
+                {id === recommendedPlan && (
                   <div className="mt-0.5 text-[10px] font-normal text-primary">Recommended</div>
                 )}
               </th>
@@ -66,16 +68,16 @@ export function PlanComparisonTable({
         <tbody>
           {features.map((f) => (
             <tr key={f.label} className="border-b border-border/50">
-              <td className="py-2.5 pr-4 text-foreground">{f.label}</td>
-              {plans.map((p) => (
+              <td className="py-2.5 pr-2 text-foreground sm:pr-4">{f.label}</td>
+              {plans.map(({ id }) => (
                 <td
-                  key={p}
+                  key={id}
                   className={cn(
-                    "px-4 py-2.5 text-center",
-                    p === recommendedPlan && "bg-primary/5 dark:bg-primary/10",
+                    "px-1.5 py-2.5 text-center sm:px-4",
+                    id === recommendedPlan && "bg-primary/5 dark:bg-primary/10",
                   )}
                 >
-                  <CellValue value={f.values[p]} />
+                  <CellValue value={f.values[id]} />
                 </td>
               ))}
             </tr>

@@ -122,6 +122,7 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
   }),
   push_in_progress: pushInProgress,
   workspace_read_only: readOnlyPhrase,
+  member_limit: memberLimitPhrase,
   credits_exhausted: creditsPhrase,
   insufficient_credits: creditsPhrase,
   elevation_required: () => ({
@@ -218,6 +219,42 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
         ),
       };
   }
+}
+
+/** Why nobody else can join a workspace, or why a plan is too small for it. */
+function memberLimitPhrase(obj: Record<string, unknown>): Phrase {
+  if (obj.joining === true) {
+    return {
+      title: t("Nobody else can join this workspace now"),
+      hint: t("Ask its owner about it."),
+    };
+  }
+  const plan = typeof obj.plan === "string" ? obj.plan : "";
+  const count = Number(obj.max_members);
+  const room = t("{plan} is for {count, plural, one {one person} other {up to # people}}", {
+    plan,
+    count,
+  });
+  if (obj.choosing === true) {
+    return {
+      title: room,
+      hint: t(
+        "This workspace has {count, plural, one {# member} other {# members}}. Remove members first.",
+        { count: Number(obj.members) },
+      ),
+    };
+  }
+  const day = typeof obj.from === "string" ? formatResetDay(obj.from) : undefined;
+  if (day) {
+    return {
+      title: room,
+      hint: t(
+        "This workspace changes to it on {day}. The owner can undo that under Settings, Billing.",
+        { day },
+      ),
+    };
+  }
+  return { title: room, hint: t("The owner can change the plan under Settings, Billing.") };
 }
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {

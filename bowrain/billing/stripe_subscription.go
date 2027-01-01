@@ -32,8 +32,11 @@ type StripeSubscription struct {
 	// TrialEnd is the end of the trial, and nil when there is none any more.
 	TrialEnd *time.Time
 	Created  time.Time
-	// ScheduleID is the subscription schedule, if somebody made one in Stripe.
+	// ScheduleID is the schedule of a change of the plan, or "". It stays for one more
+	// period after the change.
 	ScheduleID string
+	// PlannedPlan is the plan from the end of the paid period, or "" without a change.
+	PlannedPlan Plan
 	// LatestInvoiceID is the invoice of the last payment.
 	LatestInvoiceID string
 }
@@ -78,7 +81,7 @@ func (s StripeSubscription) GivesPlan() bool {
 func (s StripeSubscription) IsRecordedIn(sub *Subscription) bool {
 	want := recordOf(sub.WorkspaceID, s)
 	return want.StripeSubscriptionID == sub.StripeSubscriptionID && want.Plan == sub.Plan &&
-		want.Status == sub.Status &&
+		want.Status == sub.Status && want.PlannedPlan == sub.PlannedPlan &&
 		want.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) &&
 		sameTime(want.CancelAt, sub.CancelAt) && sameTime(want.TrialEndsAt, sub.TrialEndsAt)
 }
@@ -114,6 +117,9 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 	}
 	if sub.Schedule != nil {
 		s.ScheduleID = sub.Schedule.ID
+		if plan := Plan(sub.Schedule.Metadata[planKey]); plan.Known() && nextPhase(sub.Schedule) != nil {
+			s.PlannedPlan = plan
+		}
 	}
 	if sub.Items != nil && len(sub.Items.Data) > 0 {
 		item := sub.Items.Data[0]
@@ -138,6 +144,19 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 		s.CancelAt = &t
 	}
 	return s
+}
+
+// nextPhase returns the phase of a schedule that has not started, or nil.
+func nextPhase(schedule *stripe.SubscriptionSchedule) *stripe.SubscriptionSchedulePhase {
+	if schedule == nil || schedule.CurrentPhase == nil {
+		return nil
+	}
+	for _, phase := range schedule.Phases {
+		if phase.StartDate >= schedule.CurrentPhase.EndDate {
+			return phase
+		}
+	}
+	return nil
 }
 
 // Subscription returns the subscription with this id as Stripe has it now.

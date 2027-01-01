@@ -48,13 +48,14 @@ import {
   paymentFormFromServer,
   paymentFormToServer,
   paymentOutcomeFromServer,
+  planChangeToServer,
   planPreviewFromServer,
   type BillingAccount,
   type BillingInvoice,
-  type PaidPlan,
   type PaymentForm,
   type PaymentFormRequest,
   type PaymentOutcome,
+  type PlanId,
   type PlanPreview,
   type ServerBillingAccount,
   type ServerBillingInvoice,
@@ -600,13 +601,19 @@ export interface BowrainClient {
   billingAccount(workspace: string): Promise<BillingAccount>;
   /** The newest invoices of the workspace. */
   billingInvoices(workspace: string): Promise<BillingInvoice[]>;
-  /** What the first payment of a plan costs, for a workspace that pays for none. Nothing changes. */
-  previewPlan(workspace: string, plan: PaidPlan): Promise<PlanPreview>;
+  /** What a plan costs, for a workspace with another plan or with none. Nothing changes. */
+  previewPlan(workspace: string, plan: PlanId): Promise<PlanPreview>;
+  /**
+   * Moves a workspace with a paid plan to another one, as the owner confirmed it. A change
+   * that costs more by now fails with `preview_outdated`. `startNow` is the person's
+   * request for a start before the days for a withdrawal are over.
+   */
+  changePlan(workspace: string, confirmed: PlanPreview, startNow: boolean): Promise<PaymentOutcome>;
   /** Ends the plan at the end of the paid period. */
   cancelPlan(workspace: string): Promise<PaymentOutcome>;
-  /** Undoes a cancellation. */
+  /** Undoes a cancellation, a planned change, and a change that waits for its payment. */
   keepPlan(workspace: string): Promise<PaymentOutcome>;
-  /** Pays the open invoice with the workspace's card. */
+  /** Pays the open invoice, or the one of a waiting change, with the workspace's card. */
   payInvoice(workspace: string): Promise<PaymentOutcome>;
   /**
    * Opens a payment form. A bank that asks for a confirmation on a page of its
@@ -861,6 +868,8 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       );
     },
 
+    changePlan: (ws, confirmed, startNow) =>
+      billing(ws, "change", planChangeToServer(confirmed, startNow)),
     cancelPlan: (ws) => billing(ws, "cancel"),
     keepPlan: (ws) => billing(ws, "keep"),
     payInvoice: (ws) => billing(ws, "pay"),

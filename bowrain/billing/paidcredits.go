@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/stripe/stripe-go/v87"
@@ -21,8 +20,8 @@ type PaidCredits struct {
 	WorkspaceID    string
 	SubscriptionID string
 	Plan           Plan
-	// First is true for the first payment of the subscription, and AfterTrial when it
-	// follows a trial with a card.
+	// First is true for the first payment for a plan: of the subscription, or of a higher
+	// plan for it. AfterTrial is true when it follows a trial with a card.
 	First, AfterTrial bool
 	// PaidAt is the time of the payment.
 	PaidAt time.Time
@@ -46,7 +45,15 @@ func (c *StripeClient) PaidCredits(ctx context.Context, invoiceID string) (PaidC
 			return PaidCredits{}, err
 		}
 	}
-	return paidCreditsOf(inv)
+	return paidCreditsOf(inv, stripeSubscriptionOf(inv))
+}
+
+// stripeSubscriptionOf returns the subscription of an invoice, as far as the invoice has it.
+func stripeSubscriptionOf(inv *stripe.Invoice) StripeSubscription {
+	if inv.Parent == nil || inv.Parent.SubscriptionDetails == nil || inv.Parent.SubscriptionDetails.Subscription == nil {
+		return StripeSubscription{}
+	}
+	return stripeSubscription(inv.Parent.SubscriptionDetails.Subscription)
 }
 
 // allLines reads the lines of an invoice. Stripe returns only the first ones with the
@@ -65,13 +72,13 @@ func (c *StripeClient) allLines(ctx context.Context, invoiceID string) (*stripe.
 }
 
 // paidCreditsOf returns the credits of an invoice with all of its lines. It is an error
-// when some are missing, because the one for the period could be among them.
-func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
+// when some are missing, because the one for the period could be among them. sub is the
+// invoice's subscription, with its plan.
+func paidCreditsOf(inv *stripe.Invoice, sub StripeSubscription) (PaidCredits, error) {
 	if inv.Lines != nil && inv.Lines.HasMore {
 		return PaidCredits{}, fmt.Errorf("invoice %s has more lines than the ones that were read", inv.ID)
 	}
-	p := PaidCredits{InvoiceID: inv.ID, WorkspaceID: inv.Metadata["workspace_id"]}
-	var sub StripeSubscription
+	p := PaidCredits{InvoiceID: inv.ID, WorkspaceID: inv.Metadata["workspace_id"], SubscriptionID: sub.ID, Plan: sub.Plan}
 	var trialEnd int64
 	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
 		details := inv.Parent.SubscriptionDetails
@@ -79,16 +86,16 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 			p.WorkspaceID = details.Metadata["workspace_id"]
 		}
 		if details.Subscription != nil {
-			sub = stripeSubscription(details.Subscription)
 			trialEnd = details.Subscription.TrialEnd
 		}
 	}
-	p.SubscriptionID, p.Plan = sub.ID, sub.Plan
 	if inv.Status == stripe.InvoiceStatusPaid {
 		lines := creditsOfLines(inv.Lines, sub)
 		p.From, p.Until, p.Credits = lines.From, lines.Until, lines.Credits
 		p.AfterTrial = p.Credits > 0 && trialEnd > 0 && startsAfter(p.From, time.Unix(trialEnd, 0))
-		p.First = p.AfterTrial || (p.Credits > 0 && inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionCreate)
+		p.First = p.AfterTrial || (p.Credits > 0 &&
+			(inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionCreate ||
+				inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionUpdate))
 		if inv.StatusTransitions != nil && inv.StatusTransitions.PaidAt > 0 {
 			p.PaidAt = time.Unix(inv.StatusTransitions.PaidAt, 0).UTC()
 		}
@@ -112,10 +119,12 @@ const longestMonth = 32 * 24 * time.Hour
 // A line without an amount is for time that costs nothing, such as a trial, and gives
 // no credits. The total of the invoice does not matter: a discount can make it 0, and
 // the lines keep their amounts. A line for a part of a period is a change that somebody
-// made in Stripe, and the workspace has the credits of that period already.
+// made in Stripe, or the rest of a period whose plan was replaced, and the workspace has
+// the credits of that period already.
 func creditsOfLines(lines *stripe.InvoiceLineItemList, sub StripeSubscription) PaidCredits {
 	var p PaidCredits
-	if lines == nil || CreditsForPlan(sub.Plan) < 0 { // or the plan has no limit on credits
+	credits := CreditsForPlan(sub.Plan)
+	if lines == nil || credits <= 0 { // The plan has no limit on credits, or there is none.
 		return p
 	}
 	for _, line := range lines.Data {
@@ -133,7 +142,7 @@ func creditsOfLines(lines *stripe.InvoiceLineItemList, sub StripeSubscription) P
 			slog.Error("an invoice pays for more than one month, and it gives the credits of one",
 				"subscription", sub.ID, "from", start, "until", end)
 		}
-		p.From, p.Until, p.Credits = start, end, TeamMonthlyCredits
+		p.From, p.Until, p.Credits = start, end, credits
 	}
 	return p
 }
@@ -145,7 +154,7 @@ func creditsOfLines(lines *stripe.InvoiceLineItemList, sub StripeSubscription) P
 //
 // currentPlanCredits has the same rule in SQL.
 func (s *Subscription) paysByInvoice() bool {
-	return s != nil && slices.Contains(SelfServePlans, s.Plan) && s.StripeSubscriptionID != ""
+	return s != nil && s.Plan.Spec().SelfServe() && s.StripeSubscriptionID != ""
 }
 
 // CreditDates are the dates of the credits that a workspace gets with its plan.
@@ -278,7 +287,7 @@ func (s *PgBillingStore) GrantPaidCredits(ctx context.Context, paid PaidCredits)
 	if paid.First {
 		if err := recordPurchase(ctx, tx, Purchase{
 			WorkspaceID: paid.WorkspaceID, ID: paid.InvoiceID, Kind: PurchasePlan,
-			SubscriptionID: paid.SubscriptionID, BoughtAt: paid.PaidAt,
+			SubscriptionID: paid.SubscriptionID, BoughtAt: paid.PaidAt, Plan: paid.Plan,
 		}); err != nil {
 			return false, err
 		}

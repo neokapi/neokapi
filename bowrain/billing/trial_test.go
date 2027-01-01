@@ -100,6 +100,6 @@ func TestStartTrial_NotStarted(t *testing.T) {
 
 func TestNewTrial(t *testing.T) {
 	assert.Equal(t, Trial{Plan: PlanEnterprise, Days: 5}, NewTrial("enterprise", 5))
-	assert.Equal(t, Trial{Plan: PlanTeam, Days: 14}, NewTrial("pro", 0), "a setting that cannot be used")
+	assert.Equal(t, Trial{Plan: PlanTeam, Days: 14}, NewTrial("starter", 0), "a setting that cannot be used")
 	assert.Equal(t, Trial{Plan: PlanTeam, Days: 14}, NewTrial("free", 14), "a workspace on Free is read-only")
 }

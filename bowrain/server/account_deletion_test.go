@@ -305,10 +305,9 @@ func TestDeleteAccount_TheSignInStays(t *testing.T) {
 func TestDeleteAccount_WithASubscription(t *testing.T) {
 	account := stripetest.New()
 	t.Cleanup(account.Close)
-	account.AddPrice("price_team", "team", 2000)
+	addPrices(account)
 	s := newSignUps(t, func(cfg *Config) {
 		cfg.StripeSecretKey, cfg.StripeWebhookSecret = "sk_test_1", stripeTestSecret
-		cfg.StripeTeamPriceID = "price_team"
 		cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(account.URL)}
 	})
 	kari := s.person(t, "kari")

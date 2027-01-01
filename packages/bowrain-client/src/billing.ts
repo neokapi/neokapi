@@ -3,17 +3,40 @@
 // the payments from Stripe, which sells the plan and adds the VAT. This file maps
 // its responses. An amount is in the smallest unit of its currency, such as cents.
 
-/** A plan with a price that the owner subscribes to in the app. */
-export type PaidPlan = "team";
+/**
+ * The id of a plan. The server has the list of the plans with their names, prices and
+ * limits, so the app has no list of its own.
+ */
+export type PlanId = string;
 
-/** A plan of a workspace. `free` is the value of a workspace without a plan. */
-export type PlanId = "free" | PaidPlan | "enterprise";
+/** The plan of a workspace without one. */
+export const NO_PLAN: PlanId = "free";
 
 /** The payment at the end of the paid period. */
 export interface NextPayment {
   at: string;
   /** The total, with its VAT. */
   amount: number;
+}
+
+/** Another plan from the end of the paid period. */
+export interface ScheduledPlan {
+  plan: PlanId;
+  at: string;
+  /** The price per month, without VAT. */
+  amount: number;
+  currency: string;
+}
+
+/** Another plan that starts when its payment is complete. */
+export interface WaitingPlan {
+  plan: PlanId;
+  /** The amount to pay, with its VAT. */
+  due: number;
+  /** The card's bank waits for the buyer to confirm the payment. */
+  confirm: boolean;
+  /** The time after which the change is dropped. */
+  expiresAt: string;
 }
 
 /** The subscription a workspace pays for. */
@@ -34,6 +57,9 @@ export interface PaidSubscription {
    * buyer confirms it at the bank.
    */
   openInvoice?: { amount: number; confirm?: boolean };
+  scheduled?: ScheduledPlan;
+  /** Its payment is not in `openInvoice`. */
+  waiting?: WaitingPlan;
 }
 
 /** The card for the next payment. `brand` is the type of another payment method. */
@@ -62,6 +88,8 @@ export interface ServerBillingAccount {
     next_payment?: NextPayment | null;
     cancel_at?: string | null;
     open_invoice?: { amount: number; confirm?: boolean } | null;
+    scheduled?: ScheduledPlan | null;
+    waiting?: { plan: PlanId; due: number; confirm?: boolean; expires_at: string } | null;
   } | null;
   card?: { brand: string; last4?: string; exp_month?: number; exp_year?: number } | null;
 }
@@ -69,6 +97,7 @@ export interface ServerBillingAccount {
 export function billingAccountFromServer(body: ServerBillingAccount): BillingAccount {
   const sub = body.subscription;
   const card = body.card;
+  const waiting = sub?.waiting;
   return {
     subscription: sub
       ? {
@@ -80,6 +109,15 @@ export function billingAccountFromServer(body: ServerBillingAccount): BillingAcc
           nextPayment: sub.next_payment ?? undefined,
           cancelAt: sub.cancel_at ?? undefined,
           openInvoice: sub.open_invoice ?? undefined,
+          scheduled: sub.scheduled ?? undefined,
+          waiting: waiting
+            ? {
+                plan: waiting.plan,
+                due: waiting.due,
+                confirm: waiting.confirm ?? false,
+                expiresAt: waiting.expires_at,
+              }
+            : undefined,
         }
       : undefined,
     card: card
@@ -88,12 +126,21 @@ export function billingAccountFromServer(body: ServerBillingAccount): BillingAcc
   };
 }
 
-/** What the first payment of a plan costs, and what the plan gives. */
+/**
+ * What a plan costs the workspace, when it starts, and what it gives: the first plan, or
+ * another one in place of the present one.
+ */
 export interface PlanPreview {
-  plan: PaidPlan;
+  plan: PlanId;
+  /** The plan starts with the confirmation. Another one starts at `startsAt`. */
+  atOnce: boolean;
   startsAt: string;
-  /** The amount to pay today, without VAT. It is 0 for a trial. */
+  /** The amount to pay today. It is 0 in a trial, and for a plan that starts later. */
   dueNow: number;
+  /** `dueNow` has its VAT. For a first plan, the payment form adds it. */
+  vatIncluded: boolean;
+  /** The money for the rest of the month already paid. `dueNow` is less by it. */
+  credit: number;
   /** The price per month, without VAT. */
   amount: number;
   currency: string;
@@ -106,9 +153,12 @@ export interface PlanPreview {
 }
 
 export interface ServerPlanPreview {
-  plan: PaidPlan;
+  plan: PlanId;
+  at_once: boolean;
   starts_at: string;
   due_now: number;
+  vat_included: boolean;
+  credit: number;
   amount: number;
   currency: string;
   credits_now: number;
@@ -119,14 +169,26 @@ export interface ServerPlanPreview {
 export function planPreviewFromServer(body: ServerPlanPreview): PlanPreview {
   return {
     plan: body.plan,
+    atOnce: body.at_once,
     startsAt: body.starts_at,
     dueNow: body.due_now,
+    vatIncluded: body.vat_included,
+    credit: body.credit,
     amount: body.amount,
     currency: body.currency,
     creditsNow: body.credits_now,
     monthlyCredits: body.monthly_credits,
     trialEndsAt: body.trial_ends_at,
   };
+}
+
+/**
+ * The body that makes the change which the owner confirmed. The server makes none that
+ * costs more than the preview. `startNow` is the person's request for a start before the
+ * days for a withdrawal are over, which the server needs when something is due.
+ */
+export function planChangeToServer(confirmed: PlanPreview, startNow: boolean) {
+  return { plan: confirmed.plan, due_now: confirmed.dueNow, start_now: startNow };
 }
 
 /**
@@ -154,7 +216,7 @@ export function paymentOutcomeFromServer(body: ServerPaymentOutcome): PaymentOut
 export type PaymentFormRequest = PurchaseRequest | { kind: "card" };
 
 /** A payment form in which the owner buys something. */
-export type PurchaseRequest = { kind: "plan"; plan: PaidPlan } | { kind: "credit_pack" };
+export type PurchaseRequest = { kind: "plan"; plan: PlanId } | { kind: "credit_pack" };
 
 /** What makes Stripe's form match the page around it. Stripe sets what is absent. */
 export interface FormLook {
@@ -235,6 +297,8 @@ export interface Purchase {
   id: string;
   /** `trial` is a subscription before its first payment, and `plan` one with it. */
   kind: "trial" | "plan" | "credit_pack";
+  /** The plan that was bought. Absent for a credit pack. */
+  plan?: PlanId;
   boughtAt: string;
   /** The last day for a withdrawal, as the start of that day where the person is. */
   withdrawUntil: string;
@@ -251,6 +315,7 @@ export interface Purchase {
 export interface ServerPurchase {
   id: string;
   kind: Purchase["kind"];
+  plan?: PlanId;
   bought_at: string;
   withdraw_until: string;
   credits?: number;
@@ -264,6 +329,7 @@ export function purchaseFromServer(body: ServerPurchase): Purchase {
   return {
     id: body.id,
     kind: body.kind,
+    plan: body.plan || undefined,
     boughtAt: body.bought_at,
     // A date without a time is midnight in UTC, which is the day before in America.
     withdrawUntil: `${body.withdraw_until}T00:00:00`,
@@ -282,4 +348,6 @@ export type WithdrawalStatus = "done" | "received";
 export const BILLING_REFUSALS = {
   /** The card's bank declined the payment. The message is for the owner. */
   cardDeclined: "card_declined",
+  /** The plan costs more than the preview that the owner confirmed. */
+  previewOutdated: "preview_outdated",
 } as const;
