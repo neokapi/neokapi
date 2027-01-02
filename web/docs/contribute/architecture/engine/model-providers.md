@@ -44,9 +44,10 @@ multi-tenant quotas) belongs to a platform layer and stays out of the framework
 primitives.
 
 Providers also use different mechanisms for structured output. Some use a
-`response_format` JSON schema, some use tool-use with an input schema, some a
-`format: json` switch, and some a response-schema hint. One interface must hide
-these details and give tools a predictable contract.
+`response_format` or `output_config.format` JSON schema, some a `format: json`
+switch, and some a response-schema hint. They also accept different parts of
+JSON Schema, so a provider adapts the schema it is given to the rules of its API.
+One interface must hide these details and give tools a predictable contract.
 
 Machine translation has a different shape. An MT engine is a deterministic
 translation service with a minimal interface (source text, source locale,

@@ -15,6 +15,10 @@ import (
 )
 
 // LLMProvider defines the interface for LLM service providers.
+//
+// A call that fails after the model has answered may return a response beside the
+// error. It has the model and the tokens that the call used, and no content, so a
+// caller that counts usage counts the failed call too.
 type LLMProvider interface {
 	// Name returns the provider identifier (e.g., Anthropic, OpenAI).
 	Name() ProviderID
@@ -33,8 +37,8 @@ type LLMProvider interface {
 	// ChatStructured sends a chat message and constrains the response to match
 	// the given JSON schema. The response Content will be valid JSON conforming
 	// to the schema. This uses provider-specific mechanisms: OpenAI/Azure use
-	// response_format with json_schema, Anthropic uses tool use, Ollama uses
-	// the format field.
+	// response_format with json_schema, Anthropic uses output_config.format,
+	// Ollama uses the format field.
 	ChatStructured(ctx context.Context, messages []Message, schema JSONSchema) (*ChatResponse, error)
 
 	// Close releases provider resources.
@@ -730,7 +734,7 @@ func StructuredTranslate(
 
 	resp, err := chat(ctx, msgs, schema)
 	record(ctx, name, msgs, &schema, resp, err)
-	if err != nil {
+	if resp == nil {
 		return nil, err
 	}
 	out := &TranslateResponse{
@@ -739,12 +743,12 @@ func StructuredTranslate(
 		Usage:      resp.Usage,
 		Truncated:  resp.Truncated,
 	}
-	if resp.Truncated {
-		return out, nil
+	if err != nil || resp.Truncated {
+		return out, err
 	}
 	text, err := DecodeSingleTranslation(resp.Content)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return out, fmt.Errorf("%s: %w", name, err)
 	}
 	out.Translation = text
 	return out, nil
