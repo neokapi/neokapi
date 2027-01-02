@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 
@@ -41,6 +42,37 @@ func openTestPostgresTerms(t *testing.T) *pgterms.PostgresStore {
 		_ = db.Close()
 	})
 	return tb
+}
+
+// A concept has its terms in the order in which they were stored. PostgreSQL
+// moves a row that changes, and returns rows without an order as it finds them.
+func TestPostgresStore_AConceptKeepsTheOrderOfItsTerms(t *testing.T) {
+	tb := openTestPostgresTerms(t)
+	stored := []string{"berth", "mooring", "dock"}
+	c := termtypes.Concept{ID: "c-order-" + id.New()}
+	for _, text := range stored {
+		c.Terms = append(c.Terms, termtypes.Term{Text: text, Locale: "en", Status: model.TermApproved})
+	}
+	require.NoError(t, tb.AddConcept(t.Context(), c))
+
+	connStr := os.Getenv("BOWRAIN_TEST_POSTGRES_URL")
+	if connStr == "" {
+		connStr = "postgres://bowrain:bowrain@localhost:5432/bowrain_test?sslmode=disable"
+	}
+	db, err := storage.OpenPostgres(connStr)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.ExecContext(t.Context(), `UPDATE tb_terms SET note = 'moved' WHERE concept_id = $1 AND text = $2`, c.ID, stored[0])
+	require.NoError(t, err)
+
+	got, ok, err := tb.GetConcept(t.Context(), c.ID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	texts := make([]string, 0, len(got.Terms))
+	for _, term := range got.Terms {
+		texts = append(texts, term.Text)
+	}
+	assert.Equal(t, stored, texts)
 }
 
 func populatePgTB(t *testing.T, tb terms.Terminology) {
@@ -155,7 +187,7 @@ func TestPostgresTerms_IntegrationSearch(t *testing.T) {
 // Regression for #747: the empty-query "list all" path built
 // `SELECT DISTINCT c.id ... ORDER BY c.updated_at DESC`, which Postgres rejects
 // ("for SELECT DISTINCT, ORDER BY expressions must appear in select list"). The
-// query errored and Search returned (nil, total) — so the term explorer showed
+// query errored and Search returned (nil, total), so the term explorer showed
 // empty despite a non-zero count. List-all must return every concept, and the
 // trgm search path (which had the same DISTINCT+ORDER-BY issue) must return matches.
 func TestPostgresTerms_IntegrationSearchListAll(t *testing.T) {

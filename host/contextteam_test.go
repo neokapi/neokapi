@@ -195,6 +195,35 @@ func TestWideningToTheWorkspaceKeepsAnAxisNoProfileDerives(t *testing.T) {
 	}
 }
 
+// TestWideningToTheProjectNamesThePointThatStays: a rule at a brand, which no
+// profile derives, stays there when it is widened to the project. The refusal
+// names the brand and the widening that removes it.
+func TestWideningToTheProjectNamesThePointThatStays(t *testing.T) {
+	at := func(all bool, coordinates map[string]string) contextop.Record {
+		return contextop.Record{Scope: contextop.Scope{Level: contextop.LevelProject, AllProfiles: all, Coordinates: coordinates}}
+	}
+	tests := []struct {
+		name string
+		rule contextop.Record
+		want string
+	}{
+		{"at one brand", at(false, map[string]string{"brand": "acme"}),
+			"this rule applies only at brand acme, and --widen-to project keeps that: widen it with --widen-to brand instead"},
+		{"at a brand and a region, in every profile", at(true, map[string]string{"region": "emea", "brand": "acme"}),
+			"this rule applies only at brand acme and region emea, and --widen-to project keeps that: widen it with --widen-to brand or --widen-to region instead"},
+		{"across the project", at(false, nil), "this rule already applies across the project: it was settled under no profile"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := widenScope(tt.rule, WidenToProject)
+			assert.EqualError(t, err, tt.want)
+		})
+	}
+	widened, err := widenScope(tests[0].rule, "brand")
+	require.NoError(t, err)
+	assert.Empty(t, widened.Coordinates)
+}
+
 // TestKeepingAContestedCorrectionWaitsForAChoice: a person's correction that
 // reverses an established rule and the rule contest each other. Keeping the
 // correction is refused with the rule named, and choosing it drops the rule.

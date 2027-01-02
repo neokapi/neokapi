@@ -58,7 +58,7 @@ func WriteMerges(w io.Writer, m *venue.PushMerges) {
 	}
 }
 
-// filesOf names the files of the first units of total, each file once.
+// filesOf lists the files of the first units of total, each file once.
 func filesOf(units []venue.MergedUnit, total int) string {
 	var files []string
 	for _, u := range units {

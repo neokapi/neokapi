@@ -129,7 +129,7 @@ function Findings({
       {found.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {file.verdict === "did_not_run"
-            ? t("Nothing is checked here, because no voice is set for this document.")
+            ? t("Nothing is checked here, because no voice and no terms are set for this document.")
             : t("The checks found nothing.")}
         </p>
       ) : (

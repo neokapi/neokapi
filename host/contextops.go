@@ -37,6 +37,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1223,6 +1224,9 @@ func widenScope(target contextop.Record, to string) (contextop.Scope, error) {
 		}
 		narrowed := withoutProfileAxes(scope.Coordinates)
 		if scope.AllProfiles || (target.Basis.Profile == "" && len(narrowed) == len(scope.Coordinates)) {
+			if len(narrowed) > 0 {
+				return contextop.Scope{}, staysAtItsPoint(narrowed)
+			}
 			return contextop.Scope{}, errors.New("this rule already applies across the project: it was settled under no profile")
 		}
 		scope.AllProfiles = true
@@ -1240,6 +1244,19 @@ func widenScope(target contextop.Record, to string) (contextop.Scope, error) {
 	}
 	scope.Coordinates = widened
 	return scope, nil
+}
+
+// staysAtItsPoint is the refusal to widen a rule to the project when it holds
+// at a point that no profile derives, such as one brand. It names the point and
+// the widening past each axis.
+func staysAtItsPoint(coordinates map[string]string) error {
+	var point, past []string
+	for _, axis := range slices.Sorted(maps.Keys(coordinates)) {
+		point = append(point, axis+" "+coordinates[axis])
+		past = append(past, "--widen-to "+axis)
+	}
+	return fmt.Errorf("this rule applies only at %s, and --widen-to %s keeps that: widen it with %s instead",
+		strings.Join(point, " and "), WidenToProject, strings.Join(past, " or "))
 }
 
 // withoutProfileAxes drops the axes a profile derives (product and channel)
