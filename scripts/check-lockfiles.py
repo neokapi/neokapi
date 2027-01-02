@@ -205,10 +205,16 @@ def self_test():
         os.remove(os.path.join(root, ".npmrc"))
         if not any("names no registry" in p for p in check(root, [])):
             failures.append("a repository .npmrc without a registry: not reported")
-    hint = regenerate_hint(["pnpm-lock.yaml", "harness/pnpm-lock.yaml"])
+        # A project with overrides of its own.
+        with open(os.path.join(root, "sub", "pnpm-workspace.yaml"), "w") as f:
+            f.write("overrides:\n  left-pad: 1.3.0\n")
+        if "--ignore-workspace" in regenerate_command(os.path.join(root, "sub", "pnpm-lock.yaml")):
+            failures.append("the command for a project with overrides leaves them out")
+    # The folder "project" does not exist, so the test does not depend on a real one.
+    hint = regenerate_hint(["pnpm-lock.yaml", "project/pnpm-lock.yaml"])
     if "  for i in 1 2; do NPM_CONFIG_USERCONFIG=/dev/null vp install --lockfile-only; done\n" not in hint:
         failures.append("the hint for the root lockfile names the wrong command")
-    if ("(cd harness && for i in 1 2; do NPM_CONFIG_USERCONFIG=/dev/null vp install --lockfile-only"
+    if ("(cd project && for i in 1 2; do NPM_CONFIG_USERCONFIG=/dev/null vp install --lockfile-only"
             " -- --ignore-workspace --config.strict-dep-builds=false; done)") not in hint:
         failures.append("the hint for a project lockfile names the wrong command")
     for f in failures:
