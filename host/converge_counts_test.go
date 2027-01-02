@@ -11,34 +11,28 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// A unit the gate holds waits for review whatever produced it: a locale whose
-// every held unit came from the content memory reports them, as a drafted
-// locale does. A locale that ships holds nothing.
-func TestHeldDraftsCountsRecycledUnits(t *testing.T) {
+// A unit the gate holds waits for review whatever produced it. A locale that
+// ships holds nothing, and one that no pass has worked on is not counted.
+func TestHeldDraftsCountsTheUnitsThatWait(t *testing.T) {
 	cov := []LocaleCoverage{
-		{Locale: "nb", Total: 10, Shippable: false},
-		{Locale: "de", Total: 8, Shippable: false},
-		{Locale: "fr", Total: 5, Shippable: true},
+		{Locale: "nb", Collection: "app", Total: 10, AtLeast: map[string]int{"translated": 10}},
+		{Locale: "nb", Collection: "docs", Total: 4, AtLeast: map[string]int{"translated": 3}, Shippable: true},
+		{Locale: "de", Total: 8, AtLeast: map[string]int{"translated": 8}},
+		{Locale: "fr", Total: 5, AtLeast: map[string]int{"translated": 5}, Shippable: true},
 	}
-	production := map[string]convergence.PassProduction{
-		"nb": {Done: 10, ViaMemory: 10},
-		"de": {Done: 8, ViaMemory: 3, ViaAI: 4, ViaDraft: 1},
-		"fr": {Done: 5, ViaAI: 5},
-	}
-	assert.Equal(t, map[string]int{"nb": 10, "de": 8}, heldDrafts(cov, production))
+	production := map[string]convergence.PassProduction{"nb": {Done: 14}, "fr": {Done: 5}}
+	assert.Equal(t, map[string]int{"nb": 13}, heldDrafts(cov, production))
 }
 
-// A translation that a person approved is recycled in each run and does not wait
-// for review. A locale with nothing else has no drafts to count.
+// A translation that a person approved does not wait for review, and a locale
+// with nothing else has nothing to count. One of an earlier original waits: with
+// a new translation it is among the translated units, and without one it is not.
 func TestHeldDraftsLeavesOutApprovedUnits(t *testing.T) {
 	cov := []LocaleCoverage{
-		{Locale: "nb", Total: 10, Shippable: false},
-		{Locale: "de", Total: 8, Shippable: false},
+		{Locale: "nb", Total: 10, AtLeast: map[string]int{"translated": 9, "established": 7}, Stale: 3, StaleAwaitingDraft: 1, StaleAwaitingReview: 2, StaleRedrafted: 1},
+		{Locale: "de", Total: 8, AtLeast: map[string]int{"translated": 8, "established": 8}},
 	}
-	production := map[string]convergence.PassProduction{
-		"nb": {Done: 10, ViaMemory: 9, ViaAI: 1, Approved: 7},
-		"de": {Done: 8, ViaMemory: 8, Approved: 8},
-	}
+	production := map[string]convergence.PassProduction{"nb": {Done: 10}, "de": {Done: 8}}
 	assert.Equal(t, map[string]int{"nb": 3}, heldDrafts(cov, production))
 }
 

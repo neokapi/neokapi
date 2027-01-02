@@ -961,7 +961,6 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 					break
 				}
 				worker.flowReviewFeedback = fb
-				tap.decisions = fb
 				if opts.redraft != nil {
 					worker.flowRedraft = opts.redraft.unitKey(projectDir)
 				}
@@ -1537,21 +1536,25 @@ func withheldLocales(cov []LocaleCoverage) map[string]bool {
 	return withheld
 }
 
-// heldDrafts counts, per locale, the units a run that owns delivery holds for
-// review: in each withheld locale, the units its last pass produced (drafted
-// with a provider, taken from a stored draft, or recycled from the content
-// memory), at most the locale's unit count. A recycled unit the gate holds
-// waits for review as a drafted one does, unless a person approved that
-// translation in its file already. A withheld locale gets no files, so
-// these units are written nowhere in the project, and the write tally counts
-// none of them.
+// heldDrafts counts, per withheld locale that a pass of the run has worked on,
+// the translations that wait for a person, as the Review list has them: each
+// translation without a decision, and each one that somebody wrote for an
+// earlier original. What made a translation makes no difference, so the count
+// is the same for a draft in the workspace home and for a translation beside
+// its original in a string catalog. A withheld locale gets no files, so the
+// write tally counts none of these units.
 func heldDrafts(cov []LocaleCoverage, production map[string]convergence.PassProduction) map[string]int {
-	units := localeUnits(cov)
+	withheld := withheldLocales(cov)
 	held := map[string]int{}
-	for locale := range withheldLocales(cov) {
-		p := production[locale]
-		if n := min(p.ViaAI+p.ViaDraft+p.ViaMemory, units[locale]) - p.Approved; n > 0 {
-			held[locale] = n
+	for _, c := range cov {
+		if _, worked := production[c.Locale]; !worked || !withheld[c.Locale] {
+			continue
+		}
+		undecided := c.AtLeast[string(model.TargetStatusTranslated)] - c.AtLeast[string(model.TargetStatusEstablished)]
+		// A unit with a new translation is among the undecided ones already.
+		outdated := c.StaleAwaitingReview - c.StaleRedrafted
+		if n := undecided + outdated; n > 0 {
+			held[c.Locale] += n
 		}
 	}
 	return held

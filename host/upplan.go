@@ -1273,10 +1273,14 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// A run takes the translation that needs a new one from the text, and
 			// does not reuse a stored copy of it (App.owedHook).
 			var replaced []model.Run
-			if produced && samePath(u.SourcePath, u.TargetPath) && recorded.owed(b) {
-				replaced = b.TargetRuns(target)
+			if produced && samePath(u.SourcePath, u.TargetPath) {
+				if was, ok := over.InFile[b]; ok {
+					replaced = was.Runs
+				} else if recorded.owed(b) {
+					replaced = b.TargetRuns(target)
+				}
 			}
-			reused, older, wording, rerr := reuse.reuses(ctx, u, b, replaced)
+			reused, older, wording, rerr := reuse.reuses(ctx, u, b, feedback, replaced)
 			if rerr != nil {
 				return UpPlanOutput{}, rerr
 			}
@@ -1286,9 +1290,14 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 					olderDrafted.add(b)
 				}
 			}
-			if reused && inFile && !over.Withheld[b] && kind.unanswered > 0 && wording == blockstore.TranslationStamp(b.TargetRuns(target)) {
+			// made is true for a block with a translation of its present original:
+			// an unanswered one, or a new one beside a decision on an earlier
+			// original.
+			made := kind.unanswered > 0 || kind.stale > 0 && recorded.translatedAgain(b)
+			if reused && inFile && !over.Withheld[b] && made && wording == blockstore.TranslationStamp(b.TargetRuns(target)) {
 				// The run serves the draft that the file has already.
-				s.Unanswered--
+				s.Unanswered -= kind.unanswered
+				s.Stale -= kind.stale
 				s.InFiles++
 				if older {
 					s.inFilesOlder++
@@ -1299,8 +1308,8 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 				s.Drafts++
 				// A gated run keeps its drafts in the workspace home, where a
 				// person reviews them (keepDrafts), so a draft it does not keep yet
-				// is work. An unanswered unit has one there already.
-				if kind.unanswered > 0 {
+				// is work. One that is made already is there.
+				if made {
 					s.storedReady.add(kind)
 					if older {
 						s.olderReady.add(kind)
@@ -1418,9 +1427,9 @@ func (s UpPlanScope) work() unitKinds {
 
 // waitsForPerson reports whether a scope stays withheld after the next run,
 // whatever the run translates, because only a person can clear what withholds
-// it: a review the ship gate requires, a new draft of a decided text, a text
-// whose drafts were all rejected, or a failing check on a translation that the
-// run keeps. s is the scope's planned work.
+// it. That is a review the ship gate requires, a new draft of a decided text, a
+// text whose drafts were all rejected, or a failing check on a translation that
+// the run keeps. s is the scope's planned work.
 //
 // It is false where the run could still clear the scope, so a unit that a run
 // may deliver is counted as work.
