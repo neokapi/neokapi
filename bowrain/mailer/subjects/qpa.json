@@ -11,15 +11,14 @@
   "payment-due": "Ỵọụṛ ḷạṣṭ p̣ạỵṃẹṇṭ ḍịḍ ṇọṭ g̣ọ ṭḥṛọụg̣ḥ ({{.WorkspaceName}})",
   "project-claim": "Ỵọụṛ p̣ṛọj̣ẹçṭ ọṇ Bowrain ịṣ ṛẹạḍỵ",
   "purchase-credit-pack": "Ỵọụ ḅọụg̣ḥṭ ẠỊ çṛẹḍịṭṣ ({{.WorkspaceName}})",
-  "purchase-plan": "Ỵọụṛ Ṭẹạṃ ṣụḅṣçṛịp̣ṭịọṇ ḥạṣ ṣṭạṛṭẹḍ ({{.WorkspaceName}})",
-  "purchase-seats": "Ỵọụ ạḍḍẹḍ ṣẹạṭṣ ({{.WorkspaceName}})",
-  "purchase-trial": "Ỵọụṛ Ṭẹạṃ ṭṛịạḷ ḥạṣ ṣṭạṛṭẹḍ ({{.WorkspaceName}})",
+  "purchase-plan": "Ỵọụṛ {{.Plan}} ṣụḅṣçṛịp̣ṭịọṇ ḥạṣ ṣṭạṛṭẹḍ ({{.WorkspaceName}})",
+  "purchase-trial": "Ỵọụṛ {{.Plan}} ṭṛịạḷ ḥạṣ ṣṭạṛṭẹḍ ({{.WorkspaceName}})",
   "review-request": "Ẉạịṭịṇg̣ f̣ọṛ ỵọụṛ ṛẹṿịẹẉ: {{.ChangeSetName}} ({{.WorkspaceName}})",
+  "subscription-running": "Ỵọụṛ {{.Plan}} ṣụḅṣçṛịp̣ṭịọṇ ịṣ ṛụṇṇịṇg̣ ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",
   "trial-ending": "Ỵọụṛ ṭṛịạḷ ẹṇḍṣ ọṇ {{.EndDate}} ({{.WorkspaceName}})",
   "welcome": "Ẉẹḷçọṃẹ ṭọ Bowrain ({{.WorkspaceName}})",
   "withdrawal-credit-pack": "Ẉẹ ṛẹçẹịṿẹḍ ỵọụṛ ẉịṭḥḍṛạẉạḷ ({{.WorkspaceName}})",
   "withdrawal-plan": "Ẉẹ ṛẹçẹịṿẹḍ ỵọụṛ ẉịṭḥḍṛạẉạḷ ({{.WorkspaceName}})",
-  "withdrawal-seats": "Ẉẹ ṛẹçẹịṿẹḍ ỵọụṛ ẉịṭḥḍṛạẉạḷ ({{.WorkspaceName}})",
   "withdrawal-trial": "Ẉẹ ṛẹçẹịṿẹḍ ỵọụṛ ẉịṭḥḍṛạẉạḷ ({{.WorkspaceName}})"
 }

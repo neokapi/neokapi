@@ -16,7 +16,7 @@
       "contextWindow": 1000000,
       "status": "active",
       "introduced": "2027-01-01",
-      "note": "1M context is standard, with no long-context surcharge. Anthropic requires 30-day data retention for this model, except for eligible organizations."
+      "note": "1Ṃ çọṇṭẹx̣ṭ ịṣ ṣṭạṇḍạṛḍ, ẉịṭḥ ṇọ ḷọṇg̣-çọṇṭẹx̣ṭ ṣụṛçḥạṛg̣ẹ. Ạṇṭḥṛọp̣ịç ṛẹq̣ụịṛẹṣ 30-ḍạỵ ḍạṭạ ṛẹṭẹṇṭịọṇ f̣ọṛ ṭḥịṣ ṃọḍẹḷ, ẹx̣çẹp̣ṭ f̣ọṛ ẹḷịg̣ịḅḷẹ ọṛg̣ạṇịẓạṭịọṇṣ."
     },
     {
       "id": "claude-sonnet-5-6",
@@ -124,7 +124,7 @@
       "contextWindow": 1000000,
       "status": "active",
       "introduced": "2027-01-01",
-      "note": "Anthropic requires 30-day data retention for this model, except for eligible organizations."
+      "note": "Ạṇṭḥṛọp̣ịç ṛẹq̣ụịṛẹṣ 30-ḍạỵ ḍạṭạ ṛẹṭẹṇṭịọṇ f̣ọṛ ṭḥịṣ ṃọḍẹḷ, ẹx̣çẹp̣ṭ f̣ọṛ ẹḷịg̣ịḅḷẹ ọṛg̣ạṇịẓạṭịọṇṣ."
     },
     {
       "id": "claude-fable-5",
@@ -174,7 +174,7 @@
       "status": "superseded",
       "introduced": "2026-07-14",
       "supersededBy": "claude-opus-5-6",
-      "note": "Fallback ceilings for any Claude Opus 4 id without a more specific entry. Anthropic retires claude-opus-4-5 on 2027-01-22."
+      "note": "F̣ạḷḷḅạçḳ çẹịḷịṇg̣ṣ f̣ọṛ ạṇỵ Çḷạụḍẹ Ọp̣ụṣ 4 ịḍ ẉịṭḥọụṭ ạ ṃọṛẹ ṣp̣ẹçịf̣ịç ẹṇṭṛỵ. Ạṇṭḥṛọp̣ịç ṛẹṭịṛẹṣ çḷạụḍẹ-ọp̣ụṣ-4-5 ọṇ 2027-01-22."
     },
     {
       "id": "gpt-6.1-terra",
@@ -201,7 +201,7 @@
       "contextWindow": 1050000,
       "status": "active",
       "introduced": "2027-01-01",
-      "note": "Prompts over 272k input tokens are billed at a higher tier."
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 272ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
     },
     {
       "id": "gpt-6.1-sol",
@@ -226,7 +226,7 @@
       "contextWindow": 1050000,
       "status": "active",
       "introduced": "2027-01-01",
-      "note": "Prompts over 272k input tokens are billed at a higher tier."
+      "note": "P̣ṛọṃp̣ṭṣ ọṿẹṛ 272ḳ ịṇp̣ụṭ ṭọḳẹṇṣ ạṛẹ ḅịḷḷẹḍ ạṭ ạ ḥịg̣ḥẹṛ ṭịẹṛ."
     },
     {
       "id": "gpt-6-astra",
@@ -287,7 +287,7 @@
       "status": "superseded",
       "introduced": "2026-07-14",
       "supersededBy": "gpt-6.2-sol",
-      "note": "Fallback ceilings for any GPT-5.x id without a more specific entry. OpenAI shut down gpt-5 itself on 2026-12-11, and Azure retires it on 2027-02-09."
+      "note": "F̣ạḷḷḅạçḳ çẹịḷịṇg̣ṣ f̣ọṛ ạṇỵ ĢP̣Ṭ-5.x̣ ịḍ ẉịṭḥọụṭ ạ ṃọṛẹ ṣp̣ẹçịf̣ịç ẹṇṭṛỵ. Ọp̣ẹṇẠỊ ṣḥụṭ ḍọẉṇ g̣p̣ṭ-5 ịṭṣẹḷf̣ ọṇ 2026-12-11, ạṇḍ Ạẓụṛẹ ṛẹṭịṛẹṣ ịṭ ọṇ 2027-02-09."
     },
     {
       "id": "gpt-4.1",
@@ -301,7 +301,7 @@
       "introduced": "2026-07-14",
       "supersededBy": "gpt-6-luna",
       "retirementDate": "2027-01-14",
-      "note": "The retirement date is OpenAI's. Azure retires gpt-4.1 on 2027-04-14."
+      "note": "Ṭḥẹ ṛẹṭịṛẹṃẹṇṭ ḍạṭẹ ịṣ Ọp̣ẹṇẠỊ'ṣ. Ạẓụṛẹ ṛẹṭịṛẹṣ g̣p̣ṭ-4.1 ọṇ 2027-04-14."
     },
     {
       "id": "gpt-4o",
@@ -318,7 +318,7 @@
       "introduced": "2026-04-03",
       "supersededBy": "gpt-6-luna",
       "retirementDate": "2027-01-14",
-      "note": "Ṣụp̣ẹṛṣẹḍẹḍ ọṇ ṭḥẹ Ọp̣ẹṇẠỊ ẠP̣Ị, ḅụṭ ṣṭịḷḷ ṭḥẹ Ạẓụṛẹ Ọp̣ẹṇẠỊ ḍẹf̣ạụḷṭ, ḅẹçạụṣẹ Ạẓụṛẹ ḍẹp̣ḷọỵṃẹṇṭṣ ḷạg̣ ṭḥẹ p̣ụḅḷịç ẠP̣Ị ạṇḍ ṭḥẹ ḍẹf̣ạụḷṭ ịṣ ḍẹḷịḅẹṛạṭẹḷỵ çọṇṣẹṛṿạṭịṿẹ. Ṭḥẹ ṛẹṭịṛẹṃẹṇṭ ḍạṭẹ ịṣ Ọp̣ẹṇẠỊ'ṣ; Ạẓụṛẹ ṣẹṭṣ ịṭṣ ọẉṇ."
+      "note": "Ṣụp̣ẹṛṣẹḍẹḍ ọṇ ṭḥẹ Ọp̣ẹṇẠỊ ẠP̣Ị, ạṇḍ ṣṭịḷḷ ṭḥẹ Ạẓụṛẹ Ọp̣ẹṇẠỊ ḍẹf̣ạụḷṭ. Ṭḥẹ ṛẹṭịṛẹṃẹṇṭ ḍạṭẹ ịṣ Ọp̣ẹṇẠỊ'ṣ. Ạẓụṛẹ ṛẹṭịṛẹṣ ṿẹṛṣịọṇ 2024-05-13 ọṇ 2027-01-14, ạṇḍ ṿẹṛṣịọṇṣ 2024-08-06 ạṇḍ 2024-11-20 ọṇ 2027-04-14."
     },
     {
       "id": "gemini-helium",
@@ -378,7 +378,7 @@
       "status": "superseded",
       "introduced": "2026-07-14",
       "supersededBy": "gemini-3.6-flash",
-      "note": "Ģọọg̣ḷẹ ṣẹṛṿẹṣ ṭḥịṣ ịḍ ḅỵ ṛọụṭịṇg̣ ịṭ ṭọ g̣ẹṃịṇị-3.6-f̣ḷạṣḥ."
+      "note": "Ģọọg̣ḷẹ ḥạṣ ḍẹp̣ṛẹçạṭẹḍ ṭḥịṣ ịḍ ạṇḍ ṛọụṭẹṣ ịṭṣ ṛẹq̣ụẹṣṭṣ ṭọ g̣ẹṃịṇị-3.6-f̣ḷạṣḥ. Ṭḥẹ ẹṇḍp̣ọịṇṭ ṣṭạỵṣ ạçṭịṿẹ."
     },
     {
       "id": "gemini-3.5-flash-lite",
@@ -415,7 +415,7 @@
       "introduced": "2026-07-14",
       "supersededBy": "gemini-3.5-flash-lite",
       "retirementDate": "2027-05-07",
-      "note": "The retirement date is the earliest date that Google gives."
+      "note": "Ṭḥẹ ṛẹṭịṛẹṃẹṇṭ ḍạṭẹ ịṣ ṭḥẹ ẹạṛḷịẹṣṭ ḍạṭẹ ṭḥạṭ Ģọọg̣ḷẹ g̣ịṿẹṣ."
     },
     {
       "id": "gemini-3-flash",

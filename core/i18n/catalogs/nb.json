@@ -2909,6 +2909,12 @@
     }
   },
   "models": {
+    "claude-fable-5-2": {
+      "note": "Anthropic requires 30-day data retention for this model, except for eligible organizations."
+    },
+    "claude-opus-4": {
+      "note": "Fallback ceilings for any Claude Opus 4 id without a more specific entry. Anthropic retires claude-opus-4-5 on 2027-01-22."
+    },
     "claude-opus-4-8": {
       "note": "Et kontekstvindu på 1 million er standard, uten pristillegg for lang kontekst."
     },
@@ -2918,11 +2924,17 @@
     "claude-opus-5-5": {
       "note": "En kontekst på 1 million er standard, uten pristillegg for lang kontekst."
     },
+    "claude-opus-5-6": {
+      "note": "1M context is standard, with no long-context surcharge. Anthropic requires 30-day data retention for this model, except for eligible organizations."
+    },
     "claude-sonnet-4": {
       "note": "Tilgjengelig i produksjon via Bedrock-inferensprofilen eu.anthropic.claude-sonnet-4-6."
     },
     "gemini-3": {
       "note": "Reservegrenser for Gemini 3.x-ID-er uten en mer spesifikk oppføring."
+    },
+    "gemini-3.1-flash-lite": {
+      "note": "The retirement date is the earliest date that Google gives."
     },
     "gemini-3.1-pro": {
       "note": "Ledetekster med over 200 000 inndatatokener faktureres etter en høyere sats."
@@ -2930,8 +2942,14 @@
     "gemini-3.5-flash": {
       "note": "Google håndterer denne ID-en ved å rute den til gemini-3.6-flash."
     },
+    "gpt-4.1": {
+      "note": "The retirement date is OpenAI's. Azure retires gpt-4.1 on 2027-04-14."
+    },
     "gpt-4o": {
       "note": "Er erstattet i OpenAI API-et, men er fortsatt standardvalget for Azure OpenAI. Azure-distribusjoner ligger etter det offentlige API-et, og standardvalget er bevisst konservativt. Utfasedatoen er OpenAIs; Azure fastsetter sin egen."
+    },
+    "gpt-5": {
+      "note": "Fallback ceilings for any GPT-5.x id without a more specific entry. OpenAI shut down gpt-5 itself on 2026-12-11, and Azure retires it on 2027-02-09."
     },
     "gpt-5.6": {
       "note": "Samsvarer med gpt-5.6-sol og gpt-5.6-luna; gpt-5.6-terra har en egen oppføring."
@@ -2942,11 +2960,14 @@
     "gpt-6.1-terra": {
       "note": "Prompter med over 272 000 inndatatokener faktureres etter et høyere pristrinn."
     },
+    "gpt-6.2-sol": {
+      "note": "Prompts over 272k input tokens are billed at a higher tier."
+    },
+    "gpt-6.3-astra": {
+      "note": "Prompts over 272k input tokens are billed at a higher tier."
+    },
     "llama3.2": {
       "note": "Kjører lokalt via Ollama. Maksgrensene avhenger av den nedlastede kvantiseringen, så ingen grenser er fastsatt her."
-    },
-    "o3": {
-      "note": "Resonneringsmodell, beholdt for kallere som angir den eksplisitt."
     }
   }
 }
