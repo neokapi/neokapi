@@ -165,7 +165,7 @@ Translate page. Give both the same provider.
 | --- | --- | --- |
 | `BOWRAIN_PLATFORM_PROVIDER` | _(empty)_ | Both. `openai`, `anthropic`, `gemini`, `azureopenai`, `bedrock`, `ollama`, or `demo` for sample output without a key |
 | `BOWRAIN_PLATFORM_API_KEY` | _(empty)_ | Both. The provider's key. A variable of the provider's own, such as `OPENAI_API_KEY`, also works. Bedrock uses your AWS account |
-| `BOWRAIN_PLATFORM_MODEL` | _(empty)_ | Both. The model |
+| `BOWRAIN_PLATFORM_MODEL` | _(empty)_ | Both. The model. Without one, the server uses the default model of the provider, which a new version of Bowrain can change. For Azure OpenAI, set the name of your own deployment |
 | `BOWRAIN_PLATFORM_BASE_URL` | _(empty)_ | Both. The provider's address, for Azure OpenAI or your own Ollama |
 | `BOWRAIN_TRANSLATION_CONCURRENCY` | `16` | Worker. How many drafting jobs it runs at once |
 | `BOWRAIN_EXTRACTION_CONCURRENCY` | `4` | Worker. How many files it reads at once |

@@ -15,11 +15,6 @@ import (
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
-// platformJobModel is the model a platform translation job requests when the
-// project names none. The platform provider's own default model wins over it
-// whenever ctrl sets one (jobs.PlatformProviderConfig.Build).
-const platformJobModel = "gpt-4o-mini"
-
 // workspaceProviderConfig returns the AI provider config a workspace has saved
 // for its own key, when it has one. A workspace may save several; the one in
 // use is the most recently updated (bstore.ProviderConfigStore.Latest), so
@@ -70,14 +65,11 @@ func (s *Server) draftProvider(ctx context.Context, workspaceID, platformModel s
 }
 
 // translationJobProvider is draftProvider for the translation jobs automation
-// and convergence create for a project. On the platform they use the project's
-// ai_model property, or platformJobModel.
+// and convergence create for a project. On the platform they request the
+// project's ai_model property, or no model: the worker then uses the platform's
+// (jobs.PlatformProviderConfig.ModelFor).
 func (s *Server) translationJobProvider(ctx context.Context, proj *store.Project) (providerConfigID, model string) {
-	model = platformJobModel
-	if proj.Properties != nil && proj.Properties["ai_model"] != "" {
-		model = proj.Properties["ai_model"]
-	}
-	return s.draftProvider(ctx, proj.WorkspaceID, model)
+	return s.draftProvider(ctx, proj.WorkspaceID, proj.Properties["ai_model"])
 }
 
 // projectAIMetered reports whether the AI jobs a project starts (drafting and
@@ -122,10 +114,7 @@ func (s *Server) draftedByMessage(ctx context.Context, proj *store.Project) stri
 		_, model = s.translationJobProvider(ctx, proj)
 		if s.PlatformConfig != nil {
 			if p := s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID); p.Provider != "" {
-				provider = p.Provider
-				if p.Model != "" {
-					model = p.Model
-				}
+				provider, model = p.Provider, p.ModelFor(model)
 			}
 		}
 	}
