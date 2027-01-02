@@ -74,6 +74,23 @@ func TestCreateWorkspaceProjectRefusesAMalformedID(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code, "%v", resp)
 }
 
+// A project needs a source language. A request without one is answered with the
+// name of the field, and creates nothing.
+func TestCreateWorkspaceProjectNeedsASourceLanguage(t *testing.T) {
+	srv, token := newTestServer(t)
+	e := srv.GetEcho()
+
+	code, resp := postJSON(t, e, token, "/api/v1/test/projects", `{"name":"Clone"}`)
+	assert.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	assert.Equal(t, "default_source_language is required", resp["error"])
+
+	projects, err := srv.ContentStore.ListProjects(t.Context())
+	require.NoError(t, err)
+	for _, p := range projects {
+		assert.NotEqual(t, "Clone", p.Name)
+	}
+}
+
 // An id already held by a project outside the caller's workspace is not
 // theirs to connect to.
 func TestCreateWorkspaceProjectRefusesAnIDHeldElsewhere(t *testing.T) {

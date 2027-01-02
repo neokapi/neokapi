@@ -1270,7 +1270,7 @@ export function FlowEditor({
             }
           }}
         >
-          <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
+          <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
             <DialogHeader className="px-4 pb-2 pt-4">
               <DialogTitle className="text-sm">{t("Add")}</DialogTitle>
             </DialogHeader>

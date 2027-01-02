@@ -660,6 +660,9 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 			return c.JSON(http.StatusOK, existing)
 		}
 	}
+	if req.DefaultSourceLanguage == "" {
+		return apiErr(c, http.StatusBadRequest, "default_source_language is required")
+	}
 
 	p := &store.Project{
 		ID:                    req.ID,
