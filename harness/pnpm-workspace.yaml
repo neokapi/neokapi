@@ -1,5 +1,10 @@
 packages: []
 
+# @remotion/renderer asks for exactly ws 8.23.0. This is the first version with the
+# corrected faults. The line can go when remotion asks for it itself.
+overrides:
+  ws@8: ^8.23.4
+
 # esbuild ships a native binary built by its install script (tsx/remotion
 # depend on it).
 allowBuilds:
