@@ -283,6 +283,47 @@ func TestAnImportAddsToAConcept(t *testing.T) {
 	}
 }
 
+// The terms file of a project sets the wording to use. Another term that the store prefers
+// in that language stays, as an admitted one. Everything else stays as it is.
+func TestTheProjectsOwnTermsFileSetsThePreferredTerm(t *testing.T) {
+	held := concept("c1", "en:pier:preferred", "en:quay:forbidden", "nb:brygge:preferred", "fr:jetée:preferred")
+	for _, tt := range []struct {
+		name string
+		file termtypes.Concept
+		want string
+	}{
+		{
+			name: "another preferred term in one language",
+			file: concept("c1", "en:pier:preferred", "nb:kai:preferred"),
+			want: "c1 en:pier:preferred en:quay:forbidden nb:brygge:admitted fr:jetée:preferred nb:kai:preferred",
+		},
+		{
+			name: "a term beside the preferred one",
+			file: concept("c1", "en:pier:preferred", "nb:kai:admitted"),
+			want: "c1 en:pier:preferred en:quay:forbidden nb:brygge:preferred fr:jetée:preferred nb:kai:admitted",
+		},
+		{
+			name: "two preferred terms in the file",
+			file: concept("c1", "en:pier:preferred", "nb:brygge:preferred", "nb:kai:preferred"),
+			want: "c1 en:pier:preferred en:quay:forbidden nb:brygge:preferred fr:jetée:preferred nb:kai:preferred",
+		},
+		{
+			name: "the same terms",
+			file: concept("c1", "en:pier:preferred", "nb:brygge:preferred"),
+			want: "c1 en:pier:preferred en:quay:forbidden nb:brygge:preferred fr:jetée:preferred",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tb := NewInMemoryStore()
+			require.NoError(t, tb.AddConcept(t.Context(), held))
+			_, err := ImportProjectConcepts(t.Context(), tb, []termtypes.Concept{tt.file})
+			require.NoError(t, err)
+			assert.Equal(t, []string{tt.want}, holds(t, tb))
+		})
+	}
+	assert.Equal(t, model.TermPreferred, held.Terms[2].Status, "the concept that the caller has stays as it is")
+}
+
 // writes counts the concepts written to a store.
 type writes struct {
 	Terminology

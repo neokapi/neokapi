@@ -78,7 +78,7 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 
 	case project.ActionPush:
 		fmt.Fprintln(automationOutput(cmd), "  Pushing content...")
-		terms, proposal, exchange, err := planPush(cmd.Context(), proj)
+		terms, proposal, exchange, err := planPush(cmd.Context(), proj, false)
 		if err != nil {
 			return err
 		}

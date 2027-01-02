@@ -116,6 +116,11 @@ applies to every checkout of the project on this machine, and to your team after
 next sync, so read only files you trust. An agent cannot do this step. In CI, add
 `--yes`.
 
+Terms in a file are added to the ones you have. A term that is no longer in the file
+stays until you [retire it](/kapi/recipes/terminology-checks). When the file has
+another preferred term in a language, kapi uses that one and keeps the earlier one as
+an accepted variant.
+
 Later changes to your rules are not written back to these files, and kapi reads a file
 again only when its content changes.
 

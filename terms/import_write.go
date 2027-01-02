@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -32,6 +33,19 @@ func ImportConcepts(ctx context.Context, tb Terminology, concepts []termtypes.Co
 	rows := make([]ImportRow, len(concepts))
 	for i, c := range concepts {
 		rows[i] = rowOf(i+1, c)
+	}
+	return writeRows(ctx, tb, rows)
+}
+
+// ImportProjectConcepts writes the concepts of a project's own terms file to tb. It adds
+// to the store as ImportConcepts does. The file also sets the wording to use: where it has
+// a preferred term in a language, another term that the concept preferred there becomes
+// admitted.
+func ImportProjectConcepts(ctx context.Context, tb Terminology, concepts []termtypes.Concept) (ImportResult, error) {
+	rows := make([]ImportRow, len(concepts))
+	for i, c := range concepts {
+		rows[i] = rowOf(i+1, c)
+		rows[i].prefers = true
 	}
 	return writeRows(ctx, tb, rows)
 }
@@ -144,6 +158,9 @@ func (im *importer) add(row ImportRow) {
 		c.Terms[at] = now
 		changed++
 	}
+	if row.prefers {
+		changed += admitOthers(c, row.Concept)
+	}
 	if concept && added+changed == 0 && left > 0 {
 		// What the file says about the concept is about the terms it names.
 		changed, left = left, 0
@@ -156,6 +173,27 @@ func (im *importer) add(row ImportRow) {
 		im.written = append(im.written, id)
 		c.UpdatedAt = time.Time{} // the store sets it
 	}
+}
+
+// admitOthers makes the preferred terms of c admitted that file does not have, in each
+// language that file has a preferred term in, and returns how many they are.
+func admitOthers(c *termtypes.Concept, file termtypes.Concept) int {
+	var at []int
+	for i, t := range c.Terms {
+		replaced := slices.ContainsFunc(file.Terms, func(f termtypes.Term) bool {
+			return f.Status == model.TermPreferred && f.Locale == t.Locale
+		})
+		if replaced && t.Status == model.TermPreferred && TermIndex(&file, t.Text, t.Locale) < 0 {
+			at = append(at, i)
+		}
+	}
+	if len(at) > 0 {
+		c.Terms = slices.Clone(c.Terms)
+	}
+	for _, i := range at {
+		c.Terms[i].Status = model.TermAdmitted
+	}
+	return len(at)
 }
 
 // place is the id of the concept a row belongs to, or a free one.

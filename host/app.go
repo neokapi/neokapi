@@ -87,6 +87,11 @@ type App struct {
 	// Credentials is the shared credential store for AI provider keys.
 	Credentials *credentials.Store
 
+	// KeylessAI is set when every AI step of this App runs without a
+	// credential, whatever provider it names. The browser build sets it with
+	// the tool-config preprocessor that gives each step a keyless provider.
+	KeylessAI bool
+
 	// AISetupIOOverride, when non-nil, replaces the default wizard IO used by
 	// EnsureAIProviderInteractive and `kapi models setup`, tests inject
 	// scripted stdin, fake detection, and stub live checks through it.

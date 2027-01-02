@@ -914,9 +914,10 @@ asked:
 | `kapi push` | first, before it selects what to send | as one part of the push |
 | `kapi up` | first, and again with the results | as one part of the opening push, then what the run recorded at the end |
 
-A dry run, a preview, a pull at a release tag and a pull of a bundle exchange
-none. Neither does a project outside a workspace, or a server without the
-routes. The report contains that reason as `skipped`.
+A dry run of a push reads the context and sends none. A preview, a dry run of a
+pull, a pull at a release tag and a pull of a bundle exchange none. Neither does
+a project outside a workspace, or a server without the routes. The report
+contains that reason as `skipped`.
 
 The contracts are:
 
@@ -925,6 +926,9 @@ The contracts are:
 - **A push sends nothing when it could not read.** The terms it sends are the
   difference between the local terms and what the server has. Without the
   read, a change another member made would be sent as this member's edit.
+- **A dry run of a push continues when it could not read.** It sends nothing. The
+  report contains the reason under `not_read`, and uses the context this machine
+  read last.
 - **A term another member changed is never sent back.** The comparison treats
   operations read from the server as part of the server's state
   (`projector.TermsArrived`).

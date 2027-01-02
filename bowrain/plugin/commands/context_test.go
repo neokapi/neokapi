@@ -56,7 +56,7 @@ func TestReadProjectContext(t *testing.T) {
 
 			got, err := readProjectContext(t.Context(), proj)
 			require.NotNil(t, got)
-			_, sendErr := readContextToSend(t.Context(), proj)
+			_, sendErr := readContextToSend(t.Context(), proj, false)
 			if tt.notRead == "" {
 				require.NoError(t, err)
 				require.NoError(t, sendErr)
@@ -82,7 +82,7 @@ func TestReadProjectContext_NoWorkspace(t *testing.T) {
 	cache.ClaimToken = "claim"
 	require.NoError(t, cache.Save(proj.Layout))
 
-	got, err := readContextToSend(t.Context(), proj)
+	got, err := readContextToSend(t.Context(), proj, false)
 	require.NoError(t, err)
 	assert.Equal(t, connector.ContextExchange{Skipped: noWorkspaceContext}, *got)
 }

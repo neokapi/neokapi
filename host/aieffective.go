@@ -171,7 +171,8 @@ type AISetupNeed struct {
 	Message string `json:"message,omitempty"`
 
 	// cause is the credential error Err wraps, so a command that reads
-	// --api-key can name the flag (credentials.WithAPIKeyFlag).
+	// --api-key can name the flag (credentials.WithAPIKeyFlag). For a model
+	// choice it is the error of the first step that has no usable provider.
 	cause error
 
 	// onCall is true when every step lacking its key is built without it and
@@ -267,6 +268,9 @@ func (a *App) specAISetup(spec *flow.StepsSpec, label string, bindings *ProjectB
 			named := presetString(cfg, "provider") != "" || presetString(cfg, "credential") != ""
 			if !named {
 				need.Kind = AISetupChooseModel
+				if need.cause == nil {
+					need.cause = err
+				}
 				continue
 			}
 			if !a.ToolReg.DefersCredentials(name) {
@@ -354,8 +358,12 @@ func (a *App) specRecycles(spec *flow.StepsSpec) bool {
 // stored ai.provider/ai.model default fills a step that names no provider
 // (appconfig.ApplyAIToolDefaults), then credentials.MissingCredential applies
 // the order of credentials.ResolveCredentials. A keyless provider (demo,
-// ollama, claude-code) always resolves. Nothing is read from the keychain.
+// ollama, claude-code) always resolves, and so does every step of an App with
+// KeylessAI. Nothing is read from the keychain.
 func (a *App) stepMissingCredential(toolName string, requires []string, cfg map[string]any) error {
+	if a.KeylessAI {
+		return nil
+	}
 	// ApplyAIToolDefaults writes into the map it is given, and cfg can be the
 	// recipe's own step config.
 	cfg = appconfig.ApplyAIToolDefaults(a.Config, toolName, requires, maps.Clone(cfg))

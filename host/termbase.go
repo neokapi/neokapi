@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // OpenTermsSQLite opens the terms store a `kapi terms` subcommand operates on,
@@ -148,9 +149,9 @@ func ResolveTermsExportFormat(flag, path string, explicit bool) string {
 	return strings.ToLower(flag)
 }
 
-// ImportKTBFile imports a native .terms.json bundle. Concepts keep their
-// serialized identity (AddConcept upserts by concept ID), so a
-// wipe-and-reseed from a committed .terms.json reproduces the terms store exactly.
+// ImportKTBFile writes a native .terms.json bundle into a store that has nothing else in
+// it, as the labs do. A concept of the bundle replaces a stored one with the same id.
+// AddKTBFile joins them.
 func ImportKTBFile(ctx context.Context, tb terms.Terminology, r io.Reader) (int, error) {
 	file, err := ktb.Decode(r)
 	if err != nil {
@@ -167,7 +168,30 @@ func AddKTBFile(ctx context.Context, tb terms.Terminology, r io.Reader) (terms.I
 	if err != nil {
 		return terms.ImportResult{}, fmt.Errorf("parse ktb: %w", err)
 	}
-	result, err := terms.ImportConcepts(ctx, tb, file.Concepts)
+	return joinBundle(ctx, tb, file, terms.ImportConcepts)
+}
+
+// addProjectTerms adds the terms of a project's own terms file to those of its store
+// (terms.ImportProjectConcepts), and then the file's relations. The concepts hold in
+// profile, or in the whole project when it is empty. The scope is set before they are
+// joined, because concepts of different profiles are never one.
+func addProjectTerms(ctx context.Context, tb terms.Terminology, r io.Reader, profile string) (terms.ImportResult, error) {
+	file, err := ktb.Decode(r)
+	if err != nil {
+		return terms.ImportResult{}, fmt.Errorf("parse ktb: %w", err)
+	}
+	for i := range file.Concepts {
+		file.Concepts[i].ScopeToProfile(profile)
+	}
+	return joinBundle(ctx, tb, file, terms.ImportProjectConcepts)
+}
+
+// joinBundle writes the concepts of a bundle with join, and then its relations between the
+// ids that the concepts are stored under.
+func joinBundle(ctx context.Context, tb terms.Terminology, file *ktb.File,
+	join func(context.Context, terms.Terminology, []termtypes.Concept) (terms.ImportResult, error),
+) (terms.ImportResult, error) {
+	result, err := join(ctx, tb, file.Concepts)
 	if err != nil {
 		return result, err
 	}

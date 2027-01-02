@@ -68,6 +68,8 @@ The project settings in kapi.yaml go along when this checkout has taken those
 of the server. Otherwise the push leaves the server's and prints a note.
 --replace-settings sends yours in their place.
 
+--dry-run reads what other members shared, and shows what a push would send.
+
 --preview pushes the content alone into an overlay stream over main: no
 translations, structure, terminology, context or decisions go with it. The server
 recycles translations from content memory and checks them. Drafting with
@@ -170,22 +172,16 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	// server applies them in the push's transaction. Skipped silently only
 	// when the project is not claimed into a workspace.
 	//
-	// The project's context is read first: what is sent rests on what the
-	// server holds. A dry run sends nothing and reads nothing, and a preview
-	// carries the content alone.
+	// The project's context is read first: what is sent, and what a dry run
+	// reports, rests on what the server holds. A preview carries the content
+	// alone.
 	var (
 		exchange *connector.ContextExchange
 		proposal *project.TermsProposal
 		err      error
 	)
-	switch {
-	case opts.Preview:
-	case opts.DryRun:
-		if opts.Terms, proposal, err = conceptEdits(cmd.Context(), proj); err != nil {
-			return nil, fmt.Errorf("terminology: %w", err)
-		}
-	default:
-		if opts.Terms, proposal, exchange, err = planPush(cmd.Context(), proj); err != nil {
+	if !opts.Preview {
+		if opts.Terms, proposal, exchange, err = planPush(cmd.Context(), proj, opts.DryRun); err != nil {
 			return nil, err
 		}
 	}

@@ -53,6 +53,13 @@ func languageFolder(name, source string) bool {
 	return localeLike.MatchString(name) && knownLanguages()[lang] && lang != source
 }
 
+// unlistedLanguage reports whether segments[i], which has the form of a language
+// tag, stands where a language does: directly below a folder such as locales.
+// kapi does not list every language, so the place is the evidence for the others.
+func unlistedLanguage(segments []string, i int) bool {
+	return i > 0 && languageRoots[strings.ToLower(segments[i-1])]
+}
+
 // translatedFolders returns the folders of files that hold translations, sorted.
 // files are project-relative paths.
 func translatedFolders(files []string, sourceLocale string) []string {

@@ -89,17 +89,16 @@ func (a *App) readContextSourceInto(ctx context.Context, db *projectdb.DB, batch
 		if batch.Terms() == nil {
 			return 0, fmt.Errorf("read terms: %w", projectdb.ErrNoStore)
 		}
-		tb := scopedTerms(batch.Terms(), src.profile)
 		f, err := rootpath.OpenRegular(root, src.path)
 		if err != nil {
 			return 0, fmt.Errorf("open terms source: %w", err)
 		}
 		defer f.Close()
-		n, err := ImportKTBFile(ctx, tb, f)
+		result, err := addProjectTerms(ctx, batch.Terms(), f, src.profile)
 		if err != nil {
 			return 0, fmt.Errorf("read terms %s: %w", src.rel, err)
 		}
-		return n, nil
+		return result.Concepts, nil
 	case sourceKindMemory:
 		n, err := a.compileMemoryBundle(ctx, db, memoryWriterOf(batch.Memory()), root, src.path)
 		if err != nil {

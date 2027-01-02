@@ -133,6 +133,43 @@ func TestProposeCollections_LeavesOutThePageOfABrowserApp(t *testing.T) {
 	assert.ElementsMatch(t, []string{"about.html", "logo.html", "site/*.htm", "site/*.html"}, paths(got))
 }
 
+// A folder with a short name is not a language, so the catalogs below it are
+// found. A folder of a language is one wherever it is, and so is a code that kapi
+// does not list when it stands below a folder such as locales.
+func TestProposeCollections_ShortFolderNames(t *testing.T) {
+	root := t.TempDir()
+	want := map[string]string{
+		"app/i18n/en.json":              "app/i18n/{lang}.json",
+		"web/i18n/en.json":              "web/i18n/{lang}.json",
+		"frontend/src/locales/en.json":  "frontend/src/locales/{lang}.json",
+		"packages/ui/locales/en/*.json": "packages/ui/locales/{lang}/{path}.json",
+		"api/locale/en/**/*.po":         "api/locale/{lang}/{path}.po",
+		"cms/locales/web/en.json":       "cms/locales/web/{lang}.json",
+		"lib/strings.arb":               "",
+	}
+	writeTree(t, root, map[string]string{
+		"app/i18n/en.json":                       `{"a":"A"}`,
+		"app/i18n/fr.json":                       `{"a":"A"}`,
+		"web/i18n/en.json":                       `{"a":"A"}`,
+		"frontend/src/locales/en.json":           `{"a":"A"}`,
+		"frontend/src/locales/de.json":           `{"a":"A"}`,
+		"packages/ui/locales/en/app.json":        `{"a":"A"}`,
+		"packages/ui/locales/nb/app.json":        `{"a":"A"}`,
+		"api/locale/en/LC_MESSAGES/messages.po":  "msgid \"a\"\nmsgstr \"\"\n",
+		"api/locale/fr/LC_MESSAGES/messages.po":  "msgid \"a\"\nmsgstr \"\"\n",
+		"api/locale/tlh/LC_MESSAGES/messages.po": "msgid \"a\"\nmsgstr \"\"\n",
+		"cms/locales/web/en.json":                `{"a":"A"}`,
+		"lib/strings.arb":                        `{"a":"A"}`,
+		"fr/strings.arb":                         `{"a":"A"}`,
+		"app/settings.json":                      `{"a":"A"}`,
+	})
+	got := map[string]string{}
+	for _, p := range proposeFor(t, root, ProposeOptions{Targets: true}) {
+		got[p.Path] = p.Target
+	}
+	assert.Equal(t, want, got)
+}
+
 // A project with no target language gets no target on a catalog: nothing is
 // translated, so there is nowhere to write.
 func TestProposeCollections_NoTargetsNoTemplate(t *testing.T) {

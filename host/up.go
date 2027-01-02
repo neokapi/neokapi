@@ -267,7 +267,12 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		if err := need.Err(); err != nil {
 			return err
 		}
-		needsSetup = tty && need.Kind == AISetupChooseModel
+		needsSetup = need.Kind == AISetupChooseModel
+		if needsSetup && !tty {
+			// Nobody can choose a model here, and without one each file of the
+			// first pass fails.
+			return need.cause
+		}
 	}
 	if needsSetup {
 		if err := a.EnsureAIProviderInteractive(cmd); err != nil {
