@@ -93,17 +93,26 @@ func TestTrialEndingEmail(t *testing.T) {
 	assert.Contains(t, mail.body, "Acme &amp; Co")
 	assert.Contains(t, mail.body, "$49")
 	assert.Contains(t, mail.body, `href="https://app.example.test/acme/settings/billing"`)
+	assert.Contains(t, mail.body, "Everybody in the workspace is included.")
 	assert.NotContains(t, mail.body, "{{")
+
+	// Pro is for one person.
+	trial.Plan = billing.PlanPro
+	require.NoError(t, h.srv.sendTrialEnding(t.Context(), trial))
+	mail = h.sends.messages()[1]
+	assert.Contains(t, mail.body, "$9")
+	assert.NotContains(t, mail.body, "Everybody")
+	trial.Plan = billing.PlanTeam
 
 	// The month has no English name in another language.
 	h.store.users["u-new"].Locale = "nb-NO"
 	require.NoError(t, h.srv.sendTrialEnding(t.Context(), trial))
-	assert.Contains(t, h.sends.messages()[1].subject, "2027-01-11")
+	assert.Contains(t, h.sends.messages()[2].subject, "2027-01-11")
 
 	// Nobody to write to is no failure that a later look could repair.
 	store.workspace = nil
 	require.NoError(t, h.srv.sendTrialEnding(t.Context(), trial))
-	assert.Len(t, h.sends.messages(), 2)
+	assert.Len(t, h.sends.messages(), 3)
 }
 
 // The worker has no mail settings, so a server with them sends its emails also when it

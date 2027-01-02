@@ -25,7 +25,7 @@ import {
   trialWithKnownCard,
   unsold,
 } from "./billingFixtures";
-import { FormOfStripe } from "./FormOfStripe";
+import { CardFieldsOfStripe } from "./FormOfStripe";
 
 const done = async () => ({ status: "done" as const });
 
@@ -51,7 +51,7 @@ const meta: Meta<typeof BillingView> = {
   component: BillingView,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
-  args: { plans, mode: "page", suggestedPlan: "team", actions, PaymentForm: FormOfStripe },
+  args: { plans, mode: "page", suggestedPlan: "team", actions, PaymentForm: CardFieldsOfStripe },
   decorators: [
     (Story) => (
       <PageContainer width="standard">

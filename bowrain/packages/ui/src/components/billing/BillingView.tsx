@@ -14,7 +14,6 @@ import {
   type BillingAccount,
   type BillingInvoice,
   type PaidSubscription,
-  type FormLook,
   type PaymentForm,
   type PaymentOutcome,
   type PlanPreview,
@@ -41,7 +40,7 @@ import { Fact } from "./Fact";
 import {
   formatCredits,
   formatDay,
-  formatMoment,
+  formatDayAndTime,
   formatMoney,
   isUnlimited,
   monthText,
@@ -81,7 +80,7 @@ export interface BillingActions {
   /** Opens the page where the owner pays. */
   buy: (request: PurchaseRequest) => void;
   /** Opens the form for a new card. */
-  openCardForm: (look: FormLook) => Promise<PaymentForm>;
+  openCardForm: () => Promise<PaymentForm>;
   finishForm: (id: string) => Promise<PaymentOutcome>;
   /** Opens the confirmation of the card's bank, and fails when it is refused. */
   confirmWithBank: (clientSecret: string) => Promise<void>;
@@ -858,7 +857,7 @@ function PaidFacts({
           <span className="tabular-nums">
             {t("{amount} to pay until {time}", {
               amount: due,
-              time: formatMoment(waiting.expiresAt),
+              time: formatDayAndTime(waiting.expiresAt),
             })}
           </span>
         </Fact>

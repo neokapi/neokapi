@@ -269,15 +269,9 @@ export function SettingsBillingRoute() {
           params: { workspace: ws },
           search: request.kind === "plan" ? { plan: request.plan } : {},
         }),
-      openCardForm: (look) =>
+      openCardForm: () =>
         // Stripe replaces the text in braces with the id of the form.
-        api.billingOpenPayment(
-          ws,
-          { kind: "card" },
-          `${page}?card={CHECKOUT_SESSION_ID}`,
-          false,
-          look,
-        ),
+        api.billingOpenPayment(ws, { kind: "card" }, `${page}?card={CHECKOUT_SESSION_ID}`, false),
       finishForm: (id) => api.billingFinishPayment(ws, id),
       confirmWithBank: async (clientSecret) => {
         const { confirmPayment } = await import("@neokapi/ui/components/billing/stripe.ts");

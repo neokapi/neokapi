@@ -12,6 +12,7 @@ import {
   Text,
 } from "@react-email/components";
 import * as React from "react";
+import type { Condition } from "./condition";
 import {
   main,
   container,
@@ -38,6 +39,10 @@ interface TrialEndingEmailProps {
   price: string;
   /** The name of the plan that the owner can subscribe to. */
   plan: string;
+  /** The plan has no limit on the members of the workspace. */
+  noMemberLimit: boolean;
+  /** When the sentence about the members is in the email. */
+  condition?: Condition;
   /** Deep link to the Billing page of the workspace. */
   billingURL: string;
 }
@@ -55,6 +60,8 @@ export const TrialEndingEmail = ({
   endDate,
   price,
   plan,
+  noMemberLimit,
+  condition,
   billingURL,
 }: TrialEndingEmailProps) => (
   <Html lang="en" dir="ltr">
@@ -82,8 +89,12 @@ export const TrialEndingEmail = ({
 
           <Text style={paragraph}>
             {plan} costs <strong>{price}</strong> per month for the workspace, plus VAT where it
-            applies. Everybody in the workspace is included.
+            applies.
           </Text>
+
+          {condition?.start}
+          {noMemberLimit && <Text style={paragraph}>Everybody in the workspace is included.</Text>}
+          {condition?.end}
 
           <Section style={btnWrapper}>
             <Button href={billingURL} style={btn}>

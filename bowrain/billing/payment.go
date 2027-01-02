@@ -35,7 +35,8 @@ type PaymentRequest struct {
 	TrialDays int
 	// ReturnURL is where the owner returns from the page of a bank.
 	ReturnURL string
-	Look      FormLook
+	// Look is for a payment. The page sets the look of the form for a card.
+	Look FormLook
 }
 
 // PaymentForm is what the page needs to show the payment form.
@@ -50,8 +51,9 @@ var errHasPlan = refusal.New("the workspace has a paid plan already")
 
 // OpenPaymentForm creates the Checkout session of a payment form.
 //
-// Stripe is the seller in each payment (createSession). It does not offer that for
-// a form that only stores a card, so that form has no seller: nobody buys in it.
+// Stripe is the seller in each payment (createSession), and then accepts only a form of
+// its own (inForm). A form that only stores a card sells nothing and has no seller, so
+// the page can build it from Stripe's fields (inFields).
 //
 // The caller has the billing lock of the workspace (BillingStore.LockBilling).
 func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) (PaymentForm, error) {
@@ -79,7 +81,7 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 		params = paymentSession(req.PriceID)
 	case PayCard:
 		metadata["type"] = string(PayCard)
-		sess, err := c.openSession(ctx, cardSession(), req.CustomerID, metadata, inForm(req.ReturnURL, req.Look))
+		sess, err := c.openSession(ctx, cardSession(), req.CustomerID, metadata, inFields(req.ReturnURL))
 		if err != nil {
 			return PaymentForm{}, err
 		}

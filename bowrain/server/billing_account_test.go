@@ -269,7 +269,9 @@ func TestBillingAccount_NewCard(t *testing.T) {
 	form := w.openForm(t, `{"kind":"card","return_url":"https://app.test/billing"}`)
 	session := w.stripe.Get(form.ID)
 	assert.Equal(t, "setup", session["mode"])
-	assert.Equal(t, "embedded_page", session["ui_mode"])
+	assert.Equal(t, "elements", session["ui_mode"], "the page has the fields in its own colors")
+	assert.Equal(t, form.ID+"_secret_test", form.ClientSecret)
+	assert.Equal(t, "https://app.test/billing", session["return_url"])
 	assert.Nil(t, session["managed_payments"], "Stripe has no seller for a form without a payment")
 	w.rejected(t, w.finish(t, form.ID), http.StatusConflict, "not complete")
 	assert.Equal(t, "4242", w.account(t).Card.Last4, "a form that is closed halfway changes nothing")
@@ -294,6 +296,36 @@ func TestBillingAccount_NewCard(t *testing.T) {
 	assert.Equal(t, "1881", w.account(t).Card.Last4)
 	w.event(t, "evt_late", "checkout.session.completed", w.stripe.Get(form.ID))
 	assert.Equal(t, "1881", w.account(t).Card.Last4, "a late event for an earlier card changes nothing")
+}
+
+// A card that the bank declines, or whose confirmation the owner cancels, leaves the form
+// open and the old card in use. The same form then takes the next card.
+func TestBillingAccount_NewCardThatTheBankRefuses(t *testing.T) {
+	w := newStripeWorkspace(t)
+	w.buy(t, stripetest.CardWorks)
+	form := w.openForm(t, `{"kind":"card","return_url":"https://app.test/billing"}`)
+	stays := func(why string) {
+		t.Helper()
+		before := len(w.stripe.Requests())
+		w.rejected(t, w.finish(t, form.ID), http.StatusConflict, "not complete")
+		assert.Empty(t, w.changesSince(before), why)
+		assert.Equal(t, "4242", w.account(t).Card.Last4, why)
+	}
+
+	require.False(t, w.stripe.Pay(form.ID, "visa", "0002", stripetest.CardDeclined))
+	stays("a declined card")
+
+	require.False(t, w.stripe.Pay(form.ID, "visa", "3184", stripetest.CardConfirm))
+	stays("a card that waits for its bank")
+	intent := w.stripe.Get(w.stripe.Get(form.ID)["setup_intent"].(string))
+	w.stripe.Confirm(intent["client_secret"].(string), false)
+	stays("a confirmation that the owner cancelled")
+
+	require.False(t, w.stripe.Pay(form.ID, "visa", "3184", stripetest.CardConfirm))
+	intent = w.stripe.Get(w.stripe.Get(form.ID)["setup_intent"].(string))
+	w.stripe.Confirm(intent["client_secret"].(string), true)
+	assert.Equal(t, billing.PaymentDone, read[billing.PaymentOutcome](t, w.finish(t, form.ID)).Status)
+	assert.Equal(t, "3184", w.account(t).Card.Last4)
 }
 
 // The webhook event stores the new card when the owner closes the page after the

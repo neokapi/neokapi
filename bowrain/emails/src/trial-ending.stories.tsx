@@ -25,6 +25,12 @@ export const Default: Story = {
     endDate: "January 11, 2027",
     price: "$49",
     plan: "Team",
+    noMemberLimit: true,
     billingURL: "https://app.bowrain.cloud/acme/settings/billing",
   },
+};
+
+/** Pro is for one person. */
+export const PlanForOnePerson: Story = {
+  args: { ...Default.args, plan: "Pro", price: "$9", noMemberLimit: false },
 };

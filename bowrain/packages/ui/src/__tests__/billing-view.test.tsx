@@ -365,7 +365,7 @@ describe("the card", () => {
     expect(dialog).toHaveTextContent("You pay nothing now");
     expect(within(dialog).queryByTestId("seller-note")).toBeNull();
     expect(dialog).toHaveFocus();
-    expect(actions.openCardForm).toHaveBeenCalledWith({ background: undefined, language: "en" });
+    expect(actions.openCardForm).toHaveBeenCalledOnce();
     expect(container).toHaveProperty("inert", true);
 
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));

@@ -28,6 +28,17 @@ export function formatDay(iso: string): string {
   });
 }
 
+/** A date like `formatDay`, with its time, such as "1 February 2027 at 11:30". */
+export function formatDayAndTime(iso: string): string {
+  return new Date(iso).toLocaleString(uiLocaleTag(), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /** The days until a moment, such as "9 days left". A day that has begun counts. */
 export function timeLeft(iso: string): string {
   const days = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);

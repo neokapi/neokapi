@@ -239,6 +239,8 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       endDate: "{{.EndDate}}",
       price: "{{.Price}}",
       plan: "{{.Plan}}",
+      noMemberLimit: true,
+      condition: { start: "{{if .NoMemberLimit}}", end: "{{end}}" },
       billingURL: "{{.BillingURL}}",
     }),
     { pretty: false },

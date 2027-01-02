@@ -62,8 +62,9 @@ func (s *Server) addCard(customerID, brand, last4 string, result CardResult) str
 	})["id"].(string)
 }
 
-// Pay completes a payment form or page as a person does who enters a card. A
-// declined card leaves the session open, and Pay returns false.
+// Pay completes a payment form or page as a person does who enters a card. A declined
+// card leaves the session open, and Pay returns false. So does a card that the form
+// stores after a confirmation of its bank: Confirm completes that session.
 func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -78,10 +79,17 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 	card := s.addCard(customer, brand, last4, result)
 	switch sess["mode"] {
 	case "setup":
-		sess["setup_intent"] = s.create("setup_intents", Object{
-			"object": "setup_intent", "status": "succeeded", "customer": customer, "payment_method": card,
-		})["id"]
+		intent := s.create("setup_intents", Object{
+			"object": "setup_intent", "status": "succeeded", "customer": customer, "payment_method": card, "test_session": sessionID,
+		})
+		intent["client_secret"] = str(intent["id"]) + "_secret_test"
+		sess["setup_intent"] = intent["id"]
 		sess["payment_status"] = "no_payment_required"
+		if result == CardConfirm {
+			// The customer gets the card when the bank has the confirmation.
+			intent["status"], s.objects[card]["customer"] = "requires_action", nil
+			return false
+		}
 	case "payment":
 		s.setAddress(sess)
 		sess["payment_status"] = "paid"
@@ -153,18 +161,28 @@ func (s *Server) lineTotal(sess Object) int64 {
 	return s.amount(line["price"]) * whole(line["quantity"])
 }
 
-// Confirm completes the payment that waits for the confirmation of a bank, by
-// the client secret of its intent. A refused confirmation leaves it unpaid.
+// Confirm completes the payment or the new card that waits for the confirmation of a
+// bank, by the client secret of its intent. A refused confirmation leaves the payment
+// unpaid, or the form for the card open.
 func (s *Server) Confirm(clientSecret string, accepted bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	intent := s.objects[strings.TrimSuffix(clientSecret, "_secret_test")]
+	failure := "last_payment_error"
+	if intent["object"] == "setup_intent" {
+		failure = "last_setup_error"
+	}
 	if !accepted {
 		intent["status"] = "requires_payment_method"
-		intent["last_payment_error"] = Object{"type": "card_error", "message": "We are unable to authenticate your payment method."}
+		intent[failure] = Object{"type": "card_error", "message": "We are unable to authenticate your payment method."}
 		return
 	}
 	intent["status"] = "succeeded"
+	if sess := s.objects[str(intent["test_session"])]; sess != nil {
+		s.objects[str(intent["payment_method"])]["customer"] = intent["customer"]
+		sess["status"] = "complete"
+		return
+	}
 	s.paid(s.objects[str(intent["invoice"])])
 }
 
