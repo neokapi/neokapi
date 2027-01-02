@@ -57,6 +57,7 @@ func (a *App) convergeWorker(locale string, tap *convergeTap) *App {
 		ConvTiming: a.ConvTiming,
 
 		Credentials: a.Credentials,
+		KeylessAI:   a.KeylessAI,
 
 		RegistryResolver: a.RegistryResolver,
 
@@ -143,6 +144,7 @@ var convergeWorkerFields = map[string]workerFieldPolicy{
 	"TargetLang":        fieldOwned, // the whole point: one worker, one locale
 	"ConvTiming":        fieldShared,
 	"Credentials":       fieldShared,
+	"KeylessAI":         fieldShared,
 	"AISetupIOOverride": fieldShared,
 	"AISetupPrompter":   fieldShared, // presentation, and a worker never prompts
 	// Terminal detection for App's own prompts. A worker never prompts (the
