@@ -1,6 +1,4 @@
 import { t } from "@neokapi/i18n-react/runtime";
-import { useSectionSignals } from "../useSectionSignals";
-import { SECTION_SOURCES } from "../sections";
 import { docsUrl } from "../links";
 import { DECIDED, RECEIPT, TITLE, mark, page } from "../sample";
 import { Frame, Note, SamplePage } from "./SamplePage";
@@ -13,10 +11,8 @@ const PAGES = ["Get started", "Billing", "Invite your team"];
 // What Bowrain connects to, and what a team can build on its API. Connector
 // availability follows the server's connector registry.
 export function Sources() {
-  const sectionRef = useSectionSignals<HTMLElement>(SECTION_SOURCES);
-
   return (
-    <section id="sources" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
+    <section id="sources" className="border-t border-border/60 bg-secondary/40">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <h2 className="max-w-2xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
           Bowrain connects where your team works.

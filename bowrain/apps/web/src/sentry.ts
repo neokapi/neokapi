@@ -75,13 +75,15 @@ export function initSentry() {
   Sentry.init({
     dsn: SENTRY_DSN,
     environment: import.meta.env.MODE,
-    // Modest tracing by default; tune via the Sentry project if needed.
     integrations: (defaults) => [
       // A line of the console can hold any object or sentence.
       ...defaults.filter(({ name }) => name !== "Console"),
       Sentry.browserTracingIntegration(),
     ],
-    tracesSampleRate: 0.1,
+    // How long a page and its requests take is a statistic, as usage data is, so
+    // it is measured only for a person who said yes to that, and for one page in
+    // ten. The server samples its own traces whatever the browser sends.
+    tracesSampler: () => (runningPostHog() ? 0.1 : 0),
     // Never ship the user's IP, cookies, request or response headers or
     // bodies, which could carry tokens. The SDK collects all of them unless
     // told otherwise.

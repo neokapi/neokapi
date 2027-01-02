@@ -3,8 +3,6 @@ import { Check, User, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { CONTACT_EMAIL, SIGNUP_URL } from "../links";
 import { useReveal } from "../useReveal";
-import { useSectionSignals } from "../useSectionSignals";
-import { SECTION_PLANS } from "../sections";
 import { browserZone, countryName, formatDollars, guessCountry, VAT_RATES, withVat } from "../vat";
 import plansCatalog from "../generated/plans.json";
 
@@ -185,7 +183,6 @@ const TRIAL_CHOICE = new Intl.ListFormat(NAMES_LOCALE, { type: "disjunction" }).
 const CLOSED_TRIAL = plansCatalog.plans.find((plan) => plan.id === plansCatalog.trialPlan)?.name;
 
 export function Plans() {
-  const sectionRef = useSectionSignals<HTMLElement>(SECTION_PLANS);
   const ref = useReveal();
   const [country] = useState(() => guessCountry(browserZone(), navigator.languages));
   const { trialDays } = plansCatalog;
@@ -194,7 +191,7 @@ export function Plans() {
   const packPrice = formatDollars(plansCatalog.creditPack.priceCents / 100);
 
   return (
-    <section id="pricing" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
+    <section id="pricing" className="border-t border-border/60 bg-secondary/40">
       <div ref={ref} className="reveal mx-auto max-w-6xl px-6 py-24">
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>

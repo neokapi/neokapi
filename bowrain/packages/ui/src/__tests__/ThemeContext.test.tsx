@@ -169,6 +169,30 @@ describe("ThemeContext", () => {
     expect(getThemeCookie()).toBe("light");
   });
 
+  it("stores nothing until somebody chooses a theme", () => {
+    render(
+      <ThemeProvider>
+        <ThemeDisplay />
+      </ThemeProvider>,
+    );
+    expect(getThemeCookie()).toBeNull();
+    expect(localStorage.length).toBe(0);
+
+    act(() => screen.getByTestId("set-system").click());
+    expect(getThemeCookie()).toBe("system");
+    expect(localStorage.getItem("neokapi-theme")).toBe("system");
+  });
+
+  it("copies a stored choice to the cookie on mount", () => {
+    localStorage.setItem("neokapi-theme", "dark");
+    render(
+      <ThemeProvider>
+        <ThemeDisplay />
+      </ThemeProvider>,
+    );
+    expect(getThemeCookie()).toBe("dark");
+  });
+
   it("syncs cookie value to localStorage on mount", () => {
     document.cookie = "neokapi-theme=dark;path=/";
     render(

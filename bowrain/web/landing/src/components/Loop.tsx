@@ -1,8 +1,6 @@
 import { Check, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { useSectionSignals } from "../useSectionSignals";
-import { SECTION_LOOP } from "../sections";
 import { DECIDED, DRAFTED, NEXT, NEXT_TITLE, RECEIPT, TITLE, mark, page } from "../sample";
 import { Frame, Note, SamplePage } from "./SamplePage";
 import { SwipePhone } from "./SwipePhone";
@@ -54,10 +52,8 @@ function Moment({
 // The loop, told through one sentence. Each picture shows the sentence on its
 // page, in the wording the apps use for the action.
 export function Loop() {
-  const sectionRef = useSectionSignals<HTMLElement>(SECTION_LOOP);
-
   return (
-    <section id="loop" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
+    <section id="loop" className="border-t border-border/60 bg-secondary/40">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <h2 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
           Follow one sentence.

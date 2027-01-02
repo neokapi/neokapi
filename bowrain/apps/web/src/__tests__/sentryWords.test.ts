@@ -12,6 +12,9 @@ const SECRET = "one-time-4f1c";
 
 const reports: string[] = [];
 
+// Usage data is on, as only then a trace is measured.
+vi.mock("../posthog", () => ({ runningPostHog: () => ({ get_session_id: () => "" }) }));
+
 describe("what an error report says", () => {
   beforeAll(async () => {
     vi.stubEnv("VITE_SENTRY_DSN", "https://key@o0.ingest.sentry.io/0");

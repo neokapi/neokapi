@@ -5,7 +5,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 import { initTheme } from "./theme";
-import { initAnalytics } from "./analytics";
+import { forwardCampaign } from "./appLinks";
 import { legalFile } from "./legalPath";
 import App from "./App";
 
@@ -14,7 +14,7 @@ if (legal) {
   window.location.replace(legal + window.location.search + window.location.hash);
 } else {
   initTheme();
-  initAnalytics();
+  forwardCampaign();
 
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

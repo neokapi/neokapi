@@ -32,15 +32,20 @@ function hasSignedInHint(): boolean {
 // whoami fetch to the app API. Any network/parse error — or an unauthenticated
 // answer — collapses to signed-out; the landing degrades to "Sign in".
 //
+// Without the cookie nobody is signed in, because the app gives it the lifetime
+// of the session. The app is not asked then, so a first visit to this site
+// contacts nothing but the site.
+//
 // Returns { status, resolved }: `resolved` flips true once whoami answers, so
 // the caller can prefer the confirmed state over the optimistic hint.
 export function useAuthStatus(): { status: AuthStatus | null; resolved: boolean } {
   const [status, setStatus] = useState<AuthStatus | null>(() =>
     hasSignedInHint() ? { name: "", email: "", avatarUrl: "" } : null,
   );
-  const [resolved, setResolved] = useState(false);
+  const [resolved, setResolved] = useState(() => !hasSignedInHint());
 
   useEffect(() => {
+    if (!hasSignedInHint()) return;
     let cancelled = false;
     fetch(whoamiUrl(), { credentials: "include" })
       .then((r) => (r.ok ? (r.json() as Promise<WhoAmI>) : null))

@@ -41,6 +41,7 @@ The rest of this page is about the data that we are responsible for ourselves.
 | **Payments**: plan, invoices, country and VAT number | To give you what you paid for (agreement), and for our bookkeeping (legal obligation, article 6(1)(c)) | Five years after the end of the year, as the Norwegian Bookkeeping Act requires |
 | **The card that starts a trial**: a code made from the card, and the workspace. Nobody can read the number of the card from the code | To give the credits of a trial once for a card. Legitimate interest in preventing misuse | One year after the trial started, also when you delete your account |
 | **Server logs**: requests, IP addresses and errors | To run the service, and to find faults and attacks. Legitimate interest | 30 days |
+| **Visits to this website and its documentation**: the time, the page, the website you came from and the type of browser. No IP address | To see which pages people read. Legitimate interest | 13 months |
 | **Error reports** | To correct faults. Legitimate interest | Up to 90 days |
 | **Usage data**, only after you say yes | To improve Bowrain. Your consent, article 6(1)(a) | Up to seven years, also when you delete your account. It then has the number of an account that no longer exists |
 | **What you write to us** | To answer you. Legitimate interest | Until the matter is closed, and up to two years after that |
@@ -77,21 +78,20 @@ data**. It applies in every browser and app.
 
 After a yes, we get the kind of page that you open, the kind of button that you select, events such as
 a new project or a review, the numbers of your account, workspace and project, languages and counts,
-and the type and size of your browser window with your time zone. We never get your name, your email
-address, your content, the names of files and projects, or what you search for. The page
-[Security and privacy](https://bowrain.cloud/docs/server/security-and-privacy#analytics) has the
-complete list.
+the type and size of your browser window with your time zone, and how fast pages load. We never get
+your name, your email address, your content, the names of files and projects, or what you search for.
+The page [Security and privacy](https://bowrain.cloud/docs/server/security-and-privacy#analytics) has
+the complete list.
 
 Two things do not depend on your answer. The server counts events that belong to a workspace and to
 no person, such as a payment. Error reports have no name, no email address and no content in them.
 
-**On this website and in the documentation** we count visits without cookies. We get the address of
-the page, the page you came from and the type of browser. Nothing is stored on your computer for it,
-and we cannot recognise you on another day. With Do Not Track set in your browser, nothing is counted.
-The legal basis is our legitimate interest in knowing which pages people read.
-
-As with every request on the internet, your IP address reaches the service that counts. It is set to
-discard the address, and stores none.
+**On this website and in its documentation** no script counts visits or follows what you do. We count
+the requests that our servers get when a page opens, with the time, the page, the website you came
+from and the type of browser. Your IP address is not in that list, so we cannot recognise you on
+another day. The website of kapi, neokapi.github.io, is at GitHub. We do not count visits there. GitHub
+[stores the IP addresses of visitors](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection)
+for security.
 
 ## AI {#ai}
 
@@ -106,7 +106,7 @@ shows which.
 
 ## Cookies and storage in your browser {#cookies}
 
-The website stores nothing, except your choice of light or dark. The app stores only what it needs to
+The website stores nothing, except what you choose there, such as light or dark. The app stores only what it needs to
 work, and what you chose:
 
 | Name | What it does | How long |
@@ -114,17 +114,21 @@ work, and what you chose:
 | `bowrain_session` | Keeps you signed in | 15 minutes, renewed while you use the app |
 | `bowrain_refresh` | Renews the sign-in | 30 days |
 | `bowrain_signed_in` | Shows the website that you are signed in, so that it can show **Go to app** | 15 minutes |
+| `__Host-bowrain_signin` | Ties a sign-in that you started to this browser, so that nobody else can finish it | 10 minutes after the last code, or until you are signed in |
 | `bowrain_return_path` | Takes you back to the page where you started to sign in | 10 minutes |
 | `bowrain_intended_plan` | Remembers the plan that you selected before you signed in | 1 hour |
-| `neokapi-theme`, `bowrain-mode` | Light or dark | 1 year, or until you delete it |
+| `neokapi-theme`, `bowrain-mode` | Light or dark, after you chose one | 1 year, or until you delete it |
 | `bowrain.ui-locale`, `visual-editor-reflocales-…`, `bowrain-open-in-desktop-dismissed` | The language of the app, the languages that you compare with, and a message that you closed | Until you delete them |
 | `ph_…` | An identifier for usage data, only after you say yes | Until you say no, or one year |
 
-The sign-in page (auth.bowrain.cloud) sets cookies that keep the sign-in safe. When you open a payment
+If you sign in with a password, the page for it (auth.bowrain.cloud) sets cookies that keep the
+sign-in safe. When you open a payment
 form, Stripe sets cookies of its own to prevent fraud. See
 [Stripe's page about cookies](https://stripe.com/legal/cookies-policy).
 
-None of these need your consent, except the one for usage data.
+The one for usage data needs your consent, and is there only after you say yes. The law allows the
+others without it, because the service needs them or you asked for them. That is why you see no cookie
+banner.
 
 ## Who gets the data {#recipients}
 
@@ -139,7 +143,7 @@ subprocessors in our data processing agreement.
 | Amazon Web Services | Servers, database, files, backups, sign-in, sending emails, delivery of the app and the website | Stockholm, Sweden. Pages and files reach you through servers near you, all over the world | Yes |
 | OpenAI | AI, for example drafts and terms | Ireland, with processing in the United States | Yes |
 | Sentry (Functional Software) | Error reports | Germany | No |
-| PostHog | Counts visits, and usage data after a yes | Germany | No |
+| PostHog | Usage data after a yes, and events that belong to a workspace and to no person | Germany | No |
 | Expo (650 Industries) | Updates of the phone app. It gets the IP address, and the type and version of the phone and the app | United States | No |
 | Microsoft (Microsoft 365) | The mailbox for what you write to us | See [below](#transfers) | No |
 
