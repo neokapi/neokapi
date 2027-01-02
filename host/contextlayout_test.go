@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/memory/kmb"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
+	"github.com/neokapi/neokapi/terms/termtypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -306,6 +306,67 @@ func TestImportProjectContext_KeepsServerVocabulary(t *testing.T) {
 	assert.True(t, found, "the pulled concept survived the read")
 	concepts, _ := storeCounts(t, a, root)
 	assert.Equal(t, 2, concepts, "the store is the union of the bundle and the pull")
+}
+
+// An import adds the terms of a file to a stored concept. What the store has beside them,
+// such as a translation in another language or a word to avoid, stays.
+func TestImportProjectContext_AddsToAStoredConcept(t *testing.T) {
+	a, root, recipe := newSeedProject(t)
+	db, err := a.ProjectDB(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
+		ID: "term:pier", Source: termtypes.TermSourceTerminology, Definition: "A place to moor a boat.",
+		Terms: []termtypes.Term{
+			{Text: "pier", Locale: "en", Status: model.TermPreferred},
+			{Text: "quay", Locale: "en", Status: model.TermForbidden},
+			{Text: "jetée", Locale: "fr", Status: model.TermPreferred},
+		},
+	}))
+	writeTermsSource(t, root, map[string]string{"pier": "brygge"})
+
+	res, err := a.ImportProjectContext(t.Context(), recipe, ContextImportRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Concepts)
+	assert.Equal(t, map[string]string{"pier": "preferred", "quay": "forbidden", "jetée": "preferred", "brygge": "preferred"},
+		termsOfConcept(t, db.Terms(), "term:pier"))
+}
+
+// The terms files of a project and of one of its profiles can give two concepts one id.
+// Each holds where its file says, so the store has both.
+func TestImportProjectContext_OneIDInAProjectAndAProfile(t *testing.T) {
+	a, root, recipe := newSeedProject(t)
+	writeTermsSource(t, root, map[string]string{"pier": "brygge"})
+	export := project.Layout{Root: root, StateDir: filepath.Join(root, project.StateDirName)}.Export()
+	writeTermsBundleAt(t, filepath.Join(export.ProfileDir("harbour"), ktb.ConventionalName), map[string]string{"pier": "kai"})
+
+	_, err := a.ImportProjectContext(t.Context(), recipe, ContextImportRequest{})
+	require.NoError(t, err)
+	db, err := a.ProjectDB(t.Context(), root)
+	require.NoError(t, err)
+	concepts, err := db.Terms().Concepts(t.Context())
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, c := range concepts {
+		for _, term := range c.Terms {
+			if term.Locale == "nb" {
+				got[c.Properties[termtypes.PropProfile]] = term.Text
+			}
+		}
+	}
+	assert.Equal(t, map[string]string{"": "brygge", "harbour": "kai"}, got)
+}
+
+// termsOfConcept is the status of each term of a stored concept, by its text.
+func termsOfConcept(t *testing.T, tb terms.Terminology, id string) map[string]string {
+	t.Helper()
+	c, ok, err := tb.GetConcept(t.Context(), id)
+	require.NoError(t, err)
+	require.True(t, ok, "the store has the concept %s", id)
+	out := map[string]string{}
+	for _, term := range c.Terms {
+		out[term.Text] = string(term.Status)
+	}
+	return out
 }
 
 // TestImportProjectContext_RelationsRoundTrip: the bundle is the terms store's

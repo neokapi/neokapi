@@ -457,6 +457,33 @@ func TestUp_NamedProviderWithoutKey(t *testing.T) {
 	}
 }
 
+// TestUp_NoProviderOffATerminal: with no provider set up anywhere, nobody can
+// choose one off a terminal, so the run stops with the advice once and writes
+// nothing. A project that is up to date runs.
+func TestUp_NoProviderOffATerminal(t *testing.T) {
+	app := func(t *testing.T) *App {
+		a := namedProviderApp(t, false)
+		a.Config = config.NewAppConfig()
+		return a
+	}
+	isolateAI(t)
+	recipe, root := convergeFixture(t, []model.LocaleID{"nb-NO"}, gate.Gate{"translated": {Pct: 100}})
+	nameProvider(t, recipe, "")
+
+	out, err := runUp(t, app(t), recipe)
+	require.Error(t, err, out)
+	require.EqualError(t, err, `no saved credentials found for provider "anthropic" (the default); save one with 'kapi credentials add' or set ANTHROPIC_API_KEY, or choose another with 'kapi models default'`)
+	assert.NotContains(t, out, "pass 1")
+	_, statErr := os.Stat(filepath.Join(root, "src/locales/nb-NO", "a.json"))
+	assert.True(t, os.IsNotExist(statErr), "the run must not start")
+
+	out, err = runUp(t, demoProviderApp(t), recipe)
+	require.NoError(t, err, out)
+	out, err = runUp(t, app(t), recipe)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "Up to date")
+}
+
 func TestUp_ProviderIndependentRunsSkipSetup(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

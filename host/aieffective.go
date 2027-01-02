@@ -171,7 +171,8 @@ type AISetupNeed struct {
 	Message string `json:"message,omitempty"`
 
 	// cause is the credential error Err wraps, so a command that reads
-	// --api-key can name the flag (credentials.WithAPIKeyFlag).
+	// --api-key can name the flag (credentials.WithAPIKeyFlag). For a model
+	// choice it is the error of the first step that has no usable provider.
 	cause error
 
 	// onCall is true when every step lacking its key is built without it and
@@ -267,6 +268,9 @@ func (a *App) specAISetup(spec *flow.StepsSpec, label string, bindings *ProjectB
 			named := presetString(cfg, "provider") != "" || presetString(cfg, "credential") != ""
 			if !named {
 				need.Kind = AISetupChooseModel
+				if need.cause == nil {
+					need.cause = err
+				}
 				continue
 			}
 			if !a.ToolReg.DefersCredentials(name) {

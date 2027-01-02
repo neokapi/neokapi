@@ -166,7 +166,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet {
 		fmt.Fprintln(cmd.ErrOrStderr(), "Pushing produced results to the server...")
 	}
-	terms, proposal, exchange, err := planPush(cmd.Context(), proj)
+	terms, proposal, exchange, err := planPush(cmd.Context(), proj, false)
 	if err != nil {
 		return fmt.Errorf("push after local run: %w", err)
 	}
@@ -310,7 +310,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 	if !app.Quiet && !jsonOut {
 		fmt.Fprintln(stderr, "Pushing local changes...")
 	}
-	terms, proposal, exchange, err := planPush(ctx, proj)
+	terms, proposal, exchange, err := planPush(ctx, proj, false)
 	if err != nil {
 		return err
 	}

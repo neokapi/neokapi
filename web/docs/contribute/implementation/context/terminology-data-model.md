@@ -96,8 +96,16 @@ changed and left. Nothing is removed.
   rule with other ones gets a concept of its own as well.
 - A status that the file doesn't give changes no stored term.
 
-`host.ImportKTBFile`, which `kapi store import` and the labs use, writes each
-concept of a bundle as the bundle has it.
+`kapi store import` joins the project's own terms files in the same way
+(`host.addProjectTerms`, `terms.ImportProjectConcepts`), with two additions:
+
+- The concepts of a profile's file get that profile before they are joined, so they
+  stay apart from the project's.
+- A preferred term in the file makes another preferred term of the concept in that
+  language admitted.
+
+`host.ImportKTBFile`, which the labs use for an empty store, writes each concept of
+a bundle as the bundle has it.
 
 ### Selecting a translation {#choosing-a-translation}
 

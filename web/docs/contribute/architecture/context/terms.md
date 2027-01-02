@@ -708,11 +708,15 @@ print that they use it. The `--terms` option of
 `kapi terms occurrences` reads the occurrence index in the block cache
 ([the context store and graph](context-store-and-graph.md)).
 
-`kapi terms import` adds to a store and removes nothing. It joins the contents
-of the file to the concepts in the store, and it changes a stored term only
-where the file contains that term in that language. The result counts the terms
-added, changed and left. A term taken out of a file stays in the store until
-somebody retires it.
+`kapi terms import` and `kapi store import` add to a store and remove nothing.
+They join the contents of a terms file to the concepts in the store, and they
+change a stored term only where the file contains that term in that language. The
+result of `kapi terms import` counts the terms added, changed and left. A term
+taken out of a file stays in the store until somebody retires it.
+
+The project's own terms file, which `kapi store import` reads, also sets the
+wording to use. Where it has a preferred term in a language, another term that the
+concept preferred in that language becomes admitted.
 
 ## Consequences {#consequences}
 

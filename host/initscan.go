@@ -331,6 +331,7 @@ func catalogProposal(rel, id, ext string, opts ProposeOptions) (ProposedCollecti
 	stem := strings.TrimSuffix(base, ext)
 	src := primaryLanguage(opts.SourceLocale)
 
+	lang, pre, named := stemLanguage(stem)
 	segments := strings.Split(dir, "/")
 	for i := len(segments) - 1; i >= 0 && dir != ""; i-- {
 		seg := segments[i]
@@ -338,7 +339,10 @@ func catalogProposal(rel, id, ext string, opts ProposeOptions) (ProposedCollecti
 			continue
 		}
 		if primaryLanguage(seg) != src {
-			return ProposedCollection{}, false // a translation, not the source
+			if languageFolder(seg, src) || (unlistedLanguage(segments, i) && !(named && lang == src)) {
+				return ProposedCollection{}, false // a translation, not the source
+			}
+			continue // a short name such as app, web or src
 		}
 		prefix := strings.Join(segments[:i+1], "/")
 		p := ProposedCollection{Path: prefix + "/*" + ext, Format: id, Files: []string{rel}, signal: signalDir}
@@ -351,7 +355,7 @@ func catalogProposal(rel, id, ext string, opts ProposeOptions) (ProposedCollecti
 		return p, true
 	}
 
-	if lang, pre, ok := stemLanguage(stem); ok {
+	if named {
 		if lang != src {
 			return ProposedCollection{}, false
 		}

@@ -57,10 +57,12 @@ func readProjectContext(ctx context.Context, proj *bproject.Project) (*connector
 
 // readContextToSend is readProjectContext before a push or a run: what is
 // sent rests on the context the server holds, so a context that cannot be
-// read stops the command before it sends anything.
-func readContextToSend(ctx context.Context, proj *bproject.Project) (*connector.ContextExchange, error) {
+// read stops the command before it sends anything. A dry run sends nothing, so
+// it goes on with the context this machine read last, and the report says why
+// (NotRead).
+func readContextToSend(ctx context.Context, proj *bproject.Project, dryRun bool) (*connector.ContextExchange, error) {
 	report, err := readProjectContext(ctx, proj)
-	if err != nil {
+	if err != nil && !dryRun {
 		return nil, &ContextReadError{Err: err}
 	}
 	return report, nil
@@ -87,11 +89,11 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 // a push over it, so the plan holds this checkout's edits and no edit of
 // another member. It refuses with a *connector.BothChangedError while somebody
 // has to choose between two versions.
-func planPush(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, *bproject.TermsProposal, *connector.ContextExchange, error) {
+func planPush(ctx context.Context, proj *bproject.Project, dryRun bool) (*apiclient.TermsEdits, *bproject.TermsProposal, *connector.ContextExchange, error) {
 	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
 		return nil, nil, nil, err
 	}
-	report, err := readContextToSend(ctx, proj)
+	report, err := readContextToSend(ctx, proj, dryRun)
 	if err != nil {
 		return nil, nil, nil, err
 	}

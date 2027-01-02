@@ -40,6 +40,9 @@ type ImportRow struct {
 	// assumed says of each term of Concept that its status there is not one the
 	// file gives that term, so it doesn't change a term the store has.
 	assumed []bool
+	// prefers says that the file's preferred terms are the only ones of their
+	// concept in their languages (ImportProjectConcepts).
+	prefers bool
 }
 
 // assumes reports whether the status of term i of the row's concept is assumed.
