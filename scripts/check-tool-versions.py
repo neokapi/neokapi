@@ -143,7 +143,7 @@ PINS = [
         "held": {
             "until": "a yalue/onnxruntime_go release vendors the onnxruntime 1.32 C API (ORT_API_VERSION 32)",
             "issue": "#3838",
-            "review": "2027-01-15",
+            "review": "2027-03-15",
         },
     },
     {
@@ -178,7 +178,7 @@ PINS = [
         "held": {
             "until": "a klippa-app/go-pdfium release builds against a PDFium release past chromium/8193 (its CI matrix and PDFIUM_EXPERIMENTAL_VERSION name 8193)",
             "issue": "#3838",
-            "review": "2027-01-15",
+            "review": "2027-03-15",
         },
     },
     {
@@ -195,7 +195,7 @@ PINS = [
         "held": {
             "until": "a whisper.cpp build tag (b<number>) with prebuilt binaries names the commit of a release newer than v1.9.5 (v1.9.6 is build tag b5907 plus one commit, with no build tag of its own)",
             "issue": "#3838",
-            "review": "2027-01-15",
+            "review": "2027-03-15",
         },
     },
     {
