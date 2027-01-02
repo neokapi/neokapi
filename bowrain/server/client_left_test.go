@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -27,6 +30,7 @@ import (
 func TestClientLeft_IsNoServerError(t *testing.T) {
 	refused := errors.New("dial tcp: connection refused")
 	stopped := fmt.Errorf("query block stats: %w", context.Canceled)
+	unsent := fmt.Errorf("write the tree: %w", &net.OpError{Op: "write", Net: "tcp", Err: os.NewSyscallError("write", syscall.EPIPE)})
 	lookup := func(store *stubAuthStore) func(c *echo.Context) error {
 		return func(c *echo.Context) error {
 			c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}})
@@ -50,6 +54,11 @@ func TestClientLeft_IsNoServerError(t *testing.T) {
 			return stopped
 		}, http.StatusOK},
 
+		{"the answer cannot be written", false, func(c *echo.Context) error {
+			_ = c.String(http.StatusOK, "partial")
+			return unsent
+		}, http.StatusOK},
+		{"another connection breaks", true, func(c *echo.Context) error { return serverErr(c, unsent) }, http.StatusInternalServerError},
 		{"the database is gone", false, func(c *echo.Context) error { return serverErr(c, refused) }, http.StatusInternalServerError},
 		{"a handler panics", false, func(*echo.Context) error { panic("handler exploded") }, http.StatusInternalServerError},
 		{"the server stops a read of its own", true, func(c *echo.Context) error { return serverErr(c, stopped) }, http.StatusInternalServerError},

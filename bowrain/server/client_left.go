@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"syscall"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/labstack/echo/v5"
@@ -29,6 +30,10 @@ func clientLeft(c *echo.Context, err error) bool {
 	}
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return pgErr.Code == queryCanceled
+	}
+	// A write of the answer to a closed connection fails with one of these.
+	if errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) {
+		return true
 	}
 	// database/sql rolls the transaction of an ended request back, and a commit
 	// after that returns sql.ErrTxDone.

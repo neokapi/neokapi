@@ -118,7 +118,6 @@ import type {
   CreateStreamRequest,
   StreamTag,
   StreamTagKind,
-  CreateStreamTagRequest,
   CollectionInfo,
   DocumentsPage,
   DocumentsRequest,
@@ -1104,55 +1103,6 @@ export class RestApiAdapter implements ApiAdapter {
   }
 
   // ── Stream Tags ────────────────────────────────────────────────────────────
-
-  async listStreamTags(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-  ): Promise<StreamTag[]> {
-    return this.fetchJSON(
-      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/tags`,
-    );
-  }
-
-  async createStreamTag(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-    req: CreateStreamTagRequest,
-  ): Promise<StreamTag> {
-    return this.fetchJSON(
-      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/tags`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(req),
-      },
-    );
-  }
-
-  async getStreamTag(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-    tagName: string,
-  ): Promise<StreamTag> {
-    return this.fetchJSON(
-      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/tags/${encodeURIComponent(tagName)}`,
-    );
-  }
-
-  async deleteStreamTag(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-    tagName: string,
-  ): Promise<void> {
-    await this.fetchJSON(
-      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/tags/${encodeURIComponent(tagName)}`,
-      { method: "DELETE" },
-    );
-  }
 
   async listProjectTags(
     workspaceSlug: string,

@@ -88,7 +88,7 @@ describe("ModelQualityCard", () => {
     setup({ recommendations: { enabled: false, locales: [] } });
 
     expect(await screen.findByText(/No measurements yet/)).toBeVisible();
-    expect(screen.getByText(/Model sweeps are disabled on this instance/)).toBeVisible();
+    expect(screen.getByText(/New measurements are turned off on this server/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Refresh model measurements" })).toBeDisabled();
   });
 

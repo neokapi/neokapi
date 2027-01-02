@@ -665,7 +665,6 @@ export type {
   CreateStreamRequest,
   StreamTag,
   StreamTagKind,
-  CreateStreamTagRequest,
   CollectionInfo,
   DocumentsPage,
   DocumentsRequest,

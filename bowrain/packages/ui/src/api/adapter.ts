@@ -89,7 +89,6 @@ import type {
   CreateStreamRequest,
   StreamTag,
   StreamTagKind,
-  CreateStreamTagRequest,
   CollectionInfo,
   DocumentsPage,
   DocumentsRequest,
@@ -469,29 +468,6 @@ export interface ApiAdapter {
   unlockStream(workspaceSlug: string, projectId: string, streamName: string): Promise<StreamInfo>;
 
   // Stream tags
-  listStreamTags(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-  ): Promise<StreamTag[]>;
-  createStreamTag(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-    req: CreateStreamTagRequest,
-  ): Promise<StreamTag>;
-  getStreamTag(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-    tagName: string,
-  ): Promise<StreamTag>;
-  deleteStreamTag(
-    workspaceSlug: string,
-    projectId: string,
-    streamName: string,
-    tagName: string,
-  ): Promise<void>;
   listProjectTags(
     workspaceSlug: string,
     projectId: string,

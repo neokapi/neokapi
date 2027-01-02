@@ -228,6 +228,7 @@ func rulesElsewhere(proj *project.KapiProject, places []placePoint, store string
 	if proj != nil {
 		source = baseLanguage(string(proj.Defaults.SourceLanguage))
 	}
+	langs := terms.LookupLocales(locale)
 	var out []ContextElsewhere
 	for _, c := range all {
 		if held[c.ID] {
@@ -250,7 +251,7 @@ func rulesElsewhere(proj *project.KapiProject, places []placePoint, store string
 			switch {
 			case !t.Status.Discouraged(), mentioned[fold(t.Text)]:
 				continue
-			case locale != "" && t.Locale != locale:
+			case locale != "" && !terms.InLocales(t.Locale, langs):
 				continue
 			case locale == "" && source != "" && baseLanguage(string(t.Locale)) != source:
 				continue
