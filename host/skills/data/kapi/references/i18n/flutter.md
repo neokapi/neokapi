@@ -35,8 +35,9 @@ three are catalog-first: add the key + text, run codegen, reference it.
   1. `l10n.yaml` + `generate: true` in `pubspec.yaml` so codegen runs on
      every `flutter run`/`build`. The synthetic `package:flutter_gen` is
      **removed**, so generate into the source tree and import the generated
-     file directly; warn the user if they have `synthetic-package: true` or
-     `package:flutter_gen` imports (broke around Flutter 3.29–3.32).
+     file directly. Delete the `synthetic-package` option (`true` stops the
+     build with an error, `false` has no effect) and replace
+     `package:flutter_gen` imports; warn the user if you find either.
      ```yaml
      # l10n.yaml
      arb-dir: lib/l10n
@@ -80,7 +81,9 @@ three are catalog-first: add the key + text, run codegen, reference it.
 - **Recommended config:** **`dart run slang analyze` in CI** (the buy). It
   finds both **missing and unused** translations, the best drift tooling in
   the Flutter ecosystem, and the reason slang is T2 despite being
-  third-party.
+  third-party. The project lives at
+  [codeberg.org/Tienisto/slang](https://codeberg.org/Tienisto/slang); the
+  GitHub repository is a mirror.
 - **kapi:** no preset; the JSON catalogs are read natively:
   ```bash
   kapi pseudo-translate i18n/en.json --target-lang qps
@@ -97,8 +100,8 @@ three are catalog-first: add the key + text, run codegen, reference it.
 
 Tell the user plainly before they adopt or extend it: keys are resolved **at
 runtime** (`'checkout.title'.tr()`), so **typos ship to production** as raw
-key strings; it won't tell you where a missing key is or which locales are
-incomplete (S=3, so the gap-finding is entirely on you); maintenance is
+key strings; it has no report of missing keys or incomplete locales
+(S=3, so the gap-finding is entirely on you); maintenance is
 donation-dependent; runtime asset loading adds startup cost; and it has a
 history of `intl` version-pinning conflicts with `flutter_localizations`.
 Fine for prototypes. For production, name gen_l10n as the same-effort,

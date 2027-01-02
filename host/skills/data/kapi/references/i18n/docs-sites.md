@@ -70,7 +70,10 @@ policies apply to every generator here:
   ```
 - **Footguns:** reST/MyST markup inside msgids is easy to mangle in
   translation, so run `kapi run translate-qa` on the PO; keep `sphinx-intl
-  update` in CI so the catalogs can't lag the source.
+  update` in CI so the catalogs can't lag the source. `sphinx-intl stat` lists
+  the fuzzy and untranslated messages per language. From 2.4 on it exits with
+  status 1 when there are any, so run it as a report and do not let it block
+  the build.
 
 ## Hugo: T3, warn before scaling it
 
@@ -90,7 +93,8 @@ locale, and content is per-language page copies (`content/fr/…` or
   kapi translate content/about.md --target-lang fr
   ```
 - **Footguns:** missing UI keys render as empty/fallback silently (set
-  `enableMissingTranslationPlaceholders = true` while developing); a page
+  `enableMissingTranslationPlaceholders = true` while developing, and list them
+  in CI with `hugo build --printI18nWarnings | grep i18n`); a page
   missing from a locale 404s or falls back per config, so click through the
   locale nav after each `kapi up`.
 

@@ -11,8 +11,8 @@ scores in [frameworks.yaml](frameworks.yaml)).
 **Opinionated defaults:** any Rails app stays on rails-i18n. It is the paved
 road, and everything in the ecosystem (gems, Devise, validation messages)
 speaks it. But quote the honest stock grade: **without the tooling below this
-is S3 sync, effectively T3.** The recommended config is not optional polish;
-it is what earns the T2. Never adopt without it.
+is S3 sync, effectively T3.** The recommended config
+is required for the T2. Never adopt without it.
 
 ## The stale-translation problem (why stock is S3)
 
@@ -63,6 +63,15 @@ i18n-tasks check-consistent-interpolations   # %{name} parity across locales
 
 - **Gate CI on `i18n-tasks health` from day one.** This single step is the
   registry buy that takes sync S3 → S1, the justification for the T2 grade.
+- **Set the scanner in `config/i18n-tasks.yml`** (i18n-tasks 1.4 and later).
+  Version 2.0, in preparation, has only the Prism scanner that this setting
+  selects:
+  ```yaml
+  search:
+    mode: "rails"
+  ```
+  On an existing app, compare `i18n-tasks unused` before and after the change,
+  and do not run `i18n-tasks remove-unused` until the two lists agree.
 - `config.i18n.raise_on_missing_translations = true` in the **test**
   environment, so missing keys fail tests instead of rendering
   "translation missing" in production.

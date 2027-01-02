@@ -6,13 +6,13 @@ scores in [frameworks.yaml](frameworks.yaml)).
 | Stack | Grade | One-liner |
 |---|---|---|
 | Paraglide JS | T1 | Compiled typed message functions; the default across SvelteKit, Astro, and Solid. |
-| svelte-i18n | T3, avoid | Dormant since early 2024; migrate to Paraglide. |
-| astro-i18next | T4, avoid | Dead since 2023; never start on it. |
+| svelte-i18n | T3, avoid | No release or commit since October 2024; migrate to Paraglide. |
+| astro-i18next | T4, avoid | Last release in 2023; never start on it. |
 | @solid-primitives/i18n | T3, caution | Pleasant minimalist primitives; extraction/sync/routing are all DIY. |
 
 **Opinionated defaults:** SvelteKit → **Paraglide** via the official
-`npx sv add paraglide`, which is what the Svelte CLI itself scaffolds, and
-svelte-i18n has been dormant since early 2024. Astro → **built-in i18n routing
+`npx sv add paraglide`, which is what the Svelte CLI itself scaffolds;
+svelte-i18n has had no commit since October 2024. Astro → **built-in i18n routing
 + Paraglide** for UI strings (the docs-recipe `ui.ts` dictionary is fine for
 tiny sites with <10 strings). Solid: small SPA → `@solid-primitives/i18n`;
 SolidStart SSR or more than 2 locales → **Paraglide**; runtime/CMS-driven
@@ -24,22 +24,32 @@ astro-i18next.
 - **Idiom:** messages authored as plain JSON in `messages/{lang}.json` (inlang
   message format, configured by `project.inlang/settings.json`); a compiler
   turns them into **per-message typed functions**:
-  `import { m } from '$lib/paraglide/messages'; m.hello({ name })`. There is
-  no runtime dictionary: unused messages are tree-shaken away and a **missing
-  message is a compile error**, which is why extraction and sync toil are zero
-  and the grade is T1.
+  `import { m } from '$lib/paraglide/messages'; m.hello({ name })`
+  (SvelteKit 3 projects import from `#lib/paraglide/messages`). There is
+  no runtime dictionary: unused messages are tree-shaken away and a **key that
+  does not exist is a compile error**. A key without a translation in one
+  language is not: that language falls back to the base locale, and the check
+  below is what reports it. Together they bring extraction and sync toil to
+  zero, and the grade to T1.
 - **Recommended config (what earns T1):**
   - **SvelteKit: scaffold with `npx sv add paraglide`.** The official Svelte
     CLI add-on wires the inlang settings, Vite plugin, hooks-based locale
     resolution, and `lang`/`dir` attributes. Astro/Solid use the same
-    framework-agnostic Vite plugin (v2); the old per-framework v1 adapters
+    framework-agnostic Vite plugin, set up with
+    `npx @inlang/paraglide-js@latest init`; the old per-framework v1 adapters
     (`@inlang/paraglide-sveltekit`, `paraglide-astro`) are deprecated, so
     migrate off them if found.
-  - URL locale strategy for SEO-relevant sites; cookie strategy for apps.
-  - **v2 variants** for plurals/gender (built on `Intl.PluralRules`); ICU
+  - URL locale strategy for SEO-relevant sites; cookie strategy for apps. The
+    Svelte add-on leaves URL routing off, so set
+    `strategy: ['url', 'cookie', 'baseLocale']` in the plugin options.
+  - **`npx @inlang/cli check --project ./project.inlang` in CI** (registry
+    `buys`): it reports missing and empty translations, missing variables and
+    incomplete plural forms, and exits with an error when it finds one. Pass
+    `--locales` to fail only on the languages you ship.
+  - **Variants** for plurals/gender (built on `Intl.PluralRules`); ICU
     MessageFormat 1 is available via an inlang plugin if the team needs it.
-  - **kapi pseudo-translate + translate-qa on `messages/*.json`** (the
-    registry's `buys`). The compiler proves presence rather than correctness;
+  - **kapi pseudo-translate + translate-qa on `messages/*.json`** (registry
+    `buys`). The compiler and the check prove presence rather than correctness;
     kapi covers the runtime-correctness axis.
 - **kapi:** no preset; translate the message files directly, then rerun the
   build so the compiler regenerates the functions:
@@ -53,17 +63,22 @@ astro-i18next.
 - **Footguns:** **static keys only**, because `m[runtimeKey]` defeats the
   model; apps with CMS/runtime-driven strings need a runtime library instead.
   All locales of a *used* message are bundled together: efficient under ~20
-  locales, a real cost beyond that. The steward is Opral, a startup that
-  already deprecated every v1 framework adapter in the 2.0 move, so expect
-  API churn appetite. Variants are younger and less battle-tested than
-  formatjs/ICU.
+  locales, a real cost beyond that; `experimentalPerLocaleBuild` (Vite 8 or
+  later) builds the app once per locale instead. **The steward is new:**
+  General Translation, a translation vendor, maintains Paraglide since
+  November 2026. The license is still MIT and the npm name is still
+  `@inlang/paraglide-js`. Majors remove options (v2 dropped the framework
+  adapters, v3 dropped `additionalFiles` and
+  `experimentalMiddlewareLocaleSplitting`), so read the migration notes before
+  each one. Variants are younger and less battle-tested than formatjs/ICU.
 
 ## svelte-i18n: T3, avoid (dormant)
 
 **Warn the user explicitly before touching this:** svelte-i18n is dormant:
-last release v4.0.1 in early 2024, single inactive maintainer, 60+ open issues
-(Svelte 5/runes-era reports are unanswered). It still works, but adopting it
-in 2026 is betting on abandonware; Paraglide is the migration target.
+the last release, v4.0.1 in October 2024, added Svelte 5 to the supported
+versions, and the repository has had no commit since. It has a single inactive
+maintainer and more than 70 open issues. It still works, but a new project
+should not start on it; Paraglide is the migration target.
 
 - Its one enduring technical advantage is full ICU MessageFormat at runtime
   (built on formatjs). If that is genuinely required with runtime-loaded
@@ -74,17 +89,17 @@ in 2026 is betting on abandonware; Paraglide is the migration target.
 - **Migration path to Paraglide:** `npx sv add paraglide`; move each
   `{lang}.json` dictionary into `messages/{lang}.json` (flatten nested keys, so
   `page.title` becomes `page_title`); convert ICU plural strings to Paraglide
-  v2 variants (or the ICU MF1 inlang plugin); replace `$_('page.title')` /
+  variants (or the ICU MF1 inlang plugin); replace `$_('page.title')` /
   `$t(...)` with `m.page_title()`; delete `register()`/`init()`/`$isLoading`
-  wiring. The compiler then reports every miss as a type error, which is the
-  migration checklist.
+  wiring. The compiler then reports every key that does not exist as a type
+  error, which is the migration checklist.
 - **kapi:** no preset. While migrating, existing `src/lib/i18n/{lang}.json`
   dictionaries can still be translated per file
   (`kapi translate src/lib/i18n/en.json --target-lang fr -o src/lib/i18n/fr.json`).
 
 ## Astro
 
-- **Built-in i18n routing** (Astro 4+, also in 5): `i18n: { locales,
+- **Built-in i18n routing** (Astro 4 and later): `i18n: { locales,
   defaultLocale, routing, fallback }` plus `astro:i18n` helpers
   (`getRelativeLocaleUrl` etc.). It handles **URLs, fallbacks, and detection
   only, with no message-catalog system**, so pair it with one:
@@ -96,8 +111,8 @@ in 2026 is betting on abandonware; Paraglide is the migration target.
   - Markdown-heavy content is per-locale content collections: the translation
     unit is per-locale content files, not catalogs.
 - **astro-i18next (T4, avoid). Warn the user explicitly:** it is dead: last
-  release 1.0.0-beta.21 (March 2023), never reached 1.0, unresponsive to
-  Astro 4/5 issues. Do not start on it; migrate to Paraglide or `kapi.yaml`.
+  release 1.0.0-beta.21 (March 2023), never reached 1.0, no commit since July
+  2024 and no support for current Astro majors. Do not start on it; migrate to Paraglide or `kapi.yaml`.
   During migration kapi can still translate its leftover catalogs:
   `kapi translate public/locales/en/translation.json --format i18next
   --target-lang fr -o public/locales/fr/translation.json`.
@@ -116,8 +131,12 @@ SolidStart has no first-party i18n; the community standard is
   locales.
 - **Recommended config (what earns T3 rather than worse):** maintained by
   solidjs-community; type safety is inferred from the base dictionary (keys
-  and params, quite good); lazy per-locale loading via `createResource`;
-  locale switching through `startTransition`. Plurals: roll your own or embed
+  and params, quite good). **Version 3 requires Solid 2**: load each locale
+  with an async `createMemo` inside `<Loading>` and show the switch with
+  `isPending()`. Solid 1 apps stay on version 2, which uses `createResource`
+  and `startTransition`. Pass `onMissingKey` so that a missing key is visible
+  instead of blank; `missingKeyAsTemplate` lets you write the source text as
+  the key. Plurals: roll your own or embed
   functions in the dictionary. The registry's `buys` is **the kapi loop
   over the JSON dictionaries**. With no extractor, kapi's catalog diffing is
   the only drift detection you get.

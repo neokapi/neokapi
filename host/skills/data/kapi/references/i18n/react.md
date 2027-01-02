@@ -28,7 +28,7 @@ Write plain JSX; a bundler plugin extracts it at build time. See the
 
 - **Leave translatable JSX text exactly as written.** The plugin extracts plain
   text nodes (`<h1>Your notes</h1>`, `<p>Welcome back, {name}.</p>`) at build
-  time. Do **not** wrap JSX text in `t()`; that's the whole point.
+  time. Do **not** wrap JSX text in `t()`.
 - **Use `t("…")` only for strings the plugin can't read as JSX**: text in
   variables/data arrays, `alert()`/toast messages, and translatable attributes
   (`placeholder`, `aria-label`, `title`, `alt`). The English source is the key.
@@ -45,7 +45,9 @@ run on the source files; you don't need to build or run the app to translate,
 and there is **no `.kapi` project**, so project-scoped `kapi check --ship` does
 not apply; the readiness gate is `kapi pseudo-translate`. The npm install,
 bundler plugin, and runtime loader only wire compiled translations into the
-running app; add them as config and don't block translation on them.
+running app; add them as config and don't block translation on them. For a loop
+that runs again and again, `kapi init --framework neokapi-i18n --target-locale fr`
+adds a project, and `kapi up` then writes one folder per language (`i18n/fr/`).
 
 1. Install: `npm install -D @neokapi/i18n-react` (+ `kapi` CLI on PATH).
 2. Bundler plugin (Vite shown; webpack/rollup/esbuild also exported):
@@ -77,7 +79,7 @@ running app; add them as config and don't block translation on them.
    or `t()`-wrapped. Keep the linter on in CI; the W=0 grade depends on it.
 5. Translate the extracted KBF with the `kapi` CLI:
    ```bash
-   npm run extract                                   # JSX + t() calls → source KBF in i18n/
+   npm run extract                                   # JSX + t() calls → source KBF in i18n/src/
    kapi pseudo-translate i18n/ --target-lang qps     # readiness check first
    kapi translate i18n/ --target-lang fr             # adds French to each file (voice-aware if a profile is bound)
    npm run compile                                   # compile i18n/ → public/translations
@@ -91,7 +93,9 @@ running app; add them as config and don't block translation on them.
 
 **Next.js App Router:** the runtime is client-side, so any component rendering
 translated JSX must be a Client Component (`"use client"`). Add the plugin via
-the `webpack` hook:
+the `webpack` hook, and build with webpack: Next.js 16 builds with Turbopack by
+default and stops on a custom webpack configuration, so the scripts need
+`next dev --webpack` and `next build --webpack`.
 
 ```js
 import neokapi from "@neokapi/i18n-react/webpack";
@@ -159,14 +163,18 @@ pseudo-translate first, and verify the target locale *renders*.
 - **Recommended config:** `lingui extract` in CI with a dirty-catalog check;
   `--clean` only on release branches; PO catalog format (the default, with
   the best TMS/editor support); Babel macro plugin if your Next.js upgrade
-  cadence is aggressive (the SWC plugin pins to exact Next versions).
+  cadence is aggressive (the SWC plugin must match the `@swc/core` range of
+  your Next.js version).
 - **kapi:** no preset; kapi reads PO natively:
   ```bash
   kapi pseudo-translate src/locales/en/messages.po --target-lang qps
   kapi translate src/locales/en/messages.po --target-lang fr -o src/locales/fr/messages.po
   ```
-- **Footguns:** `@lingui/swc-plugin` ↔ Next.js version pinning; v6 is ESM-only
-  (Node ≥22); obsolete messages purge with `--clean`, so review those diffs.
+- **Footguns:** `@lingui/swc-plugin` is a Wasm plugin for an experimental SWC
+  interface. From 5.10.1 on, one plugin version covers a range of `@swc/core`
+  versions, but check the range at [plugins.swc.rs](https://plugins.swc.rs)
+  before you upgrade Next.js. v6 is ESM-only (Node ≥22.19); obsolete messages
+  purge with `--clean`, so review those diffs.
 
 ### react-i18next: T2 (the incumbent)
 
@@ -174,9 +182,10 @@ pseudo-translate first, and verify the target locale *renders*.
   `public/locales/{lng}/{ns}.json`. Natural-language keys are possible but the
   maintainers recommend against them.
 - **Recommended config:** the official **i18next-cli** (`extract --ci`,
-  `sync`, `status`, `types`), since **i18next-parser is deprecated**; few
-  coarse namespaces; `saveMissing` in development only; typed keys via
-  `CustomTypeOptions`.
+  `sync`, `status`, `types`; `lint` reports hardcoded text), since
+  **i18next-parser is deprecated**; few coarse namespaces; `saveMissing` in
+  development only; typed keys via `CustomTypeOptions`; `fallbackLng` set to
+  the source language.
 - **kapi:** preset `react-i18next`; pass `--format i18next` so plural-suffix
   keys (`key_one`/`key_other`) and `{{interpolation}}`/`$t()` nesting are
   grouped and protected:
@@ -185,14 +194,20 @@ pseudo-translate first, and verify the target locale *renders*.
     --target-lang fr -o public/locales/fr/translation.json --json
   ```
 - **Footguns:** Suspense flicker with `useTranslation`; TS slowdown on huge
-  catalogs (use the selector API); no RSC support in react-i18next itself,
-  so App Router users need next-i18next v16.
+  catalogs (use the selector API). In Server Components, react-i18next 18
+  renders `Trans` and `IcuTrans` only, with the `i18n` instance as a prop;
+  `useTranslation` is client-only, so App Router users add next-i18next v16
+  for its server `getT()`. i18next 27 has no fallback language by default
+  (`fallbackLng` is `false`), and an empty translation falls back like a
+  missing one (`returnEmptyString` is `false`).
 
 ### next-i18next: T2 (existing i18next investments only)
 
-v16 (2026-03) finally added App Router support: `getT()` in Server
-Components, `useT()` in Client Components, `createProxy()` for Next 16. Choose
-it only when i18next catalogs/TMS wiring already exist; the App Router
+v16 (2026-03) added App Router support: `getT()` in async Server Components,
+`useT()` in the other Server Components and in Client Components,
+`createProxy()` for Next 16. It reads `next/root-params`, which Next.js has
+built in from 16.3; on 15.5 to 16.2, set `experimental: { rootParams: true }`.
+Choose it only when i18next catalogs/TMS wiring already exist; the App Router
 surface is young (score r=2); greenfield Next.js goes to next-intl. Same
 kapi integration and CLI tooling as react-i18next.
 
@@ -204,6 +219,10 @@ it at T3 no matter what tooling is added), and extractor hash IDs churn on
 every copy edit, orphaning translations unless a content memory-capable TMS absorbs it.
 Choose it only with an existing FormatJS/ICU mandate and a TMS. If adopting:
 never hand-write IDs, wire `formatjs extract`/`compile` into CI immediately.
+`@formatjs/cli`, the TypeScript or Babel transformer and the bundler plugin
+compute the same IDs, so upgrade them together and extract again:
+`@formatjs/cli` 7 decodes HTML entities in JSX attributes before it computes an
+ID, so the IDs of such messages change.
 kapi: preset `react-intl` (`src/lang/{lang}.json`). Tell the user the toil
 story and name Lingui as the same-ICU, lower-toil alternative.
 
