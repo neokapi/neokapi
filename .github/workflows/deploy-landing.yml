@@ -127,8 +127,7 @@ jobs:
       # English only for the apex production build. The nb variant (dist/nb/) is
       # a separate per-locale SPA root that the apex CloudFront router does not
       # yet resolve, and nb is target-language drift (English is authoritative).
-      # PR previews still build it via web-landing.yml. VITE_POSTHOG_KEY is the
-      # PUBLIC client-side key (same as _build-web.yml); prod always has analytics.
+      # PR previews still build it via web-landing.yml.
       #
       # qpa for the landing and the bowrain docs comes from the translations
       # bundle Bowrain publishes to the CDN, read without the server or its
@@ -147,8 +146,6 @@ jobs:
         working-directory: bowrain/web/landing
         env:
           VITE_BASE: /
-          VITE_POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build
 
       # The pseudo-locale build, served at /qps/. Every string that runs through
@@ -210,8 +207,6 @@ jobs:
           DOCS_CHANNEL_VERSION: ${{ needs.resolve.outputs.channel_version }}
           DOCS_STABLE_VERSION: ${{ needs.resolve.outputs.stable_version }}
           DOCS_CDN_URL: ${{ env.CDN_URL }}
-          POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          POSTHOG_HOST: https://relay.bowrain.cloud
         run: vpx docusaurus build
 
       - name: Assemble site tree

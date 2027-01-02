@@ -1,11 +1,7 @@
 import { GITHUB_URL, KAPI_SITE_URL } from "../links";
-import { useSectionSignals } from "../useSectionSignals";
-import { SECTION_OPEN_SOURCE } from "../sections";
 
 // The engine, hosting it yourself and the way out.
 export function OpenSource() {
-  const sectionRef = useSectionSignals<HTMLElement>(SECTION_OPEN_SOURCE);
-
   // Hoisted so neokapi-i18n extracts the sentence as one block with a named
   // {neokapiLink} placeholder (see Hero.tsx).
   const neokapiLink = (
@@ -18,7 +14,7 @@ export function OpenSource() {
   );
 
   return (
-    <section id="open-source" ref={sectionRef} className="border-t border-border/60">
+    <section id="open-source" className="border-t border-border/60">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <h2 className="max-w-2xl font-display text-4xl font-semibold tracking-tight">
           Built on neokapi, the open content engine.

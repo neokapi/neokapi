@@ -52,25 +52,34 @@ export function setThemeCookie(value: string): void {
   document.cookie = cookie;
 }
 
+/** The theme that somebody chose earlier, or null. */
+function storedTheme(): Theme | null {
+  const raw = getThemeCookie() ?? localStorage.getItem(STORAGE_KEY);
+  return raw ? migrateTheme(raw) : null;
+}
+
+function storeTheme(theme: Theme): void {
+  localStorage.setItem(STORAGE_KEY, theme);
+  setThemeCookie(theme);
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    const raw = getThemeCookie() ?? localStorage.getItem(STORAGE_KEY);
-    return raw ? migrateTheme(raw) : "system";
-  });
+  const [theme, setThemeState] = useState<Theme>(() => storedTheme() ?? "system");
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t);
-    localStorage.setItem(STORAGE_KEY, t);
-    setThemeCookie(t);
+    storeTheme(t);
   }, []);
 
   useEffect(() => {
-    // Sync to both stores so cookie ↔ localStorage stay consistent even when
-    // the initial value came from only one source (e.g. first visit on a new
-    // subdomain where only the cookie exists).
-    localStorage.setItem(STORAGE_KEY, theme);
-    setThemeCookie(theme);
+    // A choice can be in one of the two stores only, such as the cookie on a
+    // first visit to another subdomain. Without a choice nothing is stored: a
+    // browser may keep a preference without consent only after a person set it.
+    const chosen = storedTheme();
+    if (chosen) storeTheme(chosen);
+  }, []);
 
+  useEffect(() => {
     const applyTheme = () => {
       let isDark: boolean;
       if (theme === "system") {

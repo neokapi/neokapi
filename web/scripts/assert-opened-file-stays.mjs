@@ -7,7 +7,7 @@
 // result. For each file it asserts, over every request the page and its workers
 // make:
 //
-//   - none leaves the page's own origin once the file is open;
+//   - none leaves the page's own origin, before or after the file is open;
 //   - all are plain GETs with no body, and none carries the marker or the name
 //     of the file in its address;
 //   - the browser's storage holds nothing it did not hold before.
@@ -16,8 +16,9 @@
 // every other assertion. The download has to be the file with the one word
 // changed.
 //
-// Analytics is on, as on the published site, and has to have sent its page view
-// before the file is opened: a run without it would prove too little.
+// The site counts no visits with a script, so that it needs no consent banner.
+// A page that contacts another service before the file is opened fails too. The
+// CDN with our own files is the exception (DOCS_CDN_URL, as in the build).
 //
 // Usage: node web/scripts/assert-opened-file-stays.mjs
 // Needs a production build (web/build) with the engine beside it. Set
@@ -29,6 +30,8 @@ import { visitorContext, withBuiltSite } from "./lib/built-site.mjs";
 const MARKER = "Zanzibarquokka";
 const NAME = "quokkaledger";
 const AWAY = "https://example.com";
+/** Where the built site loads its own large files from, when that is not its origin. */
+const CDN = process.env.DOCS_CDN_URL ? new URL(process.env.DOCS_CDN_URL).origin : null;
 /** The word the audit replaces, and the one it puts there. */
 const [OLD, NEW] = ["wombatseller", "wombatpartner"];
 
@@ -108,17 +111,12 @@ async function audit(browser, site, file) {
       route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, body: "{}" }),
   );
   const page = await context.newPage();
-  // The page view goes out in a batch, a while after the page has loaded, and on a
-  // busy machine later still.
-  const pageView = page
-    .waitForRequest((r) => new URL(r.url()).origin !== origin, { timeout: 60_000 })
-    .catch(() => null);
   await page.goto(`${site}/`, { waitUntil: "networkidle", timeout: 60_000 });
-  await pageView;
-  // Whatever else the page itself has to send follows in the next batch.
-  await page.waitForTimeout(4_000);
+  // A script that counts visits sends its events in a batch, a few seconds after
+  // the page has loaded.
+  await page.waitForTimeout(6_000);
   const before = requests.length;
-  const away = requests.filter((r) => new URL(r.url).origin !== origin).length;
+  const away = requests.filter((r) => ![origin, CDN].includes(new URL(r.url).origin));
   const held = new Set(await page.evaluate(readStorage, UNREAD));
 
   await page.setInputFiles('main input[type="file"], header input[type="file"]', {
@@ -126,15 +124,16 @@ async function audit(browser, site, file) {
     mimeType: file.mimeType,
     buffer: Buffer.from(file.body),
   });
-  const failures = away > 0 ? [] : ["analytics sent nothing, so this says nothing about it"];
+  const failures = away.map((r) => `contacted another service: ${r.method} ${r.url}`);
+  const opened = failures.length;
   await page
     .waitForFunction((marker) => document.body.innerText.includes(marker), MARKER, {
       timeout: 120_000,
     })
     .catch(() => failures.push(`the page never showed the file's text`));
   // A click on the words is what a script on the page could report.
-  if (failures.length === 0) await page.getByText(MARKER).last().click();
-  if (failures.length === 0) {
+  if (failures.length === opened) await page.getByText(MARKER).last().click();
+  if (failures.length === opened) {
     await fixAndDownload(page, file).then(
       (got) => got !== file.body.replace(OLD, NEW) && failures.push(`downloaded: ${got}`),
       (e) => failures.push(`no fixed file: ${e.message.split("\n")[0]}`),
@@ -155,7 +154,7 @@ async function audit(browser, site, file) {
     if (!held.has(value)) failures.push(`new in the browser's storage: ${value?.slice(0, 80)}`);
   }
   await context.close();
-  return { requests: requests.length - before, away, failures, unread: held.has(UNREAD) };
+  return { requests: requests.length - before, failures, unread: held.has(UNREAD) };
 }
 
 const failed = await withBuiltSite(async (browser, site) => {
@@ -163,7 +162,7 @@ const failed = await withBuiltSite(async (browser, site) => {
   for (const file of FILES) {
     const result = await audit(browser, site, file);
     console.log(
-      `${result.failures.length ? "FAIL" : "PASS"} ${file.name}: ${result.requests} requests after opening; ${result.away} had left the origin before it${result.unread ? `; ${UNREAD}` : ""}`,
+      `${result.failures.length ? "FAIL" : "PASS"} ${file.name}: ${result.requests} requests after opening${result.unread ? `; ${UNREAD}` : ""}`,
     );
     for (const failure of result.failures) console.log(`   ${failure}`);
     count += result.failures.length;

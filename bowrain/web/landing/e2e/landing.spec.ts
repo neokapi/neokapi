@@ -1,11 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The page follows one sentence through the loop and converts on one link.
-// Both break without failing anything else: a reordered import tells the story
-// out of order, and a refactor that moves the capture off the click path drops
-// every conversion.
+// The page follows one sentence through the loop and leads to the app with one
+// link. Both break without failing anything else: a reordered import tells the
+// story out of order, and a link can lose the campaign that it came from.
 
-/** Every section carries an id, in reading order, so a CTA attributes to it. */
+/** Every section has an id, in reading order, for the links in the bar at the top. */
 const SECTIONS = ["hero", "loop", "apps", "sources", "open-source", "pricing"];
 
 /**
@@ -140,7 +139,42 @@ for (const { place, timezoneId, vat } of [
   });
 }
 
-test.describe("signup attribution", () => {
+// The page has no consent banner, and the privacy policy says why: it stores
+// nothing that the visitor did not choose, and no script counts visits.
+test.describe("a first visit", () => {
+  // Libraries that count visits send nothing from a browser that says a script
+  // drives it, so this one does not.
+  test.use({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0 Safari/537.36" });
+
+  for (const path of ["/", "/privacy.html"]) {
+    test(`stores nothing and contacts no other service at ${path}`, async ({ page, context }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });
+        Object.defineProperty(Navigator.prototype, "userAgentData", { get: () => undefined });
+      });
+      const others: string[] = [];
+      await page.route(
+        (url) => url.hostname !== "localhost",
+        (route) => {
+          others.push(route.request().url());
+          return route.abort();
+        },
+      );
+      await page.goto(path);
+      await page.mouse.wheel(0, 4000);
+      await page.locator("h2").last().scrollIntoViewIfNeeded();
+      // Such a library sends its events together, some seconds after the page opens.
+      await page.waitForTimeout(5_000);
+
+      expect(others).toEqual([]);
+      expect(await context.cookies()).toEqual([]);
+      const stored = () => [...Object.keys(localStorage), ...Object.keys(sessionStorage)];
+      expect(await page.evaluate(stored)).toEqual([]);
+    });
+  }
+});
+
+test.describe("links to the app", () => {
   test("carries inbound utm parameters across to the app", async ({ page }) => {
     const attempted = await blockAppNavigation(page);
     await page.goto("/?utm_source=newsletter&utm_campaign=r13&ref=ignored");
@@ -163,4 +197,21 @@ test.describe("signup attribution", () => {
     await expect.poll(() => attempted.length).toBeGreaterThan(0);
     expect(new URL(attempted[0]).searchParams.get("utm_source")).toBe("bowrain-landing");
   });
+});
+
+test("somebody who is signed in to the app gets a link back to it", async ({ page, context }) => {
+  await context.addCookies([{ name: "bowrain_signed_in", value: "1", url: "http://localhost" }]);
+  await page.route("**/api/v1/auth/whoami", (route) =>
+    route.fulfill({
+      headers: {
+        "access-control-allow-origin": new URL(page.url()).origin,
+        "access-control-allow-credentials": "true",
+      },
+      json: { authenticated: true, name: "Kari", email: "kari@example.com", avatar_url: "" },
+    }),
+  );
+  const asked = page.waitForRequest("**/api/v1/auth/whoami");
+  await page.goto("/");
+  await asked;
+  await expect(page.getByRole("link", { name: "Go to app" }).first()).toBeVisible();
 });

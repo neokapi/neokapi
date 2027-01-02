@@ -1,6 +1,4 @@
 import { Bot, Globe2, Smartphone } from "lucide-react";
-import { useSectionSignals } from "../useSectionSignals";
-import { SECTION_APPS } from "../sections";
 import { docsUrl } from "../links";
 import { DECIDED, RECEIPT, mark, page } from "../sample";
 import { SamplePage } from "./SamplePage";
@@ -10,8 +8,6 @@ const SECOND = page(RECEIPT);
 
 // Where a sentence can be opened: the pull request it changes in, and the apps.
 export function Apps() {
-  const sectionRef = useSectionSignals<HTMLElement>(SECTION_APPS);
-
   const phone = (
     <>
       <h3 className="font-semibold">On your phone or tablet</h3>
@@ -39,7 +35,7 @@ export function Apps() {
   );
 
   return (
-    <section id="apps" ref={sectionRef} className="border-t border-border/60">
+    <section id="apps" className="border-t border-border/60">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <h2 className="max-w-2xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
           The same sentence, on every screen.

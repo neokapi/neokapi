@@ -6,7 +6,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 import "./legal.css";
 import { initTheme } from "./theme";
-import { initAnalytics } from "./analytics";
+import { forwardCampaign } from "./appLinks";
 import { Footer } from "./components/Footer";
 import { Nav } from "./components/Nav";
 
@@ -14,7 +14,7 @@ import { Nav } from "./components/Nav";
 // This adds the bar at the top and the footer of the site around it.
 
 initTheme();
-initAnalytics();
+forwardCampaign();
 
 createRoot(document.getElementById("nav")!).render(
   <StrictMode>

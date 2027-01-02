@@ -3,8 +3,6 @@ import { t } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import { BowArc } from "./Logo";
 import { GITHUB_URL, KAPI_SITE_URL, SIGNUP_URL } from "../links";
-import { useSectionSignals } from "../useSectionSignals";
-import { SECTION_HERO } from "../sections";
 import { CREDITS, DRAFTED, PLAN, RECEIPT, TITLE, mark, page } from "../sample";
 import { Frame, Note, SamplePage } from "./SamplePage";
 
@@ -25,9 +23,6 @@ function Row({ children, note }: { children: ReactNode; note: ReactNode }) {
 }
 
 export function Hero() {
-  // Attribute hero CTA events to this section.
-  const sectionRef = useSectionSignals<HTMLElement>(SECTION_HERO);
-
   // Hoisted inline links: keeping these as JSX-expression variables (rather
   // than inline elements split across prettier-wrapped lines with {" "}
   // spacers) lets neokapi-i18n extract the surrounding sentence as a single
@@ -52,11 +47,7 @@ export function Hero() {
   );
 
   return (
-    <section
-      id="hero"
-      ref={sectionRef}
-      className="relative overflow-hidden pb-20 pt-28 grain lg:pb-28 lg:pt-36"
-    >
+    <section id="hero" className="relative overflow-hidden pb-20 pt-28 grain lg:pb-28 lg:pt-36">
       {/* Atmosphere: the bow arc rising behind the page. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[560px] overflow-hidden">
         <BowArc className="absolute left-1/2 top-10 h-[500px] w-[1400px] -translate-x-1/2 opacity-50" />
