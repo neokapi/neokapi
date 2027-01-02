@@ -35,3 +35,26 @@ export const Trial: Story = { args: { ...purchase, kind: "trial", amount: "$0" }
 export const Plan: Story = { args: { ...purchase, kind: "plan", amount: "$61.25" } };
 
 export const CreditPack: Story = { args: { ...purchase, kind: "credit_pack", amount: "$18.75" } };
+
+/** The same values as `purchase`, as the section in Norwegian has them. */
+const norwegian = {
+  ...purchase,
+  boughtOn: "11. januar 2027",
+  credits: "1 000 000",
+  price: "49 USD",
+  trialEnds: "25. januar 2027",
+  withdrawUntil: "25. januar 2027",
+};
+
+/** A customer in Norway, or one who reads Norwegian, gets the text in Norwegian too. */
+export const TrialInNorway: Story = {
+  args: { ...Trial.args, norwegian: { ...norwegian, amount: "0 USD" } },
+};
+
+export const PlanInNorway: Story = {
+  args: { ...Plan.args, norwegian: { ...norwegian, amount: "61,25 USD" } },
+};
+
+export const CreditPackInNorway: Story = {
+  args: { ...CreditPack.args, norwegian: { ...norwegian, amount: "18,75 USD" } },
+};

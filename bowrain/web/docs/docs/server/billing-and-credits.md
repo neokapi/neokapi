@@ -239,6 +239,9 @@ needs a confirmation, its window opens above the page.
 A workspace has one subscription. To subscribe again after you cancelled the plan, select
 **Keep Team**, or **Keep Pro**, before its last day.
 
+While the subscription runs, you get an email every five months with the price, the day of the
+next payment and how to cancel.
+
 ### Change the plan {#change-plan}
 
 Select **Change plan** under **Billing**. Before you confirm, you see when the other plan
@@ -264,9 +267,10 @@ The credits of a purchase are there at once, so you ask for that start when you 
 of the credits that you have used by the day of the withdrawal is taken off. When half of the
 credits are used, you get back half of what you paid.
 
-Only the owner can do this. Under **Billing**, each purchase of the last 14 days has a button
-with its last day and the amount that you get back. The next step also shows the used credits.
-Select **Confirm withdrawal** to complete it.
+Only the owner can do this. Under **Billing**, the plan or the trial has the row
+**Changed your mind?** with a button, and each purchase of credits has a button of its own.
+After a payment, you see the amount that you get back and the last day beside it. The next step
+also shows the used credits. Select **Confirm withdrawal** to complete it.
 
 | You withdraw from | The button | What happens at once |
 | --- | --- | --- |

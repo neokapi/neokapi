@@ -29,8 +29,27 @@ export function planPurchases(purchases: Purchase[]): Purchase[] {
   return plans.length > 0 ? plans : purchases.filter(({ kind }) => kind === "trial");
 }
 
-/** How long the owner can withdraw, and what they get back. */
-export function withdrawText(purchase: Purchase): string {
+/** What the owner gets when they end their plan or their trial now, and until which day. */
+export function endNowText(purchase: Purchase, nameOf: PlanNames): string {
+  if (isTrial(purchase)) return t("End the trial now. You have paid nothing.");
+  const plan = planText(purchase, nameOf);
+  const day = formatDay(purchase.withdrawUntil);
+  return purchase.amount > 0
+    ? t("End {plan} now and get {amount} back, until {day}", {
+        plan,
+        amount: formatMoney(purchase.amount, purchase.currency),
+        day,
+      })
+    : t("End {plan} now, until {day}. You get no money back.", { plan, day });
+}
+
+/** Whether a purchase is a trial before its first payment. After it, a trial is a plan. */
+export function isTrial({ kind, paid }: Purchase): boolean {
+  return kind === "trial" && paid === 0;
+}
+
+/** How long the owner can withdraw from a purchase of credits, and what they get back. */
+function withdrawText(purchase: Purchase): string {
   return [
     t("You can withdraw until {day}", { day: formatDay(purchase.withdrawUntil) }),
     purchase.amount > 0 &&
@@ -179,7 +198,10 @@ export function purchaseText(purchase: Purchase, nameOf: PlanNames): string {
   if (purchase.kind === "credit_pack") {
     return t("{credits} credits", { credits: formatCredits(purchase.credits) });
   }
-  const plan = purchase.plan === undefined ? t("Plan") : nameOf(purchase.plan);
-  // After its first payment, a trial is a plan like any other.
-  return purchase.kind === "trial" && purchase.paid === 0 ? t("Trial of {plan}", { plan }) : plan;
+  const plan = planText(purchase, nameOf);
+  return isTrial(purchase) ? t("Trial of {plan}", { plan }) : plan;
+}
+
+function planText(purchase: Purchase, nameOf: PlanNames): string {
+  return purchase.plan === undefined ? t("Plan") : nameOf(purchase.plan);
 }

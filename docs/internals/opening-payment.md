@@ -165,7 +165,7 @@ Use a workspace of your own, without other members, and a real card.
 - [ ] Cancel the plan. **Billing** shows the last day of the plan. Press **Keep Team**, and
       cancel again.
 - [ ] The email about each purchase has come from Bowrain, with the last day for a
-      withdrawal.
+      withdrawal. With a billing address in Norway, it ends with the section "På norsk".
 - [ ] Under **Billing**, select **Withdraw from purchase** for the credit pack, and then
       **Withdraw from contract** for the subscription. The dialog shows the price of the
       credits that you used. Stripe shows the rest of all three payments as refunded, the one
@@ -215,6 +215,12 @@ Look at both in a private window:
 - [ ] Day 14: the first trials end. A workspace without a subscription shows the strip with
       the reason, opens and exports everything, and rejects a change. Its owner can still
       subscribe, and the workspace accepts changes again at once.
+- [ ] Five months after the first payment: each owner who pays gets the email "Your Team
+      subscription is running", with the price, the next payment and how to cancel. The same
+      email follows every five months. The law requires one at least every six months
+      (digitalytelsesloven § 33). Without it, a consumer can cancel with no notice. Look at
+      the one that comes to your own workspace. When it is not there, search the log of the
+      server for "an email about billing was not sent".
 
 ## When something is wrong
 

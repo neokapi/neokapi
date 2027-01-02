@@ -1,0 +1,2 @@
+På norsk
+Vi har mottatt meldingen din om at du angrer på denne avtalen: Bowrain {{.Plan}}, et månedlig abonnement, startet {{.BoughtOn}}. Meldingen kom {{.WithdrawnAt}}. Abonnementet er avsluttet, og det kommer ingen betalinger.

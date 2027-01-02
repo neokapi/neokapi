@@ -1,0 +1,3 @@
+På norsk
+Abonnementet Bowrain {{.Plan}} for arbeidsområdet {{.WorkspaceName}} løper fortsatt. Det koster {{.Price}} per måned, pluss mva. der det gjelder. Neste betaling er {{.NextPayment}}.
+Du kan si opp når som helst, uten gebyr: Åpne Billing og velg Cancel plan. Abonnementet avsluttes da ved slutten av måneden du har betalt for.

@@ -614,7 +614,9 @@ describe("a withdrawal", () => {
   it("is offered beside each purchase until its last day", () => {
     show({ ...paying(paid()), purchases, user: mika });
     const plan = region("Your plan");
-    expect(plan.getByText("You can withdraw until January 18, 2027 · $49.00 back")).toBeVisible();
+    expect(plan.getByText("Changed your mind?").nextElementSibling).toHaveTextContent(
+      "End Team now and get $49.00 back, until January 18, 2027",
+    );
     expect(plan.getByText("Withdraw from contract")).toBeVisible();
     const credits = region("AI credits");
     expect(credits.getByText(/^1M credits, bought on January 12, 2027/)).toBeVisible();
@@ -669,6 +671,9 @@ describe("a withdrawal", () => {
 
   it("shows no amount for a trial without a payment", async () => {
     const { user } = show({ ...trialWithCard(), purchases: [trialPurchase], user: mika });
+    expect(screen.getByText("Changed your mind?").nextElementSibling).toHaveTextContent(
+      "End the trial now. You have paid nothing.",
+    );
     await user.click(screen.getByRole("button", { name: /Trial of Team/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/The trial and its credits end at once/)).toBeVisible();
@@ -678,11 +683,23 @@ describe("a withdrawal", () => {
   it("shows the money back for a trial that was paid", async () => {
     const paidTrial = { ...trialPurchase, paid: 6125, amount: 6125 };
     const { user } = show({ ...paying(paid()), purchases: [paidTrial], user: mika });
-    expect(screen.getByText("You can withdraw until January 18, 2027 · $61.25 back")).toBeVisible();
+    expect(
+      screen.getByText("End Team now and get $61.25 back, until January 18, 2027"),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Withdraw from contract: Team" }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText("You get back").nextElementSibling).toHaveTextContent("$61.25");
     expect(dialog.getByText(/The plan and its credits end at once/)).toBeVisible();
+  });
+
+  it("shows when no money comes back, as after a refund by Link", async () => {
+    const refunded = { ...purchases[1], paid: 0, amount: 0 };
+    const { user } = show({ ...paying(paid()), purchases: [refunded], user: mika });
+    expect(
+      screen.getByText("End Team now, until January 18, 2027. You get no money back."),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Withdraw from contract: Team" }));
+    expect(await screen.findByText(/The plan and its credits end at once/)).toBeVisible();
   });
 
   it("is offered once for a trial and the first payment after it", () => {

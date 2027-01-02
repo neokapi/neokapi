@@ -17,8 +17,9 @@ type EmailLoop struct {
 	// Trials is nil on a server where no trial ends.
 	Trials  *TrialReminder
 	Credits *CreditReminder
-	// Purchases sends each confirmation that the request or the event did not send.
-	Purchases *BillingNotifier
+	// Notifier sends each confirmation of a purchase that the request or the event did
+	// not send, and the emails that a subscription runs.
+	Notifier *BillingNotifier
 }
 
 // Run looks for emails that are due, at once and then every hour, until ctx is
@@ -39,9 +40,13 @@ func (l *EmailLoop) Run(ctx context.Context) {
 				return nil
 			})
 		}
-		if l.Purchases != nil {
+		if l.Notifier != nil {
 			_ = observe.Contain(ctx, "purchase confirmations", func() error {
-				l.Purchases.NotifyPurchases(ctx, "")
+				l.Notifier.NotifyPurchases(ctx, "")
+				return nil
+			})
+			_ = observe.Contain(ctx, "emails that a subscription runs", func() error {
+				l.Notifier.NotifyRunning(ctx, time.Now())
 				return nil
 			})
 		}

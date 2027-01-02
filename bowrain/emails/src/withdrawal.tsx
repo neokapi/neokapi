@@ -13,6 +13,7 @@ import {
 } from "@react-email/components";
 import * as React from "react";
 import { BoughtRows, type PurchaseKind } from "./purchase";
+import { WithdrawalInNorwegian, type WithdrawalInNorwegianProps } from "./norwegian";
 import { SELLER } from "./seller";
 import {
   main,
@@ -43,6 +44,8 @@ interface WithdrawalEmailProps {
   amount: string;
   /** The day and the time of the withdrawal. */
   withdrawnAt: string;
+  /** The values of the section in Norwegian. Without it, the email has no such section. */
+  norwegian?: Omit<WithdrawalInNorwegianProps, "kind">;
 }
 
 /**
@@ -61,6 +64,7 @@ export const WithdrawalEmail = ({
   credits,
   amount,
   withdrawnAt,
+  norwegian,
 }: WithdrawalEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -121,6 +125,8 @@ export const WithdrawalEmail = ({
             Is something not right? Write to{" "}
             <Link href={`mailto:${SELLER.email}`}>{SELLER.email}</Link>.
           </Text>
+
+          {norwegian && <WithdrawalInNorwegian kind={kind} {...norwegian} />}
         </Section>
 
         {/* ── Footer ─────────────────────────────────── */}

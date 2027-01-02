@@ -14,6 +14,7 @@ import {
   Text,
 } from "@react-email/components";
 import * as React from "react";
+import { PurchaseInNorwegian, type PurchaseInNorwegianProps } from "./norwegian";
 import { SELLER } from "./seller";
 import {
   main,
@@ -56,6 +57,8 @@ export interface PurchaseEmailProps {
   withdrawUntil: string;
   /** Deep link to the Billing page of the workspace. */
   billingURL: string;
+  /** The values of the section in Norwegian. Without it, the email has no such section. */
+  norwegian?: Omit<PurchaseInNorwegianProps, "kind">;
 }
 
 /** What was bought, in a row of the table and in the withdrawal form. */
@@ -116,6 +119,7 @@ export const PurchaseEmail = ({
   trialEnds,
   withdrawUntil,
   billingURL,
+  norwegian,
 }: PurchaseEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -240,6 +244,8 @@ export const PurchaseEmail = ({
             Link, a company of Stripe, takes the payment for us and sends the receipts. A receipt
             has the amount in the currency that you paid in.
           </Text>
+
+          {norwegian && <PurchaseInNorwegian kind={kind} {...norwegian} />}
         </Section>
 
         {/* ── Footer ─────────────────────────────────── */}

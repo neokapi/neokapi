@@ -14,6 +14,7 @@
   "purchase-plan": "Your {{.Plan}} subscription has started ({{.WorkspaceName}})",
   "purchase-trial": "Your {{.Plan}} trial has started ({{.WorkspaceName}})",
   "review-request": "Waiting for your review: {{.ChangeSetName}} ({{.WorkspaceName}})",
+  "subscription-running": "Your {{.Plan}} subscription is running ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",
   "trial-ending": "Your trial ends on {{.EndDate}} ({{.WorkspaceName}})",
   "welcome": "Welcome to Bowrain ({{.WorkspaceName}})",

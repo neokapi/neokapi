@@ -296,7 +296,7 @@ func (m *Mailer) SendPaymentConfirm(ctx context.Context, to, locale string, data
 
 // sendAboutPlan sends the named template. data is for the subject, which is plain
 // text, and escaped is the same for the HTML body.
-func (m *Mailer) sendAboutPlan(ctx context.Context, to, locale, name string, data any, escaped map[string]string) error {
+func (m *Mailer) sendAboutPlan(ctx context.Context, to, locale, name string, data, escaped any) error {
 	body, err := m.execute(locale, name+".html", escaped)
 	if err != nil {
 		return err
@@ -360,10 +360,13 @@ type PurchaseData struct {
 	WithdrawnAt string
 	// BillingURL is the full URL of the workspace's Billing page.
 	BillingURL string
+	// Norwegian has the values for the section in Norwegian, with the days, the amounts and
+	// the numbers in their Norwegian form. Without it, the email has no such section.
+	Norwegian *PurchaseData
 }
 
-func (d PurchaseData) escaped() map[string]string {
-	return map[string]string{
+func (d PurchaseData) escaped() map[string]any {
+	values := map[string]any{
 		"WorkspaceName": html.EscapeString(d.WorkspaceName),
 		"BoughtOn":      html.EscapeString(d.BoughtOn),
 		"Credits":       html.EscapeString(d.Credits),
@@ -375,6 +378,10 @@ func (d PurchaseData) escaped() map[string]string {
 		"WithdrawnAt":   html.EscapeString(d.WithdrawnAt),
 		"BillingURL":    escapeURL(d.BillingURL),
 	}
+	if d.Norwegian != nil {
+		values["Norwegian"] = d.Norwegian.escaped()
+	}
+	return values
 }
 
 // template returns the name of the template for the kind of the purchase.
@@ -390,6 +397,44 @@ func (m *Mailer) SendPurchase(ctx context.Context, to, locale string, data Purch
 // SendWithdrawal renders and sends the confirmation of a withdrawal to the given address.
 func (m *Mailer) SendWithdrawal(ctx context.Context, to, locale string, data PurchaseData) error {
 	return m.sendAboutPlan(ctx, to, locale, data.template("withdrawal"), data, data.escaped())
+}
+
+// SubscriptionRunningData holds the dynamic values for the subscription-running email,
+// which the owner of a paid workspace gets twice a year or more.
+type SubscriptionRunningData struct {
+	// WorkspaceName is the human-readable workspace name.
+	WorkspaceName string
+	// Plan is the name of the plan.
+	Plan string
+	// Price is the price of the plan for a month without VAT, with the currency.
+	Price string
+	// NextPayment is the day of the next payment, in the form of the reader's language.
+	// When another plan starts on that day, its name and its price follow.
+	NextPayment string
+	// BillingURL is the full URL of the workspace's Billing page.
+	BillingURL string
+	// Norwegian has the values for the section in Norwegian, as in PurchaseData.
+	Norwegian *SubscriptionRunningData
+}
+
+func (d SubscriptionRunningData) escaped() map[string]any {
+	values := map[string]any{
+		"WorkspaceName": html.EscapeString(d.WorkspaceName),
+		"Plan":          html.EscapeString(d.Plan),
+		"Price":         html.EscapeString(d.Price),
+		"NextPayment":   html.EscapeString(d.NextPayment),
+		"BillingURL":    escapeURL(d.BillingURL),
+	}
+	if d.Norwegian != nil {
+		values["Norwegian"] = d.Norwegian.escaped()
+	}
+	return values
+}
+
+// SendSubscriptionRunning renders and sends the email that a subscription runs, and how to
+// cancel it, to the given address.
+func (m *Mailer) SendSubscriptionRunning(ctx context.Context, to, locale string, data SubscriptionRunningData) error {
+	return m.sendAboutPlan(ctx, to, locale, "subscription-running", data, data.escaped())
 }
 
 // ReviewRequestData holds the dynamic values for the review-request email: the

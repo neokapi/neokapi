@@ -14,6 +14,7 @@
   "purchase-plan": "▒ Ýöüŕ {{.Plan}} šüḃšćŕîṕťîöñ ĥàš šťàŕťéḋ ({{.WorkspaceName}}) ▒",
   "purchase-trial": "▒ Ýöüŕ {{.Plan}} ťŕîàĺ ĥàš šťàŕťéḋ ({{.WorkspaceName}}) ▒",
   "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
+  "subscription-running": "▒ Ýöüŕ {{.Plan}} šüḃšćŕîṕťîöñ îš ŕüññîñĝ ({{.WorkspaceName}}) ▒",
   "task-assigned": "▒ {{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}}) ▒",
   "trial-ending": "▒ Ýöüŕ ťŕîàĺ éñḋš öñ {{.EndDate}} ({{.WorkspaceName}}) ▒",
   "welcome": "▒ Ŵéĺćöḿé ťö Ḃöŵŕàîñ ({{.WorkspaceName}}) ▒",

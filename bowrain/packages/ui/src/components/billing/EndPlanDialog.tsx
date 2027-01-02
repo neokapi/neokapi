@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@neokapi/ui-primitives";
 import { formatDay, formatMoney } from "./format";
-import { WithdrawalFacts, type PlanNames, type Withdrawer } from "./Withdrawal";
+import { WithdrawalFacts, isTrial, type PlanNames, type Withdrawer } from "./Withdrawal";
 
 interface EndPlanProps {
   /** What the person pressed: the button that cancels, or the one that withdraws. */
@@ -130,9 +130,9 @@ function EndPlan({
 }
 
 function atOnce(purchase: Purchase): string {
-  return purchase.paid > 0
-    ? t("You withdraw from the contract. The plan and its credits end at once.")
-    : t("You withdraw from the contract. The trial and its credits end at once.");
+  return isTrial(purchase)
+    ? t("You withdraw from the contract. The trial and its credits end at once.")
+    : t("You withdraw from the contract. The plan and its credits end at once.");
 }
 
 function Choice({

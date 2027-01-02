@@ -1,0 +1,15 @@
+På norsk
+Du har kjøpt {{.Credits}} AI-kreditter til arbeidsområdet {{.WorkspaceName}} den {{.BoughtOn}}, og har betalt {{.Amount}} inkludert mva. Dette er en engangsbetaling. Kredittene utløper ikke.
+Angrerett
+Du kan angre til og med {{.WithdrawUntil}}, uten å oppgi noen grunn. Du ba oss om å starte med en gang. Derfor trekker vi prisen for kredittene du har brukt, fra beløpet du får tilbake.
+Åpne Billing og velg Withdraw from purchase, eller send oss en e-post. Du kan bruke dette skjemaet, men du må ikke:
+Til Skissefabrikken AS, Jensmessveien 2B, 0376 Oslo, Norge, hello@bowrain.cloud:
+Jeg meddeler herved at jeg ønsker å gå fra min avtale om kjøp av følgende tjeneste:
+Bowrain, AI-kreditter
+Bestilt den: {{.BoughtOn}}
+Kundens navn og adresse:
+Arbeidsområdets navn: {{.WorkspaceName}}
+Dato:
+Selger
+Skissefabrikken AS, organisasjonsnummer 933 568 326, Jensmessveien 2B, 0376 Oslo, Norge. E-post: hello@bowrain.cloud.
+Link, et selskap i Stripe-konsernet, tar imot betalingen for oss og sender kvitteringene. Kvitteringen viser beløpet i valutaen du betalte i.
