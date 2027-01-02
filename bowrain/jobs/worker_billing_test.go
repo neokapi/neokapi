@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -121,6 +122,33 @@ func TestWorkerBilling_PlatformDeducts(t *testing.T) {
 	usage, err := f.quota.GetUsageSummary(ctx, wsID)
 	require.NoError(t, err)
 	assert.Positive(t, usage.UsedTokens, "platform run must record ai_usage (abuse cap)")
+}
+
+// The usage of a job is recorded under the model that did the work: the
+// platform's own setting wins over the model the job requested.
+func TestWorkerBilling_RecordsTheModelThatRan(t *testing.T) {
+	tests := map[string]struct{ platform, requested, want string }{
+		"the platform's model":       {"platform-model", "requested-model", "platform-model"},
+		"the model the job requests": {"", "requested-model", "requested-model"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newBillingWorkerFixture(t)
+			storekeytest.Workspace(t, f.db, "ws-model", "acme")
+			require.NoError(t, f.billing.GrantCredits(t.Context(), "ws-model", 1_000_000, billing.SourcePlan))
+			f.deps.Platform.Model = tt.platform
+			f.runJob(t, &TranslationJob{
+				ID: "job-model", WorkspaceSlug: "acme", WorkspaceID: "ws-model", ProjectID: f.projectID,
+				ItemName: "en.json", TargetLocale: "fr", ProviderConfigID: "platform", Model: tt.requested, Status: StatusQueued,
+			})
+
+			usage, err := f.quota.GetUsageByModel(t.Context(), "ws-model", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+			require.NoError(t, err)
+			require.Len(t, usage, 1)
+			assert.Equal(t, tt.want, usage[0].Model)
+			assert.Positive(t, usage[0].TotalTokens)
+		})
+	}
 }
 
 // TestWorkerBilling_PlatformDeductsThroughReload is the BLOCKER-1 regression: it

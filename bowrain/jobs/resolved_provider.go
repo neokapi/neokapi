@@ -34,6 +34,10 @@ type ResolvedProvider struct {
 	// Provider is the provider type the LLM was built from. It decides
 	// whether the job's calls are metered (Metered).
 	Provider aiprovider.ProviderID
+	// Model is the model the calls use. The usage of a job is recorded under
+	// it, not under the model the job requested, because the platform's own
+	// setting wins over that one.
+	Model string
 }
 
 // Metered reports whether the job's calls count against the workspace's AI

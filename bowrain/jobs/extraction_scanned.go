@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -122,8 +123,13 @@ func (s *extractionJobStore) RecordSkippedBlocks(ctx context.Context, id string,
 // text: the extractor, the locale, the model and whether a NER pass ran. A
 // block read under other settings is read again.
 func extractionSettings(locale model.LocaleID, modelName string, ner bool) string {
-	return strings.Join([]string{extractorVersion, string(locale), modelName, strconv.FormatBool(ner)}, "|")
+	return strings.Join([]string{extractorVersion, string(locale), cmp.Or(modelName, unsetExtractionModel), strconv.FormatBool(ner)}, "|")
 }
+
+// unsetExtractionModel is the model part of the settings for a project that sets
+// no extraction model, whichever model the platform runs. It is a fixed part of a
+// stored key: with another value, every block of these projects is read again.
+const unsetExtractionModel = "gpt-4o-mini"
 
 // scannedBlockKey identifies a block's text for the scanned-block record: the
 // block's id and a hash of the text the extractor reads from its source, so a

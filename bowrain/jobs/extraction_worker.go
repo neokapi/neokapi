@@ -650,16 +650,14 @@ func createReviewItemsFromParts(ctx context.Context, deps *ExtractionWorkerDeps,
 	return created, nil
 }
 
-// extractionModelName is the model a job extracts with: the job's own, the
-// project's extraction_model, or the default.
+// extractionModelName is the model a job requests: its own, or the project's
+// extraction_model. It is "" when neither sets one, and the job then runs on the
+// platform's model (PlatformProviderConfig.ModelFor).
 func extractionModelName(job *ExtractionJob, proj *bstore.Project) string {
 	if job.Model != "" {
 		return job.Model
 	}
-	if proj.Properties != nil && proj.Properties["extraction_model"] != "" {
-		return proj.Properties["extraction_model"]
-	}
-	return "gpt-4o-mini"
+	return proj.Properties["extraction_model"]
 }
 
 // extractionPromptOverhead is the tokens that the instructions and the known
@@ -738,9 +736,6 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 		if platform == nil {
 			return ResolvedProvider{}, errNoPlatformProvider
 		}
-		// Build resolves the generic (e.g. bedrock) or Azure path from the same
-		// config; the operator-configured Model wins over the Azure-centric
-		// modelName default for non-Azure providers.
 		prov, _, err := platform.Build(modelName)
 		if err != nil {
 			return ResolvedProvider{}, err
@@ -749,6 +744,7 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 			LLM:      prov,
 			Source:   ProviderSourcePlatform,
 			Provider: aiprovider.ProviderID(platform.Provider),
+			Model:    platform.ModelFor(modelName),
 		}, nil
 	}
 

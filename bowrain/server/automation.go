@@ -668,7 +668,7 @@ func (s *Server) extractionJob(ctx context.Context, proj *store.Project, pushID 
 		ProjectID:   proj.ID,
 		Locale:      string(proj.DefaultSourceLanguage),
 		PushID:      pushID,
-		Model:       cmp.Or(proj.Properties["extraction_model"], "gpt-4o-mini"),
+		Model:       proj.Properties["extraction_model"],
 		Status:      jobs.ExtractionStatusQueued,
 	}
 }

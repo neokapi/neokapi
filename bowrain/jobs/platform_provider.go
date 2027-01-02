@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,20 +60,30 @@ func activePlatform(ctx context.Context, workspaceID string, static *PlatformPro
 	return static
 }
 
+// ModelFor is the model a job runs on: the configured Model, else the one the job
+// requests, else the provider's default model in the catalog. The configured
+// Model wins because a job may request a model that the provider does not have.
+func (c PlatformProviderConfig) ModelFor(jobModel string) string {
+	return cmp.Or(c.Model, jobModel, defaultModelOf(aiprovider.ProviderID(c.Provider)))
+}
+
+// defaultModelOf is a provider's default model in the catalog, or "" for a
+// provider without one.
+func defaultModelOf(id aiprovider.ProviderID) string {
+	info, _ := aiprovider.ProviderInfoFor(id)
+	return info.DefaultModel
+}
+
 // Build returns the LLMProvider for a platform translation job plus the provider
 // type string used for rate limiting. jobModel is the model requested by the job
-// (translationJobProvider in bowrain/server). For the generic provider path the
-// operator-configured Model wins when set, because the job's default model
-// is Azure/OpenAI-centric and may not name a valid model for other providers.
+// (translationJobProvider in bowrain/server), or "" when it requests none
+// (ModelFor).
 //
 // Exported so the server's synchronous editor platform path can resolve the same
 // upstream as the async worker from the identical configuration.
 func (c PlatformProviderConfig) Build(jobModel string) (aiprovider.LLMProvider, string, error) {
 	if c.Provider != "" {
-		model := c.Model
-		if model == "" {
-			model = jobModel
-		}
+		model := c.ModelFor(jobModel)
 		// In the worker the call is paced under the platform-wide limits of
 		// the provider and model (AIRateLimiter).
 		prov, err := newLimitedProvider(aiprovider.ProviderID(c.Provider), aiprovider.Config{

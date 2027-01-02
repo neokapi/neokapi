@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -1356,7 +1357,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				WorkspaceID:     job.WorkspaceID,
 				ProjectID:       job.ProjectID,
 				JobID:           job.ID,
-				Model:           job.Model,
+				Model:           resolved.Model,
 				Operation:       "translate",
 				PromptTokens:    chunkInput,
 				OutputTokens:    chunkOutput,
@@ -1366,7 +1367,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(chunkTokens), err,
 					"operation", "translate", "job_id", job.ID,
-					"workspace", job.WorkspaceSlug, "model", job.Model)
+					"workspace", job.WorkspaceSlug, "model", resolved.Model)
 			}
 		}
 		// The chunk's usage is recorded, so its reservation is given back;
@@ -1597,6 +1598,7 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 			LLM:      prov,
 			Source:   ProviderSourcePlatform,
 			Provider: aiprovider.ProviderID(platform.Provider),
+			Model:    platform.ModelFor(job.Model),
 		}, nil
 	}
 
@@ -1619,10 +1621,7 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 		return nil, err
 	}
 
-	model := cfg.Model
-	if model == "" {
-		model = job.Model
-	}
+	model := cmp.Or(cfg.Model, job.Model, defaultModelOf(aiprovider.ProviderID(cfg.Type)))
 	// The workspace's own key is paced under limits of its own, never the
 	// platform's.
 	prov, err := newLimitedProvider(aiprovider.ProviderID(cfg.Type), aiprovider.Config{
@@ -1637,6 +1636,7 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 		LLM:      prov,
 		Source:   ProviderSourceBYO,
 		Provider: aiprovider.ProviderID(cfg.Type),
+		Model:    model,
 	}, nil
 }
 

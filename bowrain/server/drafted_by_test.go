@@ -53,9 +53,9 @@ func TestDraftedByMessage(t *testing.T) {
 			want: "Drafting with bedrock (eu.anthropic.claude-sonnet-4-6)",
 		},
 		{
-			name: "no platform settings service: the job's own model",
+			name: "no platform settings service and no model of the project",
 			s:    &Server{latestProviderConfig: saved(nil)},
-			want: "Drafting with platform (" + platformJobModel + ")",
+			want: "Drafting with platform",
 		},
 	}
 	for _, tc := range tests {

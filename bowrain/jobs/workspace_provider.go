@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,13 +27,7 @@ type WorkspaceProviderStore interface {
 // model when set, otherwise the provider's catalogued default model. An unknown
 // provider type yields "", which leaves the provider to pick its default.
 func BYOModel(cfg bstore.ProviderConfig) string {
-	if cfg.Model != "" {
-		return cfg.Model
-	}
-	if info, ok := aiprovider.ProviderInfoFor(aiprovider.ProviderID(cfg.Type)); ok {
-		return info.DefaultModel
-	}
-	return ""
+	return cmp.Or(cfg.Model, defaultModelOf(aiprovider.ProviderID(cfg.Type)))
 }
 
 // workspaceProvider is the provider a workspace saved for its own key, ready

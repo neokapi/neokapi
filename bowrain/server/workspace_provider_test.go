@@ -51,7 +51,7 @@ func TestCreateTranslationJobsProviderChoice(t *testing.T) {
 		{
 			name:         "no saved config runs on the platform",
 			wantConfigID: "platform",
-			wantModel:    platformJobModel,
+			wantModel:    "",
 		},
 		{
 			name:         "platform job takes the project's ai_model",
@@ -88,14 +88,14 @@ func TestCreateTranslationJobsProviderChoice(t *testing.T) {
 			name:         "a failed lookup leaves the provider for the job to read",
 			lookupErr:    assert.AnError,
 			wantConfigID: jobs.WorkspaceProviderConfig,
-			wantModel:    platformJobModel,
+			wantModel:    "",
 		},
 		{
 			name:         "a failed lookup does not refuse the job for credits the workspace may not need",
 			lookupErr:    assert.AnError,
 			zeroCredits:  true,
 			wantConfigID: jobs.WorkspaceProviderConfig,
-			wantModel:    platformJobModel,
+			wantModel:    "",
 		},
 	}
 	for _, tc := range tests {

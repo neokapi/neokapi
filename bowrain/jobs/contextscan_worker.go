@@ -595,8 +595,8 @@ func contextScanPlatform(ctx context.Context, deps *ContextScanWorkerDeps) (work
 		LLM:      prov,
 		Source:   ProviderSourcePlatform,
 		Provider: aiprovider.ProviderID(platform.Provider),
-		// The configured model, otherwise the provider kind (Azure path).
-		Model: cmp.Or(platform.Model, provKind),
+		// The provider kind for a provider without a default model.
+		Model: cmp.Or(platform.ModelFor(""), provKind),
 	}, nil
 }
 
