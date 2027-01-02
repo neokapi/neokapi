@@ -28,9 +28,6 @@ const MIME = {
   ".woff2": "font/woff2",
 };
 
-/** How a build without an analytics key says so, and with one that no project has. */
-const [NO_KEY, TEST_KEY] = ['posthogKey:""', 'posthogKey:"phc_test"'];
-
 function serve(dir) {
   return createServer(async (req, res) => {
     try {
@@ -46,10 +43,7 @@ function serve(dir) {
         return;
       }
       res.writeHead(200, { "content-type": MIME[path.extname(p)] ?? "application/octet-stream" });
-      const body = await readFile(p);
-      // The published site has analytics and a preview has none. The audits are
-      // about the published site, so the served copy gets a key.
-      res.end(path.extname(p) === ".js" ? body.toString().replace(NO_KEY, TEST_KEY) : body);
+      res.end(await readFile(p));
     } catch {
       res.writeHead(500).end();
     }
@@ -57,9 +51,9 @@ function serve(dir) {
 }
 
 /**
- * A context the analytics library takes for a visitor's. It sends nothing from
- * a browser that says it is driven by a script or has no window, and an audit
- * of what leaves the page has to run with it awake.
+ * A context that looks like a visitor's. Libraries that count visits send
+ * nothing from a browser that is driven by a script or has no window, so an
+ * audit of what leaves the page would miss them without it.
  */
 export async function visitorContext(browser) {
   const page = await browser.newPage();

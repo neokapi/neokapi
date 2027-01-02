@@ -98,16 +98,6 @@ const docsChannel =
       }
     : undefined;
 
-// Cookieless analytics (pageviews + app CTA clicks; see
-// src/clientModules/analytics.ts and @neokapi/docs-shared). Key-gated: with no
-// POSTHOG_KEY at build time — local dev, fork builds, PR previews — the client
-// module never initializes and no analytics code loads. The host defaults to
-// the PostHog EU ingestion endpoint. PR previews are keyless in CI; the /prs/
-// base-path marker additionally tags any keyed preview build as "preview".
-const posthogKey = process.env.POSTHOG_KEY ?? "";
-const posthogHost = process.env.POSTHOG_HOST ?? "https://eu.i.posthog.com";
-const analyticsEnvironment = docsBaseUrl.includes("/prs/") ? "preview" : "prod";
-
 // The approved sentences live in packaging/product-lines.json, which kapi reads
 // and checks on every PR. It has no reader for this file.
 const productLines = JSON.parse(
@@ -184,14 +174,9 @@ const config: Config = {
     cdnBaseUrl: process.env.DOCS_CDN_URL ?? "",
     cdnSitePrefix: "bowrain",
     cdnWasmVersion: process.env.DOCS_CDN_VERSION ?? "dev",
-    posthogKey,
-    posthogHost,
-    analyticsEnvironment,
   },
 
-  // Cookieless analytics: pageviews + app CTA clicks (key-gated no-op without
-  // POSTHOG_KEY).
-  clientModules: ["./src/clientModules/analytics.ts"],
+  clientModules: ["./src/clientModules/appLinks.ts"],
 
   markdown: {
     hooks: {

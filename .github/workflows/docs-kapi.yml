@@ -411,13 +411,6 @@ jobs:
           DOCS_CDN_URL: ${{ env.CDN_URL }}
           DOCS_CDN_VERSION: ${{ github.event_name != 'pull_request' && env.BUILD_SHA || '' }}
           DOCS_CDN_WASM_DIR: ${{ needs.resolve.outputs.channel == 'stable' && 'engine' || 'wasm' }}
-          # Cookieless analytics (see web/src/clientModules/analytics.ts). The
-          # key is the PUBLIC client-side key already hardcoded in
-          # _build-web.yml; set only on push so PR previews and forks never
-          # initialize analytics. Empty key → the site executes zero analytics
-          # code. The host is an address of ours that passes events on to PostHog EU.
-          POSTHOG_KEY: ${{ github.event_name != 'pull_request' && 'phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD' || '' }}
-          POSTHOG_HOST: https://relay.bowrain.cloud
 
       # The artifact NAME carries the channel: pages-deploy.yml slots kapi-site
       # at the site root and kapi-site-next under /next/, so neither deploy can
@@ -438,6 +431,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         env:
           DOCS_BASE_URL: ${{ needs.resolve.outputs.base }}
+          DOCS_CDN_URL: ${{ env.CDN_URL }}
         run: |
           node web/scripts/assert-opened-file-stays.mjs
           node web/scripts/assert-no-eager-engine.mjs

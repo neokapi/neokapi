@@ -20,8 +20,7 @@
     "test": "vp test"
   },
   "dependencies": {
-    "pagefind": "^1.6.0",
-    "posthog-js": "^1.467.13"
+    "pagefind": "^1.6.0"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

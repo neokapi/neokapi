@@ -118,7 +118,7 @@ in the EU. The server sends its events to PostHog in the EU directly. This is al
 | Events such as a new project, a run, a review decision, a change of plan | The name and the address of a workspace or a project |
 | An id of your account, of the workspace, of the project and of a text block | Your content, and file names and paths |
 | Languages, outcomes and counts | What you search for, or the text of what you click |
-| Your type of browser or app, the size of its window and your time zone | A recording of the screen |
+| Your type of browser or app, the size of its window, your time zone and how fast pages load | A recording of the screen |
 | A mark, if the administrators of the server marked your account as an internal or a test account | |
 
 As with every web request, your IP address reaches PostHog. For bowrain.cloud, PostHog is set
@@ -130,8 +130,11 @@ Two things don't depend on your answer. The server counts events that belong to 
 and to no person, such as a payment that Stripe reports. Error reports go to Sentry, without
 your name, your email address or your content.
 
-A server without an analytics key sends no usage data and doesn't ask. The documentation and
-the landing page use no cookies and respect the browser's Do Not Track setting.
+A server without an analytics key sends no usage data and doesn't ask.
+
+The website bowrain.cloud and this documentation have no script that counts visits, and store only
+what you choose there, such as light or dark. The [privacy policy](https://bowrain.cloud/privacy#usage) describes
+what we count from the requests to our servers.
 
 ## Take your content out {#your-content-ownership-and-export}
 

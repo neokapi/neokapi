@@ -186,6 +186,13 @@ them for us. `kapi telemetry status` prints the address.
 As with every request on the internet, the address receives it from your network
 address. The events have `0.0.0.0` in its place.
 
+## This website {#this-website}
+
+This website has no script that counts visits and sets no cookies. Your browser
+stores what you choose here, such as light or dark. GitHub hosts the site and
+[stores the IP addresses of visitors](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection)
+for security.
+
 ## Delivery {#delivery}
 
 Each event is written to a file under `~/.cache/kapi/telemetry`
