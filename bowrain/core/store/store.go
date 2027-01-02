@@ -527,9 +527,10 @@ type PushApplyStore interface {
 // StatisticsStore is the optional capability of a database that plans a read
 // from statistics it takes from time to time.
 type StatisticsStore interface {
-	// RefreshStatistics takes them anew for the tables a push writes a row for
-	// each block to. Without it, a read that joins two of them can compare every
-	// block of a new project with every translation of it, until the database
-	// next takes them by itself.
+	// RefreshStatistics takes them anew for the tables that get a row for each
+	// block or translation of a project: those a push writes, and the verdicts
+	// of the ship gate. Without it, a read that joins two of them can compare
+	// every block of a new project with every translation of it, until the
+	// database next takes them by itself.
 	RefreshStatistics(ctx context.Context, projectID string) error
 }

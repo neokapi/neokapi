@@ -19,8 +19,16 @@ import (
 // before it answers, and than a pass judges in one page.
 func largeProject(t *testing.T) (s *Server, cs *bstore.PostgresStore, proj *platstore.Project, texts int) {
 	t.Helper()
-	s, wsID, _ := newRecheckHarness(t)
 	texts = shipJudgeInline + 200
+	s, cs, proj = unjudgedProject(t, texts)
+	return s, cs, proj, texts
+}
+
+// unjudgedProject is a project with a number of French translations that nothing has
+// judged.
+func unjudgedProject(t *testing.T, texts int) (s *Server, cs *bstore.PostgresStore, proj *platstore.Project) {
+	t.Helper()
+	s, wsID, _ := newRecheckHarness(t)
 	blocks := make([]*model.Block, 0, texts)
 	for i := range texts {
 		blocks = append(blocks, pendingFrBlock(fmt.Sprintf("b%d", i), fmt.Sprintf("Hello %d", i), fmt.Sprintf("Bonjour %d", i)))
@@ -29,7 +37,7 @@ func largeProject(t *testing.T) (s *Server, cs *bstore.PostgresStore, proj *plat
 	cs = s.ContentStore.(*bstore.PostgresStore)
 	proj, err := cs.GetProject(t.Context(), projID)
 	require.NoError(t, err)
-	return s, cs, proj, texts
+	return s, cs, proj
 }
 
 func verdictsOf(t *testing.T, cs *bstore.PostgresStore, projectID string) (n int) {
@@ -115,6 +123,50 @@ func TestShipJudge_CountsWhatMadeTranslationsDue(t *testing.T) {
 	w = pass()
 	assert.Equal(t, shipJudgeDue{shipGateDueChecks: texts - 1, platstore.ShipGateDueText: 1}, w.why)
 	assert.Equal(t, "checks", w.why.most())
+}
+
+// refreshCounter counts how often the statistics of the database are refreshed.
+type refreshCounter struct {
+	*bstore.PostgresStore
+	refreshes int
+}
+
+func (s *refreshCounter) RefreshStatistics(ctx context.Context, projectID string) error {
+	s.refreshes++
+	return s.PostgresStore.RefreshStatistics(ctx, projectID)
+}
+
+// The first pass over a large project fills the table of verdicts, and the
+// database plans the next pages for an empty table until its statistics are
+// refreshed. The pass refreshes them once. A later pass over verdicts that are
+// there does not.
+func TestShipJudge_TheFirstPassRefreshesTheStatisticsOnce(t *testing.T) {
+	const texts = shipJudgeRefresh + shipJudgePage + 200
+	s, cs, proj := unjudgedProject(t, texts)
+	counter := &refreshCounter{PostgresStore: cs}
+	s.ContentStore = counter
+	pass := func() {
+		t.Helper()
+		w := &shipJudgeWork{shipStream: shipStream{proj.ID, "main"}, locales: []string{"fr"}}
+		for more := true; more; {
+			var err error
+			more, err = (&shipJudge{s: s, db: cs.DB().DB}).slice(t.Context(), w)
+			require.NoError(t, err)
+		}
+		require.Equal(t, texts, w.stored)
+	}
+
+	pass()
+	assert.Equal(t, 1, counter.refreshes)
+	var rows float64
+	require.NoError(t, cs.DB().QueryRowContext(t.Context(),
+		`SELECT reltuples FROM pg_class WHERE oid = 'ship_verdicts'::regclass`).Scan(&rows))
+	assert.GreaterOrEqual(t, int(rows), shipJudgeRefresh, "the statistics include the verdicts stored so far")
+
+	_, err := cs.DB().ExecContext(t.Context(), `UPDATE ship_verdicts SET gate = 'before' WHERE project_id=$1`, proj.ID)
+	require.NoError(t, err)
+	pass()
+	assert.Equal(t, 1, counter.refreshes)
 }
 
 // stoppingStore ends a pass once it has stored a page.
