@@ -353,7 +353,7 @@ func (s *PostgresStore) PushApplied(ctx context.Context, jobID string) ([]byte, 
 // RefreshStatistics implements platstore.StatisticsStore. A table that another
 // session analyzes or changes is left out rather than waited for.
 func (s *PostgresStore) RefreshStatistics(ctx context.Context, projectID string) error {
-	tables := `blocks, unit_decisions, edition_writers`
+	tables := `blocks, unit_decisions, edition_writers, ship_verdicts`
 	// All translations of a project are in one partition of their table.
 	var partition string
 	err := s.db.QueryRowContext(ctx,

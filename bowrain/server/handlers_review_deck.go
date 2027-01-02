@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,6 +23,7 @@ import (
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/passage"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -370,68 +372,79 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 }
 
 // classifyDeck computes the facts of the deck's translations that have none,
-// or whose facts no longer hold, deckClassifyBatch at a time and at most
-// budget in one call, and returns how many it classified. Only each batch's
-// blocks are read whole. A deck request classifies deckClassifyBudget; the
-// background sorter (deckSorter) classifies the rest.
-func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.ReviewDeckStore, proj *store.Project, q store.ReviewDeckQuery, policy reviewdeck.DeckPolicy, budget int) (int, error) {
-	targetLoc := model.LocaleID(q.Locale)
-	var gate *termGate
+// or whose facts no longer hold, at most budget in one call, and returns how
+// many it classified. The translations to classify are listed once, because the
+// listing reads every translation of the deck that waits. They are then
+// classified deckClassifyBatch at a time, and only a batch's blocks are read
+// whole. A deck request classifies deckClassifyBudget; the background sorter
+// (deckSorter) classifies the rest.
+func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.ReviewDeckStore, proj *store.Project, q store.ReviewDeckQuery, policy reviewdeck.DeckPolicy, budget int) (done int, err error) {
+	// A trace leaves the workspace, so the span holds a count, and no text,
+	// name or id.
+	ctx, span := coreobserve.Start(ctx, "review.deck", "review deck: sort translations")
+	defer func() {
+		span.SetAttr("sorted", strconv.Itoa(done))
+		span.End(err)
+	}()
+	entries, err := decks.UnclassifiedReview(ctx, q, budget)
+	if err != nil || len(entries) == 0 {
+		return 0, err
+	}
+	gate, err := s.resolveTermGate(ctx, proj, q.Stream, wsID, []model.LocaleID{model.LocaleID(q.Locale)})
+	if err != nil {
+		return 0, err
+	}
 	points := s.newPointChecks(ctx, proj, q.Stream)
-	done := 0
-	for done < budget {
-		entries, err := decks.UnclassifiedReview(ctx, q, min(deckClassifyBatch, budget-done))
-		if err != nil {
+	for batch := range slices.Chunk(entries, deckClassifyBatch) {
+		if err := s.classifyDeckBatch(ctx, decks, proj, q, policy, gate, points, batch); err != nil {
 			return done, err
 		}
-		if len(entries) == 0 {
-			return done, nil
-		}
-		if gate == nil {
-			if gate, err = s.resolveTermGate(ctx, proj, q.Stream, wsID, []model.LocaleID{targetLoc}); err != nil {
-				return done, err
-			}
-		}
-		ids := make([]string, 0, len(entries))
-		for _, e := range entries {
-			if !slices.Contains(ids, e.BlockID) {
-				ids = append(ids, e.BlockID)
-			}
-		}
-		byID, err := s.deckBlocks(ctx, proj.ID, q.Stream, ids)
-		if err != nil {
-			return done, err
-		}
-		preReviews, err := s.ContentStore.PreReviews(ctx, proj.ID, q.Stream, ids)
-		if err != nil {
-			slog.WarnContext(ctx, "review deck: read pre-reviews failed", "project", proj.ID, "error", err)
-		}
-		facts := make([]store.ReviewDeckFacts, 0, len(entries))
-		for _, e := range entries {
-			sb := byID[e.BlockID]
-			if sb == nil {
-				continue
-			}
-			// Facts are kept until the text or the policy changes, so none is
-			// recorded from checks that could not be read.
-			checks, err := points.resolve(ctx, e.ItemName, targetLoc)
-			if err != nil {
-				return done, fmt.Errorf("%w: %w", errRulesUnread, err)
-			}
-			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, checks, gate, preReviews, policy, q.Policy))
-		}
-		if err := decks.RecordReviewDeckFacts(ctx, proj.ID, q.Stream, facts); err != nil {
-			return done, err
-		}
-		// Classifying moves translations between the deck's groups, which
-		// the plan's snapshot counts.
-		s.touchPlanSnapshot(proj.ID)
-		done += len(entries)
-		if len(entries) < deckClassifyBatch {
-			return done, nil
-		}
+		done += len(batch)
 	}
 	return done, nil
+}
+
+// classifyDeckBatch computes and stores the facts of entries. Facts are stored
+// with the dates and revisions their entry was listed with, so those of a
+// translation that changed after the listing do not hold, and the next call
+// classifies it again.
+func (s *Server) classifyDeckBatch(ctx context.Context, decks store.ReviewDeckStore, proj *store.Project, q store.ReviewDeckQuery, policy reviewdeck.DeckPolicy, gate *termGate, points *derivePointChecks, entries []store.ReviewDeckEntry) error {
+	targetLoc := model.LocaleID(q.Locale)
+	ids := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !slices.Contains(ids, e.BlockID) {
+			ids = append(ids, e.BlockID)
+		}
+	}
+	byID, err := s.deckBlocks(ctx, proj.ID, q.Stream, ids)
+	if err != nil {
+		return err
+	}
+	preReviews, err := s.ContentStore.PreReviews(ctx, proj.ID, q.Stream, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "review deck: read pre-reviews failed", "project", proj.ID, "error", err)
+	}
+	facts := make([]store.ReviewDeckFacts, 0, len(entries))
+	for _, e := range entries {
+		sb := byID[e.BlockID]
+		if sb == nil {
+			continue
+		}
+		// Facts are kept until the text or the policy changes, so none is
+		// recorded from checks that could not be read.
+		checks, err := points.resolve(ctx, e.ItemName, targetLoc)
+		if err != nil {
+			return fmt.Errorf("%w: %w", errRulesUnread, err)
+		}
+		facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, checks, gate, preReviews, policy, q.Policy))
+	}
+	if err := decks.RecordReviewDeckFacts(ctx, proj.ID, q.Stream, facts); err != nil {
+		return err
+	}
+	// Classifying moves translations between the deck's groups, which
+	// the plan's snapshot counts.
+	s.touchPlanSnapshot(proj.ID)
+	return nil
 }
 
 // deckBlocks reads the named blocks whole, keyed by id.
@@ -705,9 +718,9 @@ func nonNilRuns(runs []model.Run) []model.Run {
 }
 
 // deckNotes are the lines a page card carries: the check findings, the
-// terminology and voice verdicts its facts hold, a rule of the terms or the
-// voice that the translation breaks and that only reports, and the terms its
-// source uses with the renderings the terms store holds for the language.
+// terminology and voice verdicts its facts hold, and a rule of the terms or the
+// voice that the translation breaks and that only reports. The terms its source
+// uses follow, with the renderings the terms store holds for the language.
 func (s *Server) deckNotes(ctx context.Context, b *model.Block, item string, loc model.LocaleID, facts store.ReviewDeckFacts, gate *termGate, proj *store.Project, tb terms.Terminology) []deckNote {
 	notes := []deckNote{}
 	if facts.Findings > 0 {

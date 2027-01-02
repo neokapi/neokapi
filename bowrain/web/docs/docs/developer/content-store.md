@@ -135,8 +135,10 @@ describes the rows.
 PostgreSQL plans a read from statistics that it takes from time to time, and
 they do not include the rows of a push that has just ended. After a push that
 wrote a few thousand blocks, the worker calls
-`StatisticsStore.RefreshStatistics` before anything reads them. A read of a large
-set inside the push's own transaction runs in `storage.WholeSetPlan`.
+`StatisticsStore.RefreshStatistics` before anything reads them. The first pass
+that checks the translations of a large project calls it once more, after the
+first few thousand verdicts. A read of a large set inside the push's own
+transaction runs in `storage.WholeSetPlan`.
 
 ## Streams {#streams}
 

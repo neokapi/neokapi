@@ -30,6 +30,9 @@ const (
 	// shipJudgeSlice is how long the background pass stays with one stream
 	// before the next one waiting has its turn.
 	shipJudgeSlice = 30 * time.Second
+	// shipJudgeRefresh is how many pairs without an earlier verdict a pass
+	// judges before it refreshes the statistics of the database.
+	shipJudgeRefresh = 3 * shipJudgePage
 	// shipJudgeAfterEdit is how long after a change a pass records what the
 	// stream's voice scores add up to. The changes made meanwhile are in it.
 	shipJudgeAfterEdit = 5 * time.Minute
@@ -431,6 +434,10 @@ type shipJudgeWork struct {
 	stored, of int
 	why        shipJudgeDue
 	since      time.Time
+	// unjudged is how many pairs without an earlier verdict the pass judged,
+	// and refreshed whether it refreshed the statistics of the database.
+	unjudged  int
+	refreshed bool
 }
 
 // startShipJudge starts the pass over the server's PostgreSQL database.
@@ -695,6 +702,7 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 		w.stored += page.stored
 		w.round += page.stored
 		w.after = page.last
+		j.refreshStatistics(ctx, w, page.due[store.ShipGateDueNew])
 		if !page.done {
 			continue
 		}
@@ -709,6 +717,26 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 	// What the slice judged is counted by the next read of the dashboard.
 	j.s.keptDashboards.drop(dashboardKey{proj.WorkspaceID, proj.ID, w.stream})
 	return true, nil
+}
+
+// refreshStatistics takes the statistics of the database anew, once in a pass,
+// when the pass has judged shipJudgeRefresh pairs without an earlier verdict. A
+// project nothing has judged has no row in the table of verdicts, and the
+// database plans the listing of each page for an empty table until it has new
+// statistics. judged is how many such pairs the last page had.
+func (j *shipJudge) refreshStatistics(ctx context.Context, w *shipJudgeWork, judged int) {
+	w.unjudged += judged
+	if w.refreshed || w.unjudged < shipJudgeRefresh {
+		return
+	}
+	w.refreshed = true
+	st, ok := store.Capability[store.StatisticsStore](j.s.ContentStore)
+	if !ok {
+		return
+	}
+	if err := st.RefreshStatistics(ctx, w.projectID); err != nil {
+		slog.WarnContext(ctx, "ship judge: the statistics of the database were not refreshed", "project", w.projectID, "error", err)
+	}
 }
 
 // finish announces the gates a pass that judged something has changed. The
