@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -482,6 +484,33 @@ func TestUp_NoProviderOffATerminal(t *testing.T) {
 	out, err = runUp(t, app(t), recipe)
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "Up to date")
+}
+
+// The browser build gives every AI step the demo provider in the tool-config preprocessor,
+// so a run needs no provider and no key there, whatever the project names.
+func TestUp_KeylessAIRunsWithoutAProvider(t *testing.T) {
+	for _, provider := range []string{"", "anthropic"} {
+		t.Run("provider "+strconv.Quote(provider), func(t *testing.T) {
+			isolateAI(t)
+			recipe, root := convergeFixture(t, []model.LocaleID{"nb-NO"}, gate.Gate{"translated": {Pct: 100}})
+			nameProvider(t, recipe, provider)
+			a := namedProviderApp(t, false)
+			a.Config = config.NewAppConfig()
+			a.KeylessAI = true
+			a.ToolReg.SetConfigPreprocessor(func(_ string, _ []string, cfg map[string]any) (map[string]any, error) {
+				cfg = maps.Clone(cfg)
+				if cfg == nil {
+					cfg = map[string]any{}
+				}
+				cfg["provider"] = "demo"
+				return cfg, nil
+			})
+
+			out, err := runUp(t, a, recipe)
+			require.NoError(t, err, out)
+			assert.FileExists(t, filepath.Join(root, "src/locales/nb-NO", "a.json"))
+		})
+	}
 }
 
 func TestUp_ProviderIndependentRunsSkipSetup(t *testing.T) {

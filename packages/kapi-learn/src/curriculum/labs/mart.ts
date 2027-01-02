@@ -244,15 +244,7 @@ export const martProject: Lab = {
   summary:
     "Ad hoc, nothing is kept between runs. A project keeps a content memory, a terms store and a record. This lab sets one up around KapiMart with kapi init, reads its context in, approved French pairs and the vocabulary, checks a returned draft against the terms, catches brand words in a new page, and runs the loop.",
   sample: "mart",
-  concepts: [
-    "kapi init",
-    "kapi add",
-    "store import",
-    "content memory",
-    "terms store",
-    "term-check",
-    "kapi up",
-  ],
+  concepts: ["kapi init", "store import", "content memory", "terms store", "term-check", "kapi up"],
   docs: [DOCS.firstProject, DOCS.memory, DOCS.terms, DOCS.checks],
   minutes: 7,
   chapters: [
@@ -260,19 +252,19 @@ export const martProject: Lab = {
       id: "init",
       title: "Set up a project",
       narration:
-        "kapi init writes a kapi.yaml for the content it recognises. It found the Markdown; the catalog it leaves to you, because a JSON file could be anything.",
+        "kapi init writes a kapi.yaml for the content it recognises. Here that is the Markdown pages and the English catalog.",
       command:
         "kapi init --name kapimart --target-locale fr --target-locale de --target-locale ja --agents none --no-rules-files",
       expect: ["Initialized kapi project"],
       look: { file: "kapi.yaml", view: "raw" },
     },
     {
-      id: "add",
-      title: "Claim the catalog",
+      id: "targets",
+      title: "Where the translations go",
       narration:
-        "kapi add brings the catalog into the project and sets where its translations go. The template contains the locale, so fr.json, de.json and ja.json are its targets.",
-      command: "kapi add src/en.json --target 'src/{lang}.json'",
-      expect: ["Added src/en.json"],
+        "The target of the catalog contains the locale, so fr.json, de.json and ja.json are its translations. To bring in a file that kapi init did not find, use kapi add.",
+      command: "grep -A 3 'src/en.json' kapi.yaml",
+      expect: ["src/{lang}.json"],
       look: { file: "kapi.yaml", view: "raw" },
     },
     {

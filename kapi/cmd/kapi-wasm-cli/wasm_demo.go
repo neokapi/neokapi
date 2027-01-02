@@ -85,6 +85,7 @@ func registerMT(reg *registry.ToolRegistry) {
 // where the credential-resolution preprocessor set by App.Init remains in
 // effect.
 func forceDemoProviders(app *cli.App) {
+	app.KeylessAI = true
 	reg := app.ToolReg
 	if reg == nil {
 		return

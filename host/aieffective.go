@@ -358,8 +358,12 @@ func (a *App) specRecycles(spec *flow.StepsSpec) bool {
 // stored ai.provider/ai.model default fills a step that names no provider
 // (appconfig.ApplyAIToolDefaults), then credentials.MissingCredential applies
 // the order of credentials.ResolveCredentials. A keyless provider (demo,
-// ollama, claude-code) always resolves. Nothing is read from the keychain.
+// ollama, claude-code) always resolves, and so does every step of an App with
+// KeylessAI. Nothing is read from the keychain.
 func (a *App) stepMissingCredential(toolName string, requires []string, cfg map[string]any) error {
+	if a.KeylessAI {
+		return nil
+	}
 	// ApplyAIToolDefaults writes into the map it is given, and cfg can be the
 	// recipe's own step config.
 	cfg = appconfig.ApplyAIToolDefaults(a.Config, toolName, requires, maps.Clone(cfg))
