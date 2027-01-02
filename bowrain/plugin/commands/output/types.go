@@ -378,6 +378,11 @@ type PushOutput struct {
 	// corrected in the files. Nil when there were none.
 	Translations *connector.PushedTranslations `json:"translations,omitempty"`
 
+	// Merges is what the push left of the originals that somebody changed on
+	// the server: the blocks that stay as the server has them, and those with
+	// a conflict that a person decides. Nil when there were none.
+	Merges *venue.PushMerges `json:"merges,omitempty"`
+
 	PushItems
 
 	// VerdictsRefused names the approvals the platform did not
@@ -423,6 +428,7 @@ func (o PushOutput) FormatText(w io.Writer) error {
 	o.formatAssets(w)
 	o.formatIngest(w)
 	WriteTranslations(w, o.Translations, o.DryRun)
+	WriteMerges(w, o.Merges)
 	o.FormatItems(w)
 	o.formatStructure(w)
 	o.FormatVoice(w)

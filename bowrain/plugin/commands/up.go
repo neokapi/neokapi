@@ -202,6 +202,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if err := reportPushTranslations(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
+	if err := reportPushMerges(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
+		return err
+	}
 	if err := reportPushIngest(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
@@ -344,6 +347,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 		}
 	}
 	if err := reportPushTranslations(cmd, jsonStream, pr, jsonOut); err != nil {
+		return err
+	}
+	if err := reportPushMerges(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
 	}
 	if err := reportPushIngest(cmd, jsonStream, pr, jsonOut); err != nil {
@@ -692,6 +698,28 @@ func reportPushTranslations(cmd *cobra.Command, stream *output.NDJSONStream, pr 
 	if app == nil || !app.Quiet {
 		output.WriteTranslations(cmd.ErrOrStderr(), pr.Translations, pr.DryRun)
 	}
+	return nil
+}
+
+// reportPushMerges writes what the push left of the originals that somebody
+// changed on the server (output.WriteMerges). Silent when there were none.
+// Under --json it is one NDJSON record of type "merges". --quiet keeps the
+// lines, as it does for `kapi push`: a text that the server did not take is a
+// result of the push, not its progress.
+func reportPushMerges(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	if pr.Merges.Empty() {
+		return nil
+	}
+	if jsonOut {
+		if stream == nil {
+			stream = output.NewNDJSONStream(cmd.OutOrStdout())
+		}
+		return stream.Encode(struct {
+			Type string `json:"type"`
+			*venue.PushMerges
+		}{Type: "merges", PushMerges: pr.Merges})
+	}
+	output.WriteMerges(cmd.ErrOrStderr(), pr.Merges)
 	return nil
 }
 

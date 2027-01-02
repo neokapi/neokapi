@@ -145,6 +145,10 @@ type PushResult struct {
 	// have and the venue lacked, and with those that somebody corrected in the
 	// files (connector.PushResult.Translations).
 	Translations *connector.PushedTranslations
+
+	// Merges is what the push left of the originals that somebody changed on
+	// the venue (connector.PushResult.Merges).
+	Merges *venue.PushMerges
 }
 
 // PullResult holds the structured result of a pull.
@@ -302,6 +306,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Kept:                  result.Kept,
 		Outside:               result.Outside,
 		Translations:          result.Translations,
+		Merges:                result.Merges,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
@@ -359,6 +364,7 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		AssetsTooLarge: result.AssetsTooLarge,
 		Ingest:         result.Ingest,
 		Kept:           result.Kept,
+		Merges:         result.Merges,
 		DryRun:         opts.DryRun,
 		UpToDate:       !opts.DryRun && result.BlocksPushed == 0 && len(result.Gone) == 0,
 	}, nil

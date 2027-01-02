@@ -58,6 +58,8 @@ type takingVenue struct {
 	// commits counts the pushes, inits those that began.
 	commits, inits int
 	parts          venue.PushParts
+	// merges is what every push leaves of the originals changed on the venue.
+	merges *venue.PushMerges
 	// trees are the answers to the requests for the tree. One that is
 	// unchanged has the tag the request had and no items.
 	trees []apiclient.TreeResponse
@@ -79,7 +81,7 @@ func newTakingVenue(t *testing.T) *takingVenue {
 	})
 	answer("/sync/main/ref", func(*http.Request) any { return ref.Ref{Content: 1} })
 	answer("/sync/main/status", func(*http.Request) any {
-		return apiclient.PushStatusResponse{PushID: "p1", Status: "completed", Total: 1, Completed: 1, Translations: v.parts.Translations}
+		return apiclient.PushStatusResponse{PushID: "p1", Status: "completed", Total: 1, Completed: 1, Translations: v.parts.Translations, Merges: v.merges}
 	})
 	answer("/sync/main/tree", func(r *http.Request) any {
 		var asked struct {
