@@ -97,7 +97,7 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string, opts venue
 			return "", nil, none, &PushNotAppliedError{ID: pushID, Reason: st.Reason}
 		case st.Completed > 0:
 			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
-				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside, Translations: st.Translations}, nil
+				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside, Translations: st.Translations, Merges: st.Merges}, nil
 		case st.Total == 0:
 			if time.Since(began) >= wait.unlisted || over() {
 				return venueconn.IngestUnknown, st.Governance, none, nil

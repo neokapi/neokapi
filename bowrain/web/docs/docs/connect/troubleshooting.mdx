@@ -166,7 +166,16 @@ has the details.
 ## Text that was corrected in Bowrain {#text-corrected-in-bowrain}
 
 Somebody may have corrected a block in Bowrain after your last push. The push
-keeps that correction:
+keeps that correction and reports it:
+
+```text
+Kept 1 original that somebody corrected on the server: docs/guide.md
+  Your file still has the earlier text. Make the correction there too
+1 original was changed on the server and in your files: app/en.json
+  The server keeps its text until somebody decides under Conflicts in Review
+```
+
+What happens depends on your file:
 
 | Your file | What happens |
 | --- | --- |

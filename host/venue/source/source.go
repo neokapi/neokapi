@@ -1278,6 +1278,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		Returned:              parts.Returned,
 		Kept:                  missing.kept,
 		Outside:               parts.Outside,
+		Merges:                parts.Merges,
 	}, nil
 }
 

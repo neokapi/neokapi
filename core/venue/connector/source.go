@@ -199,6 +199,11 @@ type PushResult struct {
 	// Outside is what the venue holds that the recipe does not mention
 	// (venue.PushParts.Outside).
 	Outside *venue.PushOutside
+
+	// Merges is what the push left of the originals that somebody changed on
+	// the venue (venue.PushParts.Merges). Nil when there were none, and for an
+	// ingest not yet confirmed.
+	Merges *venue.PushMerges
 }
 
 // Ingest states reported by PushResult.Ingest and OpenPush.State.

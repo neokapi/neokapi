@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	hostoutput "github.com/neokapi/neokapi/host/output"
@@ -175,6 +176,11 @@ type MCPPushOutput struct {
 	// files have and the server had none of, and with those that somebody
 	// corrected in the files, by language.
 	Translations *venueconn.PushedTranslations `json:"translations,omitempty"`
+
+	// Merges is what the push left of the originals that somebody changed on
+	// the server: the blocks that stay as the server has them, and those with
+	// a conflict that a person decides in Review.
+	Merges *venue.PushMerges `json:"merges,omitempty"`
 
 	// What became of the files the server holds and the checkout does not
 	// have, as 'kapi push --json' reports it.
@@ -333,6 +339,7 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		Ingest:       rep.Ingest,
 		PushID:       rep.PushID,
 		Translations: rep.Translations,
+		Merges:       rep.Merges,
 		Context:      rep.Context,
 	}
 	return nil, out, err

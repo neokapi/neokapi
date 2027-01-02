@@ -223,6 +223,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		VerdictsRetired:       pr.VerdictsRetired,
 		RecipeGovernance:      recipeGovernanceOutput(pr),
 		Translations:          pr.Translations,
+		Merges:                pr.Merges,
 		PushItems:             pushItems(pr),
 	}
 	if pr.Governance != nil {

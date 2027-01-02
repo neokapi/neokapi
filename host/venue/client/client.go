@@ -288,6 +288,9 @@ type PushStatusResponse struct {
 	// Translations is what the venue did with the translations of the
 	// project's files (venue.PushParts.Translations).
 	Translations *venue.PushTranslations `json:"translations,omitempty"`
+	// Merges is what the push left of the originals that somebody changed on
+	// the venue (venue.PushParts.Merges).
+	Merges *venue.PushMerges `json:"merges,omitempty"`
 }
 
 // BlockContent represents a block with its translations from the server.
