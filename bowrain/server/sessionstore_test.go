@@ -1,10 +1,14 @@
 package server
 
 import (
+	"errors"
 	"os"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -12,7 +16,7 @@ import (
 func TestMemorySessionStore(t *testing.T) {
 	store := NewMemorySessionStore()
 	defer store.Close()
-	runSessionStoreTests(t, store)
+	runSessionStoreTests(t, store, time.Sleep)
 }
 
 // TestRedisSessionStore runs the same test suite against a real Redis instance.
@@ -26,11 +30,39 @@ func TestRedisSessionStore(t *testing.T) {
 	store, err := NewRedisSessionStore(redisURL, "")
 	require.NoError(t, err)
 	defer store.Close()
-	runSessionStoreTests(t, store)
+	runSessionStoreTests(t, store, time.Sleep)
 }
 
-// runSessionStoreTests exercises the SessionStateStore contract.
-func runSessionStoreTests(t *testing.T, store SessionStateStore) {
+// TestRedisSessionStoreInProcess runs the suite against a Redis in the test's process,
+// so the atomic steps are tested on every machine. Its clock moves when it is told to.
+func TestRedisSessionStoreInProcess(t *testing.T) {
+	mr := miniredis.RunT(t)
+	store, err := NewRedisSessionStore("redis://"+mr.Addr(), "")
+	require.NoError(t, err)
+	defer store.Close()
+	runSessionStoreTests(t, store, mr.FastForward)
+}
+
+// A Redis that lost the expiry of a counter must not count for ever.
+func TestRedisCounterWithoutAnExpiryGetsOne(t *testing.T) {
+	mr := miniredis.RunT(t)
+	store, err := NewRedisSessionStore("redis://"+mr.Addr(), "")
+	require.NoError(t, err)
+	defer store.Close()
+	require.NoError(t, mr.Set("test:stuck", "7"))
+	n, resets, err := store.Count(t.Context(), "test:stuck", time.Minute)
+	require.NoError(t, err)
+	assert.EqualValues(t, 8, n)
+	assert.Equal(t, time.Minute, resets)
+	mr.FastForward(61 * time.Second)
+	n, _, err = store.Count(t.Context(), "test:stuck", time.Minute)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n)
+}
+
+// runSessionStoreTests exercises the SessionStateStore contract. wait lets the time of
+// the store pass.
+func runSessionStoreTests(t *testing.T, store SessionStateStore, wait func(time.Duration)) {
 	ctx := t.Context()
 
 	t.Run("set and get", func(t *testing.T) {
@@ -78,9 +110,43 @@ func runSessionStoreTests(t *testing.T, store SessionStateStore) {
 
 	t.Run("expiry", func(t *testing.T) {
 		require.NoError(t, store.Set(ctx, "test:expiring", []byte("temp"), 1*time.Millisecond))
-		time.Sleep(10 * time.Millisecond)
+		wait(10 * time.Millisecond)
 		_, err := store.Get(ctx, "test:expiring")
 		assert.ErrorIs(t, err, ErrSessionNotFound)
+	})
+
+	t.Run("a counter starts again after its window", func(t *testing.T) {
+		const window = 200 * time.Millisecond
+		for want := int64(1); want <= 3; want++ {
+			n, resets, err := store.Count(ctx, "test:count", window)
+			require.NoError(t, err)
+			assert.Equal(t, want, n)
+			assert.Positive(t, resets)
+			assert.LessOrEqual(t, resets, window)
+		}
+		wait(250 * time.Millisecond)
+		n, _, err := store.Count(ctx, "test:count", window)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, n)
+		require.NoError(t, store.Delete(ctx, "test:count"))
+		n, _, err = store.Count(ctx, "test:count", window)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, n)
+	})
+
+	t.Run("concurrent counts are all counted", func(t *testing.T) {
+		const together = 20
+		counts, errs := make([]int64, together), make([]error, together)
+		var wg sync.WaitGroup
+		for i := range together {
+			wg.Go(func() { counts[i], _, errs[i] = store.Count(ctx, "test:count-together", time.Minute) })
+		}
+		wg.Wait()
+		require.NoError(t, errors.Join(errs...))
+		slices.Sort(counts)
+		for i, n := range counts {
+			assert.EqualValues(t, i+1, n, "each count has a number of its own")
+		}
 	})
 
 	t.Run("typed helpers", func(t *testing.T) {

@@ -23,6 +23,24 @@ software. Facts about Bowrain Cloud, the service we host, are marked as such.
 
 ## Sign-in {#authentication}
 
+On Bowrain Cloud, you need no password. You enter your email address, and then the code that
+Bowrain sends to it. The same page is for a new account and for one you have.
+
+| Instead of a code | How |
+| --- | --- |
+| A passkey: your fingerprint, face or screen lock | Add one when you sign up, or later in your account settings |
+| A password | Choose **Sign in with a password**, if your account has one |
+
+<details>
+<summary>How a code is protected</summary>
+
+- A code works once, for a few minutes, and only in the browser in which you asked for it.
+- A sign-in ends after too many wrong codes. The codes that one address gets, and the tries
+  for it, are limited by the hour and by the day.
+- The page is the same for every address. It does not show whether an address has an account.
+
+</details>
+
 Bowrain signs people in with OpenID Connect (OIDC). On Bowrain Cloud, a managed identity
 service does this. On your own server, you connect
 [your own provider](/server/self-hosting), such as Keycloak, Okta or Azure AD.

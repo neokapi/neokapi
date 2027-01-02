@@ -15,8 +15,7 @@ import {
 } from "@neokapi/ui";
 import { KeyRound, Trash2, ExternalLink, Loader2 } from "lucide-react";
 import {
-  decodeCreationOptions,
-  encodeAttestation,
+  createPasskey,
   isWebAuthnSupported,
   isElevationRequired,
   beginElevation,
@@ -130,14 +129,10 @@ export function PasskeysRow() {
     }
     setAdding(true);
     try {
-      const { options, nonce } = await api.passkeyRegisterStart();
-      const credential = (await navigator.credentials.create({
-        publicKey: decodeCreationOptions(options),
-      })) as PublicKeyCredential | null;
-      if (!credential) {
-        throw new Error("Registration was cancelled.");
+      if (!(await createPasskey(api))) {
+        setActionError({ title: t("No passkey was added") });
+        return;
       }
-      await api.passkeyRegisterFinish({ nonce, attestation: encodeAttestation(credential) });
       void queryClient.invalidateQueries({ queryKey: ["account-passkeys"] });
     } catch (err: unknown) {
       // The elevation window can expire mid-flow — send the user back through it.

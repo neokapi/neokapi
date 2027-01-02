@@ -33,9 +33,11 @@ button. The phone app has no such step.
 The web shell is `bowrain/apps/web`. It mounts the shared app over the
 `RestApiAdapter` with cookie sessions and browser history.
 
-- Sign-in through the server's identity provider. An expired session redirects
-  to `/api/v1/auth/login`, except on the join, claim, device and GitHub setup
-  pages, which handle the round-trip themselves.
+- Sign-in on the page `/signin`, or on the identity provider's own page if the
+  server has no [sign-in page](/developer/workspace-access#sign-in-page). An
+  expired session redirects to `/api/v1/auth/login`, which leads to either of
+  them. The join, claim, device and GitHub setup pages handle the round-trip
+  themselves.
 - Links to a place in a document. The words in such a link are content, so
   the page takes them out of its address before it starts error reporting or
   analytics, and keeps them in the tab across sign-in

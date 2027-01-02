@@ -24,6 +24,7 @@ import type { BothChanged } from "@neokapi/contract-types";
 import { ApiError } from "./ApiError";
 import { asBothChanged, changedFieldName } from "./bothChanged";
 import { NetworkError } from "./NetworkError";
+import { signInPhrases } from "./signInPhrases";
 
 export interface AppError {
   /** Short human-readable one-liner. */
@@ -154,6 +155,7 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
     hint: t("Go on signing in with your old address."),
     complete: true,
   }),
+  ...signInPhrases,
   account_console_required: () => ({
     title: t("Passkeys for this account are managed by your identity provider"),
     hint: t("Open the account console to manage them."),

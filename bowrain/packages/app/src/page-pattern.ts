@@ -11,6 +11,7 @@ const OUTSIDE = new Set([
   "join",
   "pricing",
   "settings",
+  "signin",
   "welcome",
 ]);
 
@@ -19,7 +20,7 @@ const WORDS = new Set(
   (
     "activity applies archived assistant at audit-log authorized automations billing changes " +
     "compliance confirm-email connections content context dashboard delete deleted explorer governance " +
-    "languages led-to memory p pay people pinned pre-process pricing read review roles rules runs s " +
+    "languages led-to memory p passkey pay people pinned pre-process pricing read review roles rules runs s " +
     "scan session-ended settings setup tasks terms translate user-settings verify voice"
   ).split(" "),
 );

@@ -1,3 +1,4 @@
+import type { PasskeyRequest, SignInDone, SignInStatus } from "./sign-in";
 import type {
   BillingAccount,
   BillingInvoice,
@@ -749,6 +750,38 @@ export class RestApiAdapter implements ApiAdapter {
   async deletePasskey(id: string): Promise<void> {
     await this.fetchJSON(`/api/v1/account/passkeys/${encodeURIComponent(id)}`, {
       method: "DELETE",
+    });
+  }
+
+  // ── Sign-in on the server's own page ────────────────────────────────────
+
+  async getSignIn(state: string): Promise<SignInStatus> {
+    return this.fetchJSON(`/api/v1/auth/signin?state=${encodeURIComponent(state)}`);
+  }
+
+  async signInWithEmail(email: string, state: string): Promise<SignInStatus> {
+    return this.signInStep("email", { email, state });
+  }
+
+  async signInWithCode(code: string, state: string): Promise<SignInStatus | SignInDone> {
+    return this.signInStep("code", { code, state });
+  }
+
+  async startPasskeySignIn(email: string, state: string): Promise<PasskeyRequest> {
+    return this.signInStep("passkey/start", { email, state });
+  }
+
+  async finishPasskeySignIn(
+    credential: unknown,
+    state: string,
+  ): Promise<SignInStatus | SignInDone> {
+    return this.signInStep("passkey/finish", { credential, state });
+  }
+
+  private signInStep<T>(step: string, body: Record<string, unknown>): Promise<T> {
+    return this.fetchJSON(`/api/v1/auth/signin/${step}`, {
+      method: "POST",
+      body: JSON.stringify(body),
     });
   }
 

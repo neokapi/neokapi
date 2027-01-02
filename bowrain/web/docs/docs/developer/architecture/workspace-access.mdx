@@ -65,6 +65,25 @@ and the publications, and ends the subscription. It repeats until nothing is lef
 - A deletion needs an owner who is signed in and types the name of the workspace. A
   token or a tool cannot do it.
 
+### How a person signs in {#sign-in}
+
+An identity provider confirms who a person is. The person does that on a page of Bowrain, when
+the provider can send codes by email for it, and otherwise on the provider's own page. The web
+app, the desktop and phone app, and the terminal start a sign-in in different ways. Each has one
+way to finish it, whichever page the person used.
+
+On Bowrain's page:
+
+- An address without an account gets one. The person needs no password.
+- The page gives the same answer for every address, in the same time. Nobody can use it to find
+  out who has an account.
+- A sign-in belongs to the browser that started it. A code works in that browser only, once,
+  and for a short time. Nothing of the provider's session reaches the browser.
+- The codes and the tries for an address are limited over all servers, and so are those of a
+  client. A server that cannot count them sends no code.
+- The first sign-in to an account needs a code from its mailbox. A password or a passkey that
+  somebody else set up for the address therefore never opens the account.
+
 ### Which account a sign-in opens {#account-identity}
 
 A sign-in opens the account with its verified email address. When no account has the

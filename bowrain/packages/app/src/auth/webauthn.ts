@@ -1,11 +1,13 @@
 // WebAuthn ceremony helpers.
 //
-// The server relays the WebAuthn registration ceremony (BFF invariant: no
-// identity-provider token reaches the browser). It returns standard
-// PublicKeyCredentialCreationOptions with base64url-encoded binary fields; the
-// browser needs those as ArrayBuffers to call navigator.credentials.create(),
-// and the resulting attestation must be re-encoded to base64url JSON to post
-// back. These are the two conversions — no library needed.
+// The server relays the WebAuthn ceremonies, registration and sign-in (BFF
+// invariant: no identity-provider token reaches the browser). It returns the
+// standard options with base64url-encoded binary fields; the browser needs those
+// as ArrayBuffers to call navigator.credentials.create() or .get(), and the
+// credential must be re-encoded to base64url JSON to post back. These are the
+// conversions, and they need no library.
+
+import type { ApiAdapter, PasskeyRequest } from "@neokapi/ui";
 
 /** Decode a base64url string to an ArrayBuffer. */
 export function base64urlToArrayBuffer(value: string): ArrayBuffer {
@@ -85,6 +87,54 @@ export function encodeAttestation(credential: PublicKeyCredential): unknown {
     attestation.authenticatorAttachment = attachment;
   }
   return attestation;
+}
+
+/**
+ * Add a passkey to the signed-in person's account. False means that the person cancelled
+ * in the browser's own dialog, or let it time out.
+ */
+export async function createPasskey(api: ApiAdapter): Promise<boolean> {
+  const { options, nonce } = await api.passkeyRegisterStart();
+  const credential = await navigator.credentials
+    .create({ publicKey: decodeCreationOptions(options) })
+    .catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === "NotAllowedError") return null;
+      throw err;
+    });
+  if (!credential) return false;
+  await api.passkeyRegisterFinish({
+    nonce,
+    attestation: encodeAttestation(credential as PublicKeyCredential),
+  });
+  return true;
+}
+
+/** The browser shape of the request that the server returns for a sign-in with a passkey. */
+export function decodeRequestOptions(options: PasskeyRequest): PublicKeyCredentialRequestOptions {
+  return { ...options, challenge: base64urlToArrayBuffer(options.challenge) };
+}
+
+/**
+ * Serialize the credential returned by navigator.credentials.get() into the
+ * AuthenticationResponseJSON shape that the server relays to the identity provider.
+ */
+export function encodeAssertion(credential: PublicKeyCredential): unknown {
+  const response = credential.response as AuthenticatorAssertionResponse;
+  return {
+    id: credential.id,
+    rawId: arrayBufferToBase64url(credential.rawId),
+    type: credential.type,
+    clientExtensionResults: credential.getClientExtensionResults(),
+    ...(credential.authenticatorAttachment && {
+      authenticatorAttachment: credential.authenticatorAttachment,
+    }),
+    response: {
+      clientDataJSON: arrayBufferToBase64url(response.clientDataJSON),
+      authenticatorData: arrayBufferToBase64url(response.authenticatorData),
+      signature: arrayBufferToBase64url(response.signature),
+      ...(response.userHandle && { userHandle: arrayBufferToBase64url(response.userHandle) }),
+    },
+  };
 }
 
 /** Feature-detect platform WebAuthn support. */

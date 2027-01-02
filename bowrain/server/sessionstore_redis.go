@@ -63,6 +63,29 @@ func (s *RedisSessionStore) Take(ctx context.Context, key string) ([]byte, error
 	return val, err
 }
 
+// countScript sets the expiry with the first count. A counter without one, which a
+// Redis that stopped between the two steps would leave, gets it at the next count.
+var countScript = redis.NewScript(`
+local n = redis.call("INCR", KEYS[1])
+local left = redis.call("PTTL", KEYS[1])
+if left < 0 then
+	redis.call("PEXPIRE", KEYS[1], ARGV[1])
+	left = tonumber(ARGV[1])
+end
+return {n, left}`)
+
+// Count runs as one script, so all server instances share the counter.
+func (s *RedisSessionStore) Count(ctx context.Context, key string, window time.Duration) (int64, time.Duration, error) {
+	got, err := countScript.Run(ctx, s.client, []string{key}, window.Milliseconds()).Int64Slice()
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(got) != 2 {
+		return 0, 0, errors.New("the count script returned no pair")
+	}
+	return got[0], time.Duration(got[1]) * time.Millisecond, nil
+}
+
 func (s *RedisSessionStore) Delete(ctx context.Context, key string) error {
 	return s.client.Del(ctx, key).Err()
 }

@@ -46,9 +46,12 @@ func issueCode(t *testing.T, srv *Server, userID string) *url.URL {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/desktop/callback", nil)
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
-	require.NoError(t, srv.redirectWithLoginCode(c, entry, userID))
-	require.Equal(t, http.StatusFound, rec.Code)
-	loc, err := url.Parse(rec.Header().Get("Location"))
+	user, err := srv.AuthStore.GetUser(t.Context(), userID)
+	require.NoError(t, err)
+	who := &signedIn{Email: user.Email, Name: user.Name, Subject: user.OIDCSub}
+	next, err := srv.finishDesktopSignIn(c, entry, who)
+	require.NoError(t, err)
+	loc, err := url.Parse(next)
 	require.NoError(t, err)
 	return loc
 }
@@ -135,6 +138,40 @@ func TestDesktopCodeExchangeRefusesAnotherRedirect(t *testing.T) {
 
 	// A redirect outside the allowlist is refused before any code is read.
 	rec = redeem(t, srv, "anything", codeTestVerifier, "https://evil.example/callback")
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "redirect_uri must be")
+}
+
+// The sign-in page opens the redirect itself, so a script or another site in it would run
+// with the person's session.
+func TestCheckDesktopRedirect(t *testing.T) {
+	for _, valid := range []string{
+		"bowrain://auth/callback",         // the desktop app and the phone app
+		"bowrain://auth/signed-out",       // the phone app, after the sign-out
+		"http://127.0.0.1:54321/callback", // the kapi CLI
+		"http://localhost:54321/callback",
+	} {
+		require.NoError(t, checkDesktopRedirect(valid), valid)
+	}
+	for _, invalid := range []string{
+		"", "/callback", "//localhost/callback", "localhost:54321/callback",
+		"javascript://localhost/%0aalert(1)", "javascript://localhost/%0aalert(1)//", "JavaScript://127.0.0.1/%0aalert(1)",
+		"javascript:alert(1)", "data://localhost/x", "data:text/html,x", "file://localhost/etc/passwd",
+		"https://localhost", "https://localhost:54321/callback", "https://localhost.example.com/",
+		"http://evil.example/callback", "http://localhost.evil.example/", "http://localhost@evil.example/",
+		"http://user@localhost/", "http://user:secret@127.0.0.1:54321/callback", "http://@localhost/",
+		"bowrain://user@auth/callback", `http://localhost\@evil.example/`, "http:localhost/callback", " bowrain://auth/callback",
+	} {
+		assert.Error(t, checkDesktopRedirect(invalid), invalid)
+	}
+}
+
+func TestDesktopLoginRefusesAScript(t *testing.T) {
+	srv, _ := newCodeTestServer(t)
+	rec := desktopLogin(t, srv, url.Values{
+		"redirect_uri": {"javascript://localhost/%0aalert(1)"}, "code_challenge": {venueauth.ComputeCodeChallenge(codeTestVerifier)},
+		"code_challenge_method": {"S256"}, "state": {"s"}, "response_mode": {desktopResponseModeCode},
+	})
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "redirect_uri must be")
 }

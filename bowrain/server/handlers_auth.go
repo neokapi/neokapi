@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -19,7 +20,6 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/labstack/echo/v5"
-	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platformAuth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -36,7 +36,8 @@ type deviceCodeEntry struct {
 	UserEmail  string `json:"user_email"`
 	UserName   string `json:"user_name"`
 	OIDCIssuer string `json:"oidc_issuer"`
-	OIDCSub    string `json:"oidc_sub"` // OIDC subject identifier (Keycloak UUID)
+	OIDCSub    string `json:"oidc_sub"`         // OIDC subject identifier (Keycloak UUID)
+	Method     string `json:"method,omitempty"` // how the person signed in
 	// Attempts counts verification attempts made against this pending
 	// authorization; see maxDeviceVerifyAttempts.
 	Attempts int `json:"attempts"`
@@ -193,14 +194,12 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	}
 
 	// User authorized: create or retrieve user and generate token.
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, service.SignIn{
+	user, err := s.recordSignIn(c, service.SignIn{
 		Email: entry.UserEmail, Name: entry.UserName, Issuer: entry.OIDCIssuer, Subject: entry.OIDCSub, Locale: requestLocale(c),
-	})
+	}, cmp.Or(entry.Method, methodProviderPage))
 	if err != nil {
-		return serverErr(c, fmt.Errorf("create user: %w", err))
+		return serverErr(c, err)
 	}
-	s.trackPersonEvent(c.Request().Context(), user.ID, analytics.EventUserLogin, nil)
-	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
@@ -270,58 +269,18 @@ func (t *urlRewriteTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	return t.base.RoundTrip(req)
 }
 
-// HandleAuthLogin initiates the OIDC authorization code flow by redirecting
-// the browser to the OIDC authorization URL. After the user authenticates,
-// they are redirected back to /api/v1/auth/callback with a code.
+// HandleAuthLogin starts the web sign-in: on our own page where the server has one, and
+// else on the page of the OIDC provider, which redirects back to /api/v1/auth/callback
+// with a code.
 func (s *Server) HandleAuthLogin(c *echo.Context) error {
 	if s.Config.OIDCIssuerURL == "" || s.Config.OIDCClientID == "" {
 		return apiErr(c, http.StatusServiceUnavailable, "OIDC not configured")
 	}
 
-	// Discover the authorization endpoint from the OIDC provider.
-	oidcCtx := s.oidcContext(c.Request().Context())
-	provider, err := oidc.NewProvider(oidcCtx, s.Config.OIDCIssuerURL)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
+	if s.signInPageOn() {
+		return c.Redirect(http.StatusFound, signInPath)
 	}
-	endpoint := provider.Endpoint()
-
-	// If a public URL is configured (Docker), rewrite the discovered auth
-	// endpoint to use the public URL so the browser can reach it.
-	authURL := endpoint.AuthURL
-	if s.Config.OIDCPublicURL != "" && s.Config.OIDCPublicURL != s.Config.OIDCIssuerURL {
-		authURL = strings.Replace(authURL, s.Config.OIDCIssuerURL, s.Config.OIDCPublicURL, 1)
-	}
-
-	redirectURI := requestBaseURL(c) + "/api/v1/auth/callback"
-
-	ap, err := newOIDCAuthParams()
-	if err != nil {
-		return serverErr(c, err)
-	}
-
-	// Store state → web auth entry for validation in the callback.
-	ctx := c.Request().Context()
-	webEntry := &webAuthEntry{
-		CodeVerifier: ap.CodeVerifier,
-		Nonce:        ap.Nonce,
-	}
-	if err := sessionSet(ctx, s.SessionStore, prefixWebAuth, ap.State, webEntry, authStateTTL); err != nil {
-		return serverErr(c, fmt.Errorf("store auth state: %w", err))
-	}
-
-	params := url.Values{
-		"client_id":             {s.Config.OIDCClientID},
-		"redirect_uri":          {redirectURI},
-		"response_type":         {"code"},
-		"scope":                 {"openid profile email"},
-		"state":                 {ap.State},
-		"code_challenge":        {ap.Challenge},
-		"code_challenge_method": {"S256"},
-		"nonce":                 {ap.Nonce},
-	}
-
-	return c.Redirect(http.StatusFound, authURL+"?"+params.Encode())
+	return s.webAtProvider(c)
 }
 
 // HandleAuthCallback handles the OIDC redirect callback.
@@ -359,8 +318,8 @@ func (s *Server) HandleAuthCallback(c *echo.Context) error {
 
 // HandleDesktopLogin initiates the authorization code + PKCE flow for the
 // desktop app. The desktop provides a localhost redirect_uri and a PKCE
-// code_challenge. We store the state and redirect the browser to the OIDC
-// provider's authorization endpoint.
+// code_challenge. We store the state and redirect the browser to our own sign-in
+// page, or to the OIDC provider's authorization endpoint.
 func (s *Server) HandleDesktopLogin(c *echo.Context) error {
 	if s.Config.OIDCIssuerURL == "" || s.Config.OIDCClientID == "" {
 		return apiErr(c, http.StatusServiceUnavailable, "OIDC not configured")
@@ -405,62 +364,21 @@ func (s *Server) HandleDesktopLogin(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, "unsupported response_mode")
 	}
 
-	// Discover the authorization endpoint from the OIDC provider.
-	oidcCtx := s.oidcContext(c.Request().Context())
-	provider, err := oidc.NewProvider(oidcCtx, s.Config.OIDCIssuerURL)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
-	}
-	endpoint := provider.Endpoint()
-
-	// If a public URL is configured (Docker), rewrite the auth endpoint.
-	authURL := endpoint.AuthURL
-	if s.Config.OIDCPublicURL != "" && s.Config.OIDCPublicURL != s.Config.OIDCIssuerURL {
-		authURL = strings.Replace(authURL, s.Config.OIDCIssuerURL, s.Config.OIDCPublicURL, 1)
-	}
-
-	// The server's own callback URL; the OIDC provider redirects here.
-	serverCallbackURI := requestBaseURL(c) + "/api/v1/auth/desktop/callback"
-
-	ap, err := newOIDCAuthParams()
-	if err != nil {
-		return serverErr(c, err)
-	}
-
-	// Store the state mapping.
-	ctx := c.Request().Context()
-	desktopEntry := &desktopAuthEntry{
+	entry := desktopAuthEntry{
 		RedirectURI:   redirectURI,
 		CodeChallenge: codeChallenge,
-		CodeVerifier:  ap.CodeVerifier,
-		Nonce:         ap.Nonce,
 		ResponseMode:  responseMode,
 		ClientState:   clientState,
 	}
-	if err := sessionSet(ctx, s.SessionStore, prefixDesktopAuth, ap.State, desktopEntry, authStateTTL); err != nil {
-		return serverErr(c, fmt.Errorf("store auth state: %w", err))
+	if s.signInPageOn() {
+		return s.openSignInPage(c, &signInEntry{Flow: flowDesktop, Desktop: &entry})
 	}
-
-	params := url.Values{
-		"client_id":             {s.Config.OIDCClientID},
-		"redirect_uri":          {serverCallbackURI},
-		"response_type":         {"code"},
-		"scope":                 {"openid profile email"},
-		"state":                 {ap.State},
-		"code_challenge":        {ap.Challenge},
-		"code_challenge_method": {"S256"},
-		"nonce":                 {ap.Nonce},
-	}
-
-	return c.Redirect(http.StatusFound, authURL+"?"+params.Encode())
+	return s.desktopAtProvider(c, entry)
 }
 
 // HandleDesktopCallback handles the OIDC provider's redirect after the user
-// authenticates. It exchanges the authorization code for tokens and creates or
-// gets the user. In code mode it redirects to the client with a one-time code
-// (see redirectWithLoginCode). Otherwise it generates a Bowrain JWT and refresh
-// token and redirects with them as query parameters, for installed desktop
-// releases that predate the code redirect.
+// authenticates. It exchanges the authorization code for tokens, and finishes the
+// sign-in as finishDesktopSignIn describes.
 func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 	if s.AuthStore == nil || s.Services == nil || s.Services.Auth == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
@@ -478,41 +396,18 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 	if err != nil {
 		return signInEnded(c, err, signInPage)
 	}
-	who, err := s.confirmSignIn(c, "/api/v1/auth/desktop/callback", code, entry.CodeVerifier, entry.Nonce)
+	who, err := s.confirmSignIn(c, desktopCallback, code, entry.CodeVerifier, entry.Nonce)
 	if err != nil {
 		return signInEnded(c, err, signInPage)
 	}
-
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, service.SignIn{
-		Email: who.Email, Name: who.Name, Issuer: who.Issuer, Subject: who.Subject, Locale: requestLocale(c),
-	})
+	if asked, err := s.askForMailbox(c, who, &signInEntry{Flow: flowDesktop, Desktop: entry}); asked || err != nil {
+		return err
+	}
+	next, err := s.finishDesktopSignIn(c, entry, who)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("create user: %w", err))
+		return signInEnded(c, err, signInPage)
 	}
-	s.trackPersonEvent(c.Request().Context(), user.ID, analytics.EventUserLogin, nil)
-	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
-
-	if entry.ResponseMode == desktopResponseModeCode {
-		return s.redirectWithLoginCode(c, entry, user.ID)
-	}
-
-	token, refreshToken, err := s.startSession(ctx, user)
-	if err != nil {
-		return sessionErr(c, err)
-	}
-
-	// Redirect to the desktop app's localhost callback with tokens.
-	desktopRedirect, _ := url.Parse(entry.RedirectURI)
-	q := desktopRedirect.Query()
-	q.Set("token", token)
-	if refreshToken != "" {
-		q.Set("refresh_token", refreshToken)
-	}
-	q.Set("user", who.Email)
-	q.Set("name", who.Name)
-	desktopRedirect.RawQuery = q.Encode()
-
-	return c.Redirect(http.StatusFound, desktopRedirect.String())
+	return c.Redirect(http.StatusFound, next)
 }
 
 // handleDeviceVerification matches a user_code to a pending device and hands
@@ -567,62 +462,16 @@ func (s *Server) handleDeviceVerification(c *echo.Context, userCode string) erro
 
 	// The normal path: the identity provider establishes who is authorizing.
 	if s.Config.OIDCIssuerURL != "" && s.Config.OIDCClientID != "" {
-		return s.handleDeviceVerificationOIDC(c, matchedCode)
+		if s.signInPageOn() {
+			return s.openSignInPage(c, &signInEntry{Flow: flowDevice, DeviceCode: matchedCode, UserCode: userCode})
+		}
+		return s.deviceAtProvider(c, matchedCode)
 	}
 
 	// No identity provider and no opt-in: the server has no way to learn who is
 	// at the browser, so it refuses. This is a misconfiguration, not a mode.
 	return apiErr(c, http.StatusServiceUnavailable,
 		"device authorization unavailable: no OIDC provider configured")
-}
-
-// handleDeviceVerificationOIDC redirects the browser to the OIDC provider for
-// authentication. After the user authenticates, the provider redirects to
-// /api/v1/auth/device/callback, which completes the device authorization.
-func (s *Server) handleDeviceVerificationOIDC(c *echo.Context, deviceCode string) error {
-	oidcCtx := s.oidcContext(c.Request().Context())
-	provider, err := oidc.NewProvider(oidcCtx, s.Config.OIDCIssuerURL)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
-	}
-	endpoint := provider.Endpoint()
-
-	// If a public URL is configured (Docker), rewrite the auth endpoint.
-	authURL := endpoint.AuthURL
-	if s.Config.OIDCPublicURL != "" && s.Config.OIDCPublicURL != s.Config.OIDCIssuerURL {
-		authURL = strings.Replace(authURL, s.Config.OIDCIssuerURL, s.Config.OIDCPublicURL, 1)
-	}
-
-	callbackURI := requestBaseURL(c) + "/api/v1/auth/device/callback"
-
-	ap, err := newOIDCAuthParams()
-	if err != nil {
-		return serverErr(c, err)
-	}
-
-	// Store the state → device_code mapping.
-	ctx := c.Request().Context()
-	verifyEntry := &deviceVerifyEntry{
-		DeviceCode:   deviceCode,
-		CodeVerifier: ap.CodeVerifier,
-		Nonce:        ap.Nonce,
-	}
-	if err := sessionSet(ctx, s.SessionStore, prefixDeviceVerify, ap.State, verifyEntry, authStateTTL); err != nil {
-		return serverErr(c, fmt.Errorf("store verify state: %w", err))
-	}
-
-	params := url.Values{
-		"client_id":             {s.Config.OIDCClientID},
-		"redirect_uri":          {callbackURI},
-		"response_type":         {"code"},
-		"scope":                 {"openid profile email"},
-		"state":                 {ap.State},
-		"code_challenge":        {ap.Challenge},
-		"code_challenge_method": {"S256"},
-		"nonce":                 {ap.Nonce},
-	}
-
-	return c.Redirect(http.StatusFound, authURL+"?"+params.Encode())
 }
 
 // handleDeviceVerificationDirect authorizes the device from the request
@@ -692,29 +541,18 @@ func (s *Server) HandleDeviceAuthCallback(c *echo.Context) error {
 	if err != nil {
 		return signInEnded(c, err, stopped)
 	}
-	who, err := s.confirmSignIn(c, "/api/v1/auth/device/callback", code, entry.CodeVerifier, entry.Nonce)
+	who, err := s.confirmSignIn(c, deviceCallback, code, entry.CodeVerifier, entry.Nonce)
 	if err != nil {
 		return signInEnded(c, err, stopped)
 	}
-
-	// Mark the device as authorized with the identity the provider confirmed.
-	device, err := sessionGet[deviceCodeEntry](ctx, s.SessionStore, prefixDeviceCode, entry.DeviceCode)
-	if errors.Is(err, ErrSessionNotFound) {
-		return deviceVerifyPage(c, deviceCodeExpired)
+	if asked, err := s.askForMailbox(c, who, &signInEntry{Flow: flowDevice, DeviceCode: entry.DeviceCode}); asked || err != nil {
+		return err
 	}
+	next, err := s.finishDeviceSignIn(ctx, entry.DeviceCode, who)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("read the device code: %w", err))
+		return signInEnded(c, err, stopped)
 	}
-	device.Authorized = true
-	device.UserEmail = who.Email
-	device.UserName = who.Name
-	device.OIDCIssuer = who.Issuer
-	device.OIDCSub = who.Subject
-	if err := sessionSet(ctx, s.SessionStore, prefixDeviceCode, entry.DeviceCode, device, authStateTTL); err != nil {
-		return serverErr(c, fmt.Errorf("update the device code: %w", err))
-	}
-
-	return c.Redirect(http.StatusFound, "/device/authorized")
+	return c.Redirect(http.StatusFound, next)
 }
 
 const refreshCookieName = "bowrain_refresh"
@@ -859,48 +697,18 @@ func (s *Server) handleOIDCCodeExchange(c *echo.Context, code, state string) err
 	if err != nil {
 		return signInEnded(c, err, signInPage)
 	}
-	who, err := s.confirmSignIn(c, "/api/v1/auth/callback", code, entry.CodeVerifier, entry.Nonce)
+	who, err := s.confirmSignIn(c, webCallback, code, entry.CodeVerifier, entry.Nonce)
 	if err != nil {
 		return signInEnded(c, err, signInPage)
 	}
-
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, service.SignIn{
-		Email: who.Email, Name: who.Name, Issuer: who.Issuer, Subject: who.Subject, Locale: requestLocale(c),
-	})
+	if asked, err := s.askForMailbox(c, who, &signInEntry{Flow: flowWeb}); asked || err != nil {
+		return err
+	}
+	next, _, err := s.finishWebSignIn(c, who)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("create user: %w", err))
+		return signInEnded(c, err, signInPage)
 	}
-	s.trackPersonEvent(c.Request().Context(), user.ID, analytics.EventUserLogin, nil)
-	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
-
-	token, refreshToken, err := s.startSession(ctx, user)
-	if err != nil {
-		return sessionErr(c, err)
-	}
-
-	// Set HttpOnly cookies and redirect to frontend (no tokens in URL).
-	s.setSessionCookies(c, token, refreshToken)
-
-	// Store the raw OIDC ID token for RP-Initiated Logout (id_token_hint).
-	_ = s.SessionStore.Set(ctx, prefixIDToken+user.ID, []byte(who.IDToken), 24*time.Hour)
-
-	// Check for a return-path cookie (e.g. from /join/:code before OIDC redirect).
-	returnPath := "/"
-	if rp, err := c.Cookie("bowrain_return_path"); err == nil && rp.Value != "" {
-		returnPath = sanitizeReturnPath(rp.Value)
-		// Clear the return-path cookie.
-		secure := s.cookieSecure(c)
-		c.SetCookie(&http.Cookie{
-			Name:     "bowrain_return_path",
-			Value:    "",
-			Path:     "/",
-			MaxAge:   -1,
-			HttpOnly: true,
-			Secure:   secure,
-			SameSite: http.SameSiteLaxMode,
-		})
-	}
-	return c.Redirect(http.StatusFound, returnPath)
+	return c.Redirect(http.StatusFound, next)
 }
 
 // RefreshRequest is the request body for POST /api/v1/auth/refresh.

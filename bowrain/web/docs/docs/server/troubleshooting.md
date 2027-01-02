@@ -115,6 +115,9 @@ run with its steps, and the log of a step that failed. See
 | What you see | Why, and what to do |
 | --- | --- |
 | You are signed out | Sign in again. A session ends for safety when an old copy of it is used |
+| No code arrives | Check the address on the page, and your spam folder. Then choose **Send a new code** |
+| A code does not work | Use the newest one, in the browser in which you asked for it. A code works for a few minutes only |
+| There were too many codes or tries | Wait for the time on the page. Then start the sign-in again |
 | Sign-in fails at once | The clock of your computer may be wrong. Correct it and try again |
 | You come back to an error after signing in, on your own server | The address registered with your sign-in provider differs from the one the browser used. Compare it with `BOWRAIN_OIDC_PUBLIC_URL`. See [Self-hosting](/server/self-hosting) |
 

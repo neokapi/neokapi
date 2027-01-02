@@ -1,3 +1,4 @@
+import type { SignInApi } from "./sign-in";
 import type {
   BillingAccount,
   BillingInvoice,
@@ -262,7 +263,7 @@ import type {
  * ApiAdapter abstracts the communication layer so that the same
  * UI components work in both the Wails desktop app and the REST web app.
  */
-export interface ApiAdapter {
+export interface ApiAdapter extends SignInApi {
   // Server config
   getConfig(): Promise<ConfigResponse>;
   /** Public platform config (signups gate, maintenance, model-choice set). */

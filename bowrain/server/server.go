@@ -195,6 +195,14 @@ type Server struct {
 	// that the identity provider mails (Cognito, with Config.CognitoEmailChange).
 	EmailChanger auth.EmailChanger
 
+	// EmailSignIn signs people in on our own page (signin_page.go). Nil when the provider
+	// does not support it or the page is not set up: then the provider's page does.
+	EmailSignIn auth.EmailSignIn
+	// signInLimits are the limits of that page, and signInPace is the step to which its
+	// answers are timed.
+	signInLimits signInLimits
+	signInPace   time.Duration
+
 	// secretsCipher seals secret values at rest (connector credentials, provider
 	// keys, and the short-lived Cognito access tokens stashed in the session store
 	// for passkeys and for a changed email address). Nil when no secrets key is
@@ -658,6 +666,10 @@ func NewServer(cfg Config) *Server {
 			}
 		}
 	}
+
+	// Initialize our own sign-in page, for a provider that supports it.
+	s.signInLimits, s.signInPace = loadSignInLimits(), defaultSignInPace
+	s.initSignInPage(cfg)
 
 	// Initialize the provider-neutral CredentialManager (self-service passkey
 	// management) for the configured provider, the parallel of IdentityAdmin.
@@ -1406,6 +1418,11 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		// A native client redeems its one-time sign-in code here with the PKCE
 		// verifier; the tokens travel only in this response body.
 		authGroup.POST("/desktop/token", s.HandleDesktopTokenExchange, authLimit)
+
+		// Our own sign-in page. One sign-in makes about six requests, and the people of one
+		// office share an address, so the page has a wider throttle of its own. The limits
+		// that matter for codes are in signin_limits.go.
+		s.signInRoutes(authGroup.Group("/signin", RateLimitByIP(rl.SignInPerMin, rl.SignInBurst)))
 
 		// Device verification page (user opens in browser)
 		authGroup.GET("/device/verify", s.HandleAuthCallback, authLimit)

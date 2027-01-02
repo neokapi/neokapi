@@ -49,6 +49,7 @@ var webAddressSlugs = map[string]bool{
 	"ph":           true,
 	"pricing":      true,
 	"settings":     true,
+	"signin":       true,
 	"translations": true,
 	"welcome":      true,
 }

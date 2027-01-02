@@ -145,6 +145,52 @@ rows of a workspace, or in `kept` with the reason why they stay. A table whose r
 foreign key deletes needs none. `TestEveryTableIsAccountedFor` fails without it, and
 `TestTablesOutsideTheMigrations` does so for a table that a store creates itself.
 
+## Signing in on Bowrain's own page {#sign-in-page}
+
+With Cognito and `BOWRAIN_SIGNIN_PAGE`, people sign up and sign in at `/signin`, with a code
+by email or a passkey. The port is `EmailSignIn` in `auth/email_sign_in.go`, and
+`auth/cognito_email_sign_in.go` implements it. A server without it redirects to the identity
+provider.
+
+The requests are under `/api/v1/auth/signin`. Each of them is for the pending sign-in of the
+browser, and each `POST` needs the header `X-Bowrain-Csrf`.
+
+| Request | What it does |
+| --- | --- |
+| `GET` | Returns the step, `email` or `code` |
+| `POST /email` | Mails a code. A new address gets an account without a password |
+| `POST /code` | Tries a code. Returns the next address, or another step |
+| `POST /passkey/start`, `POST /passkey/finish` | Sign in with a passkey of the address |
+| `GET /password` | Opens the identity provider's page |
+
+**Three flows.** The web app, the desktop and phone app, and the terminal all lead to this
+page. The app and the terminal put a `state` into its address. Each flow has one function that
+finishes it, in `server/signin_finish.go`. The callbacks of the identity provider call the same
+functions.
+
+**The pending sign-in** is in the session store under `signin:`, for ten minutes. Its key is a
+random ID from an HttpOnly cookie. Cognito's session is in it, encrypted, and never in a
+response. A finished sign-in deletes it, and so does the sixth try of a code.
+
+**The same answer for every address.** Cognito takes a different time for a new account and for
+a known one. The server therefore asks for the code in the background and answers after a fixed
+time. Every refused code gets `wrong_code`, and the server counts the time of a code itself.
+
+**An account that somebody else prepared.** Anybody can sign an address up on Cognito's page
+with a password of their own. Two rules keep that password out of an account in Bowrain:
+
+- When a code opens a Cognito account with a password that no Bowrain account belongs to, the
+  server deletes the Cognito account and creates it again without one. The person enters a
+  second code.
+- A sign-in with a password or a passkey that is new to Bowrain needs a code by email first.
+
+**A passkey for a new account.** After the first sign-in on the web, the page
+`/signin/passkey` offers one. It uses the access of that sign-in, which is stored for a few
+minutes as [`elevtok:`](#changing-an-email-address).
+
+`testutil/cognitotest` is an HTTP test double of a user pool. It checks the secret hash of each
+request and the signature of each passkey.
+
 ## Changing an email address {#changing-an-email-address}
 
 `server/email_change.go` has the change. `GET /api/v1/auth/me/email` returns whether the

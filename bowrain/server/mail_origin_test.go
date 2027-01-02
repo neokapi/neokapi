@@ -179,15 +179,13 @@ func TestAddressChangeWithNoAddressSetIsRefused(t *testing.T) {
 // the addresses it returns to. The links of an email start with mailOrigin, so
 // a function that writes one never belongs here.
 var answersFromTheRequest = map[string]string{
-	"HandleAuthLogin":               "sign-in callback",
-	"HandleDesktopLogin":            "sign-in callback",
 	"HandleDeviceAuthStart":         "the page where the client's user enters its code",
 	"HandleSecurityElevateCallback": "sign-in callback",
 	"buildEndSessionURL":            "the page after signing out",
 	"confirmSignIn":                 "sign-in callback",
-	"handleDeviceVerificationOIDC":  "sign-in callback",
 	"mailOrigin":                    "development only",
 	"startElevation":                "sign-in callback, in the address that the person's own browser opens",
+	"toProvider":                    "sign-in callback",
 }
 
 func TestOnlyAnswersUseTheRequestsAddress(t *testing.T) {

@@ -331,6 +331,25 @@ const deleteAccountRoute = createRoute({
   component: lazyRoute(() => import("./auth/delete-account"), "DeleteAccountRoute"),
 });
 
+// A sign-in for an app or a terminal has a state in its address.
+const signInRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: "signin",
+  validateSearch: (search: Record<string, unknown>): { state?: string } => ({
+    state: typeof search.state === "string" ? search.state : undefined,
+  }),
+  component: lazyRoute(() => import("./auth/sign-in"), "SignInRoute"),
+});
+
+const passkeyOfferRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: "signin/passkey",
+  validateSearch: (search: Record<string, unknown>): { next?: string } => ({
+    next: typeof search.next === "string" ? search.next : undefined,
+  }),
+  component: lazyRoute(() => import("./auth/sign-in"), "PasskeyOfferRoute"),
+});
+
 // The server sends a browser here that comes back from a fresh sign-in without a session.
 const sessionEndedRoute = createRoute({
   getParentRoute: () => authLayout,
@@ -1190,6 +1209,8 @@ const routeTree = rootRoute.addChildren([
     deleteAccountRoute,
     accountDeletedRoute,
     sessionEndedRoute,
+    signInRoute,
+    passkeyOfferRoute,
     pricingRoute,
   ]),
   workspaceRoute.addChildren([
