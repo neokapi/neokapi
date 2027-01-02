@@ -47,6 +47,7 @@ type Server struct {
 	failures map[string]Failure
 	now      func() time.Time
 	vat      int64
+	country  string
 }
 
 // Failure is an answer that Stripe gives instead of the requested change.

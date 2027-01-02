@@ -21,6 +21,7 @@ import CreditsUsedUpEmail from "../src/credits-used-up.js";
 import PaymentConfirmEmail from "../src/payment-confirm.js";
 import PaymentDueEmail from "../src/payment-due.js";
 import PurchaseEmail, { type PurchaseKind } from "../src/purchase.js";
+import SubscriptionRunningEmail from "../src/subscription-running.js";
 import TrialEndingEmail from "../src/trial-ending.js";
 import WithdrawalEmail from "../src/withdrawal.js";
 import NotificationEmail from "../src/notification.js";
@@ -33,6 +34,12 @@ import JobFailuresEmail from "../src/job-failures.js";
 import TaskAssignedEmail from "../src/task-assigned.js";
 import ProjectClaimEmail from "../src/project-claim.js";
 import WelcomeEmail from "../src/welcome.js";
+
+/**
+ * The section in Norwegian has the same tokens as the rest of the email. Inside this
+ * block they are the fields of `Norwegian`, which has the values in their Norwegian form.
+ */
+const condition = { start: "{{with .Norwegian}}", end: "{{end}}" };
 
 /** Renders every template; returns file name (sans .html) → HTML. */
 export async function renderTemplates(): Promise<Record<string, string>> {
@@ -84,29 +91,49 @@ export async function renderTemplates(): Promise<Record<string, string>> {
   // A confirmation has a template for each kind of purchase.
   for (const kind of ["trial", "plan", "credit_pack"] satisfies PurchaseKind[]) {
     const name = kind.replace("_", "-");
-    const purchase = {
-      kind,
+    const bought = {
       workspaceName: "{{.WorkspaceName}}",
       boughtOn: "{{.BoughtOn}}",
       credits: "{{.Credits}}",
       amount: "{{.Amount}}",
       plan: "{{.Plan}}",
     };
+    const purchase = {
+      ...bought,
+      price: "{{.Price}}",
+      trialEnds: "{{.TrialEnds}}",
+      withdrawUntil: "{{.WithdrawUntil}}",
+    };
     out[`purchase-${name}`] = await render(
       PurchaseEmail({
+        kind,
         ...purchase,
-        price: "{{.Price}}",
-        trialEnds: "{{.TrialEnds}}",
-        withdrawUntil: "{{.WithdrawUntil}}",
         billingURL: "{{.BillingURL}}",
+        norwegian: { ...purchase, condition },
       }),
       { pretty: false },
     );
+    const withdrawal = { ...bought, withdrawnAt: "{{.WithdrawnAt}}" };
     out[`withdrawal-${name}`] = await render(
-      WithdrawalEmail({ ...purchase, withdrawnAt: "{{.WithdrawnAt}}" }),
+      WithdrawalEmail({ kind, ...withdrawal, norwegian: { ...withdrawal, condition } }),
       { pretty: false },
     );
   }
+
+  const running = {
+    workspaceName: "{{.WorkspaceName}}",
+    plan: "{{.Plan}}",
+    price: "{{.Price}}",
+    nextPayment: "{{.NextPayment}}",
+  };
+  out["subscription-running"] = await render(
+    SubscriptionRunningEmail({
+      ...running,
+      billingURL: "{{.BillingURL}}",
+      norwegian: { ...running, condition },
+    }),
+    { pretty: false },
+  );
 
   out["notification"] = await render(
     NotificationEmail({

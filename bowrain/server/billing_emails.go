@@ -15,7 +15,8 @@ import (
 )
 
 // startBillingEmails starts the emails about billing that no request sends: the one
-// before the end of a trial, and those about credits that the worker spent.
+// before the end of a trial, those about credits that the worker spent, and the one that a
+// subscription runs.
 func (s *Server) startBillingEmails() {
 	loop := s.billingEmailLoop()
 	if loop == nil {
@@ -41,7 +42,7 @@ func (s *Server) billingEmailLoop() *billing.EmailLoop {
 	if s.ownOrigin().linkFor(context.Background(), "emails about billing", "/") == "" {
 		return nil
 	}
-	loop := &billing.EmailLoop{Purchases: s.BillingHooks.Notifier}
+	loop := &billing.EmailLoop{Notifier: s.BillingHooks.Notifier}
 	if store, ok := s.BillingStore.(billing.CreditReminderStore); ok {
 		loop.Credits = &billing.CreditReminder{Store: store, Hooks: s.BillingHooks}
 	}
@@ -144,30 +145,81 @@ func (m billingMailer) SendPurchase(ctx context.Context, p billing.Purchase) err
 	if err != nil {
 		return err
 	}
+	data := to.purchase(p, w, formOf(to.locale))
+	if inNorwegian(w.Country, to.locale) {
+		data.Norwegian = new(to.purchase(p, w, norwegianForm))
+	}
+	if p.WithdrawnAt != nil {
+		return m.s.Mailer.SendWithdrawal(ctx, to.email, to.locale, data)
+	}
+	return m.s.Mailer.SendPurchase(ctx, to.email, to.locale, data)
+}
+
+// purchase returns the values of the email that confirms a purchase or its withdrawal.
+func (to planEmail) purchase(p billing.Purchase, w billing.Withdrawal, form mailForm) mailer.PurchaseData {
 	data := mailer.PurchaseData{
 		Kind:          string(p.Kind),
 		WorkspaceName: to.workspace,
-		BoughtOn:      mailDate(to.locale, p.BoughtAt),
-		Credits:       digits(billing.CreditPackCredits),
-		Amount:        money(w.Paid, w.Currency),
+		BoughtOn:      form.day(p.BoughtAt),
+		Credits:       form.number(billing.CreditPackCredits),
+		Amount:        form.money(w.Paid, w.Currency),
 		Plan:          p.Plan.Spec().Name,
-		Price:         dollars(p.Plan.Spec().PriceCents),
-		WithdrawUntil: mailDate(to.locale, p.WithdrawUntil()),
+		Price:         form.money(p.Plan.Spec().PriceCents, "usd"),
+		WithdrawUntil: form.day(p.WithdrawUntil()),
 		BillingURL:    to.billingURL,
 	}
 	if p.WithdrawnAt != nil {
 		// Until the withdrawal is complete, it is what comes back.
-		data.Amount = money(w.Amount, w.Currency)
+		data.Amount = form.money(w.Amount, w.Currency)
 		if p.Currency != "" {
-			data.Amount = money(p.Refunded, p.Currency)
+			data.Amount = form.money(p.Refunded, p.Currency)
 		}
-		data.WithdrawnAt = mailDate(to.locale, *p.WithdrawnAt) + p.WithdrawnAt.UTC().Format(", 15:04 UTC")
-		return m.s.Mailer.SendWithdrawal(ctx, to.email, to.locale, data)
+		data.WithdrawnAt = form.moment(*p.WithdrawnAt)
+	} else if p.Kind == billing.PurchaseTrial {
+		data.TrialEnds = form.day(w.TrialEnds)
 	}
-	if p.Kind == billing.PurchaseTrial {
-		data.TrialEnds = mailDate(to.locale, w.TrialEnds)
+	return data
+}
+
+// SendRunning implements billing.BillingMailer. The price and the days are the ones of this
+// subscription in Stripe, because the price of a plan can change for new customers.
+func (m billingMailer) SendRunning(ctx context.Context, r billing.RunningSubscription) error {
+	to, err := m.s.planEmailTo(ctx, r.WorkspaceID)
+	if err != nil || to == nil {
+		return err
 	}
-	return m.s.Mailer.SendPurchase(ctx, to.email, to.locale, data)
+	stripeAccount := m.s.accountFor(&billing.Subscription{Sandbox: r.Sandbox})
+	if stripeAccount == nil {
+		return nil
+	}
+	account, state, err := stripeAccount.client.AccountOf(ctx, r.CustomerID, r.SubscriptionID)
+	if err != nil {
+		return err
+	}
+	sub := account.Subscription
+	if sub == nil || state.ID != r.SubscriptionID || sub.Status != "active" || sub.CancelAt != nil {
+		return fmt.Errorf("subscription %s does not run in Stripe", r.SubscriptionID)
+	}
+	data := to.running(*sub, formOf(to.locale))
+	if inNorwegian(state.Country, to.locale) {
+		data.Norwegian = new(to.running(*sub, norwegianForm))
+	}
+	return m.s.Mailer.SendSubscriptionRunning(ctx, to.email, to.locale, data)
+}
+
+// running returns the values of the email that a subscription runs.
+func (to planEmail) running(sub billing.AccountSubscription, form mailForm) mailer.SubscriptionRunningData {
+	next := form.day(sub.PeriodEnd)
+	if s := sub.Scheduled; s != nil {
+		next += fmt.Sprintf(" (%s, %s)", s.Plan.Spec().Name, form.money(s.Amount, s.Currency))
+	}
+	return mailer.SubscriptionRunningData{
+		WorkspaceName: to.workspace,
+		Plan:          sub.Plan.Spec().Name,
+		Price:         form.money(sub.Amount, sub.Currency),
+		NextPayment:   next,
+		BillingURL:    to.billingURL,
+	}
 }
 
 // toBuyer sends an email about an unpaid invoice to its address.

@@ -15,6 +15,9 @@ type Withdrawal struct {
 	// in the smallest unit of Currency. Amount is the part of it that they get back.
 	Paid, Amount int64
 	Currency     string
+	// Country is the country of the billing address of the purchase, such as NO, or "" when
+	// it is not known.
+	Country string
 	// UsedCredits is how many of the credits of the purchase were used. Their part of the
 	// price does not come back (Purchase.StartRequested).
 	UsedCredits int64
@@ -206,6 +209,11 @@ func (c *StripeClient) purchasedSubscription(ctx context.Context, p Purchase) (w
 	if err != nil {
 		return w, err
 	}
+	for _, inv := range invoices {
+		if w.Country == "" {
+			w.Country = countryOf(inv.CustomerAddress)
+		}
+	}
 	var since time.Time
 	if p.Kind == PurchasePlan {
 		since = p.PaidSince.Truncate(time.Second)
@@ -221,6 +229,9 @@ func (c *StripeClient) purchasedCredits(ctx context.Context, p Purchase) (Withdr
 		return Withdrawal{}, fmt.Errorf("read the payment of a credit pack: %w", err)
 	}
 	w := Withdrawal{Currency: string(sess.Currency)}
+	if sess.CustomerDetails != nil {
+		w.Country = countryOf(sess.CustomerDetails.Address)
+	}
 	if sess.PaymentIntent != nil {
 		w.credits = []string{p.ID}
 		w.parts = []paidPart{{credits: p.ID, intent: sess.PaymentIntent.ID, paid: sess.AmountTotal, amount: sess.AmountTotal}}

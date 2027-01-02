@@ -409,6 +409,12 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 				BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
+		"subscription-running": func(l string) error {
+			return m.SendSubscriptionRunning(t.Context(), "to@example.com", l, mailer.SubscriptionRunningData{
+				WorkspaceName: "Acme", Plan: "Team", Price: "$49", NextPayment: "July 11, 2027",
+				BillingURL: "https://example.com/acme/settings/billing",
+			})
+		},
 		"purchase-trial":       func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("trial")) },
 		"purchase-plan":        func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("plan")) },
 		"purchase-credit-pack": func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("credit_pack")) },

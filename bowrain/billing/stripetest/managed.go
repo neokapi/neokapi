@@ -68,6 +68,25 @@ func (s *Server) SetVAT(percent int64) {
 	s.vat = percent
 }
 
+// SetCountry sets the country of the address that the next payment forms get. Without it
+// the purchases have no address.
+func (s *Server) SetCountry(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.country = code
+}
+
+// setAddress keeps the address of a completed payment form at the customer. The invoices
+// of the customer get it from there.
+func (s *Server) setAddress(sess Object) {
+	if s.country == "" {
+		return
+	}
+	address := Object{"country": s.country}
+	sess["customer_details"] = Object{"address": address}
+	s.objects[str(sess["customer"])]["address"] = address
+}
+
 // checkSession rejects a Checkout session that Stripe rejects, and a payment of
 // which it is not the seller: nobody would then add the VAT.
 func (s *Server) checkSession(form Object) *Failure {

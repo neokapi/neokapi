@@ -19,8 +19,11 @@ var ErrNoStripeCustomer = errors.New("no such customer in Stripe")
 
 // StripeSubscription is what Stripe has for one subscription.
 type StripeSubscription struct {
-	ID          string
-	CustomerID  string
+	ID         string
+	CustomerID string
+	// Country is the country of the customer's billing address, such as NO. It is "" when it
+	// is not known, or when the answer of Stripe has only the ID of the customer.
+	Country     string
 	WorkspaceID string // from the metadata; empty when Bowrain did not create it
 	Status      stripe.SubscriptionStatus
 	Plan        Plan // from the price
@@ -111,6 +114,7 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 	}
 	if sub.Customer != nil {
 		s.CustomerID = sub.Customer.ID
+		s.Country = countryOf(sub.Customer.Address)
 	}
 	if sub.LatestInvoice != nil {
 		s.LatestInvoiceID = sub.LatestInvoice.ID
@@ -144,6 +148,13 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 		s.CancelAt = &t
 	}
 	return s
+}
+
+func countryOf(a *stripe.Address) string {
+	if a == nil {
+		return ""
+	}
+	return a.Country
 }
 
 // nextPhase returns the phase of a schedule that has not started, or nil.

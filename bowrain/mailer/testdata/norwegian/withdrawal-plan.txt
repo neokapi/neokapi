@@ -1,0 +1,2 @@
+På norsk
+Vi har mottatt meldingen din om at du angrer på dette kjøpet: Bowrain {{.Plan}}, et månedlig abonnement, kjøpt {{.BoughtOn}}. Meldingen kom {{.WithdrawnAt}}. Abonnementet er avsluttet, og det kommer ingen flere betalinger. Du får tilbake {{.Amount}}. Pengene går til kortet eller kontoen du betalte med, vanligvis innen 5 til 10 virkedager.

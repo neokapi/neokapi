@@ -83,6 +83,7 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		})["id"]
 		sess["payment_status"] = "no_payment_required"
 	case "payment":
+		s.setAddress(sess)
 		sess["payment_status"] = "paid"
 		amounts := withVAT(s.lineTotal(sess), s.vat)
 		sess["amount_total"] = amounts["total"]
@@ -92,6 +93,7 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		intent := s.intentOf(inv)
 		intent["status"], sess["payment_intent"] = "succeeded", intent["id"]
 	case "subscription":
+		s.setAddress(sess)
 		line := sess["line_items"].([]any)[0].(Object)
 		metadata, trialDays := Object{}, int64(0)
 		if data, ok := sess["subscription_data"].(Object); ok {
@@ -311,6 +313,7 @@ func (s *Server) newInvoice(customerID string, amounts Object, due int64, reason
 	inv := s.create("invoices", Object{
 		"object": "invoice", "customer": customerID, "status": "open", "billing_reason": reason,
 		"amount_due": due, "amount_remaining": due, "amount_paid": 0, "currency": "usd",
+		"customer_address": s.objects[customerID]["address"],
 	})
 	maps.Copy(inv, amounts)
 	id := str(inv["id"])

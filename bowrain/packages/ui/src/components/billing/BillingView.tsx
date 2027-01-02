@@ -13,8 +13,8 @@ import {
   NO_PLAN,
   type BillingAccount,
   type BillingInvoice,
-  type FormLook,
   type PaidSubscription,
+  type FormLook,
   type PaymentForm,
   type PaymentOutcome,
   type PlanPreview,
@@ -59,7 +59,7 @@ import { StartNow } from "./StartNow";
 import { SubscriptionBadge } from "./SubscriptionBadge";
 import { TestModeNotice } from "./TestModeNotice";
 import { UsageBar } from "./UsageBar";
-import { WithdrawRows, planPurchases, purchaseText, withdrawText } from "./Withdrawal";
+import { WithdrawRows, endNowText, planPurchases, purchaseText } from "./Withdrawal";
 
 /** A page at Stripe: the payment for a plan or a credit pack, or the subscription. */
 export type StripePage = { plan: BillingPlan } | "credits" | "manage";
@@ -549,7 +549,7 @@ export function BillingView({
                 {ofPlan.map((purchase) => (
                   <Fact
                     key={purchase.id}
-                    label={t("Right to withdraw")}
+                    label={t("Changed your mind?")}
                     action={
                       <Button
                         variant="outline"
@@ -564,7 +564,7 @@ export function BillingView({
                       </Button>
                     }
                   >
-                    {withdrawText(purchase)}
+                    {endNowText(purchase, nameOf)}
                   </Fact>
                 ))}
                 {mode === "member" && (

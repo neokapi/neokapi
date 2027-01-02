@@ -32,6 +32,9 @@ const (
 	NoticePurchase Notice = "purchase"
 	// NoticeWithdrawal is the confirmation of a withdrawal. Its occasion is the purchase.
 	NoticeWithdrawal Notice = "withdrawal"
+	// NoticeRunning is the email that a subscription runs. Its occasion is the day on
+	// which it is due (RunningSubscriptions).
+	NoticeRunning Notice = "subscription_running"
 )
 
 // creditsLowShare is the used part of the credits of the plan at which the owner gets an
@@ -59,6 +62,8 @@ type BillingMailer interface {
 	SendPaymentConfirm(ctx context.Context, workspaceID, email string) error
 	// SendPurchase writes to the owner about a purchase, or about the withdrawal from it.
 	SendPurchase(ctx context.Context, p Purchase) error
+	// SendRunning writes to the owner that the subscription runs, and how to cancel it.
+	SendRunning(ctx context.Context, r RunningSubscription) error
 }
 
 // BillingNotifier sends each email about credits and payments once for its occasion.

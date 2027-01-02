@@ -1,0 +1,16 @@
+På norsk
+Du har startet en prøveperiode for Bowrain {{.Plan}}, et månedlig abonnement, for arbeidsområdet {{.WorkspaceName}} den {{.BoughtOn}}. Du har ikke betalt noe i dag. Første betaling er {{.TrialEnds}}.
+{{.Plan}} koster {{.Price}} per måned for arbeidsområdet, pluss mva. der det gjelder. Abonnementet fornyes hver måned til du sier det opp. Du kan si opp når som helst under Billing.
+Angrerett
+Du kan angre til og med {{.WithdrawUntil}}, uten å oppgi noen grunn. Når den første betalingen er gjort, får du 14 nye dager fra den dagen.
+Åpne Billing og velg Withdraw from contract, eller send oss en e-post. Du kan bruke dette skjemaet, men du må ikke:
+Til Skissefabrikken AS, Jensmessveien 2B, 0376 Oslo, Norge, hello@bowrain.cloud:
+Jeg meddeler herved at jeg ønsker å gå fra min avtale om kjøp av følgende tjeneste:
+Bowrain {{.Plan}}, et månedlig abonnement
+Bestilt den: {{.BoughtOn}}
+Kundens navn og adresse:
+Arbeidsområdets navn: {{.WorkspaceName}}
+Dato:
+Selger
+Skissefabrikken AS, organisasjonsnummer 933 568 326, Jensmessveien 2B, 0376 Oslo, Norge. E-post: hello@bowrain.cloud.
+Link, et selskap i Stripe-konsernet, tar imot betalingen for oss og sender kvitteringene. Kvitteringen viser beløpet i valutaen du betalte i.
