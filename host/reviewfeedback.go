@@ -27,11 +27,10 @@ import (
 	"github.com/neokapi/neokapi/core/workhome"
 )
 
-// Review feedback: a unit a reviewer rejected is drafted again, and the next
-// draft is told what was rejected and why. The feedback is derived per unit
-// from the decision entries the state ledger keeps, keyed by the pairing each
-// judged. A rejection counts while its basis is the unit's current source, so
-// a rewritten source starts the unit afresh.
+// Review feedback: a unit that a reviewer rejected is drafted again, and the
+// prompt of the next draft has the rejected wording and the reasons. The feedback
+// of a unit is derived from its decisions in the state ledger. A rejection counts
+// while its basis is the unit's current source.
 //
 // The rejected wording is read from the target file while the file still
 // holds that draft (its hash matches), and from the log of the workspace home for
@@ -48,11 +47,11 @@ const (
 	recycleTool  = "recycle"
 )
 
-// reviewFeedbackFor is what the project's decisions say to one chain about the
-// units of inputs, its source files, in locale: the feedback on the rejected
-// ones, the approved and the edited translations in the files, and the
-// translations that need a new one. found asks for the ones made outside kapi
-// too (tool.ReviewFeedbackGrant.Found), which reads every file.
+// reviewFeedbackFor collects, from the project's decisions, what one chain needs
+// about the units of its source files (inputs) in locale. This is the feedback on
+// the rejected ones, the approved and the edited translations in the files, and
+// the translations that need a new one. With found, it includes the ones made
+// outside kapi (tool.ReviewFeedbackGrant.Found), which reads every file.
 func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string, found bool) (tool.ReviewFeedbackGrant, error) {
 	x := a.newReviewFeedbackIndex(proj, root)
 	units, err := x.forInputs(ctx, locale, inputs)
@@ -271,21 +270,17 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 // tool.FeedbackUnitKey, that its file in locale has and that was approved
 // (Approved), and of each further one that was edited (Edited). With found, it
 // puts in each one that somebody made outside kapi before that (Found), and the
-// pairs that the files have (InFiles). A run
-// writes the whole file again, and this is what keeps these texts in it: the
-// content memory has one answer for a source text, whichever file it comes from. An
-// approval or an edit of another wording than the file's, or for an earlier
-// source, counts for nothing here (reviewedDocument.grade,
-// reviewedDocument.edited).
+// pairs that the files have (InFiles). A run writes these texts into the file
+// again. An approval or an edit counts only for the wording of the file and its
+// present source (reviewedDocument.grade, reviewedDocument.edited).
 //
 // A unit whose original changed after somebody wrote its translation is left for
-// a person (reviewedDocument.leftForPerson, tool.UnitReviewFeedback.Held), so no
-// step fills it, and the run puts the wording of the file back
-// (flowDoc.leaveWritten).
+// a person (reviewedDocument.leftForPerson), and keeps the wording of the file.
 //
-// A file that has its translations beside the original gives the run each of
-// them with its text. Those that need a new one go into Owed
-// (reviewedDocument.owed), except for a unit that is left for a person.
+// In a file that has its translations beside the original, those that need a new
+// one go into Owed (reviewedDocument.owed). So do those with a new one that a ship
+// gate withholds (Overlaid.InFile), and the run's drafting step serves the stored
+// draft again.
 func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string, grant *tool.ReviewFeedbackGrant, found bool) error {
 	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
 		return nil
@@ -351,6 +346,10 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 				if found && model.RunsHaveContent(translation) {
 					pair := tool.FilePairKey(b.SourceRuns(), translation)
 					grant.InFiles[pair] = grant.InFiles[pair] || approved
+				}
+				if was, ok := over.InFile[b]; beside && ok && !approved && !recorded.edited(b) && !grant.Units[unit].Held {
+					grant.Owed[unit] = was
+					continue
 				}
 				into := grant.Edited
 				if approved {

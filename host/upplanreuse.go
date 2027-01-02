@@ -37,9 +37,10 @@ type planReuse struct {
 	fl         upPlanFlow
 	store      blockstore.Store
 	bindings   *localeBindings
-	// producers caches each (locale, point)'s reusers. A nil entry is a chain
-	// that could not be built, whose units stay priced as provider work.
-	producers map[[5]string][]tool.StoredTargetReuser
+	// producers caches each (locale, point)'s reusers, and the ones of each file
+	// with rejected translations by its path as well. A nil entry is a chain that
+	// could not be built, whose units stay priced as provider work.
+	producers map[[6]string][]tool.StoredTargetReuser
 	cleanups  []func()
 }
 
@@ -66,14 +67,13 @@ func (a *App) newPlanReuse(ctx context.Context, basis upPlanBasis, proj *project
 		fl:         fl,
 		store:      basis.store,
 		bindings:   a.newLocaleBindings(cmd, proj, basis.projectPath),
-		producers:  map[[5]string][]tool.StoredTargetReuser{},
+		producers:  map[[6]string][]tool.StoredTargetReuser{},
 	}
 }
 
 // reuses reports whether a drafting producer of the flow would serve the stored
-// target for b rather than call a provider. An absent overlay, one no producer
-// stands behind, or a chain that could not be built all read as no; a store
-// that cannot be read is an error, as it is for every other reader.
+// target for b rather than call a provider. It is false for a chain that could not
+// be built. A store that cannot be read is an error.
 //
 // older reports that the stored target is an AI translation made with an older
 // prompt contract that a producer would serve if it were kept, whatever the
@@ -82,9 +82,12 @@ func (a *App) newPlanReuse(ctx context.Context, basis upPlanBasis, proj *project
 // replaced is the translation the run replaces, where the file has one that
 // needs a new one. A stored copy of it is not reused.
 //
+// feedback is the review feedback on the unit's file, as the producers get it. A draft made after a rejection is
+// stored with it, so a producer without it would serve the rejected draft.
+//
 // wording is the stamp of the stored translation (blockstore.TranslationStamp),
 // set where a producer would serve it.
-func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, replaced []model.Run) (reused, older bool, wording string, err error) {
+func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, feedback tool.ReviewFeedback, replaced []model.Run) (reused, older bool, wording string, err error) {
 	if p == nil {
 		return false, false, "", nil
 	}
@@ -95,7 +98,7 @@ func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, re
 	if err != nil || !ok || len(replaced) > 0 && stored.CopiedFrom(replaced) {
 		return false, false, "", err
 	}
-	for _, r := range p.producersFor(u) {
+	for _, r := range p.producersFor(u, feedback) {
 		if o, ok := r.(tool.OlderPromptReuser); ok && !older {
 			_, older = o.OlderPromptContract(ctx, b, stored)
 		}
@@ -139,30 +142,33 @@ func (p *planReuse) storedTarget(ctx context.Context, u VerifyUnit, b *model.Blo
 }
 
 // producersFor returns the drafting producers built for the unit's locale at
-// its governance point, under the redaction policy that governs its file,
-// building them on first ask.
-func (p *planReuse) producersFor(u VerifyUnit) []tool.StoredTargetReuser {
+// its governance point, under the redaction policy that governs its file and
+// with the review feedback on it, building them on first ask.
+func (p *planReuse) producersFor(u VerifyUnit, feedback tool.ReviewFeedback) []tool.StoredTargetReuser {
 	point := p.app.unitGovernancePoint(p.projectDir, u)
 	redaction := p.pctx.Project.RedactionForPath(redactionPath(p.projectDir, u.SourcePath))
-	key := [5]string{u.Locale, point.Profile, point.Collection, point.Path, redaction.At}
+	key := [6]string{u.Locale, point.Profile, point.Collection, point.Path, redaction.At}
+	if len(feedback) > 0 {
+		key[5] = u.SourcePath
+	}
 	if r, ok := p.producers[key]; ok {
 		return r
 	}
-	r := p.build(u.Locale, point, redaction)
+	r := p.build(u.Locale, point, redaction, feedback)
 	p.producers[key] = r
 	return r
 }
 
-// build assembles the flow's tool chain for one locale at one governance point
-// exactly as a pass does: a worker for the locale, the bindings resolved at the
-// point for that locale, the redaction policy that governs the unit's file, and
-// buildProjectFlowTools over the same spec. It keeps the producers that answer
-// the reuse question.
+// build assembles the flow's tool chain for one locale at one governance point as
+// a pass does, with buildProjectFlowTools over the same spec. The worker has the
+// bindings of the point for that locale, and the redaction policy and the review
+// feedback of the unit's file. build returns the producers that can reuse a stored
+// target.
 //
 // A chain that cannot be built answers nothing, and the units it would have
 // served stay priced as provider work. The run could not start there either,
 // and the ceiling is the honest figure until it can.
-func (p *planReuse) build(locale string, point project.GovernancePoint, redaction project.ResolvedRedaction) []tool.StoredTargetReuser {
+func (p *planReuse) build(locale string, point project.GovernancePoint, redaction project.ResolvedRedaction, feedback tool.ReviewFeedback) []tool.StoredTargetReuser {
 	b, err := p.bindings.at(point, locale)
 	if err != nil {
 		return nil
@@ -171,6 +177,7 @@ func (p *planReuse) build(locale string, point project.GovernancePoint, redactio
 	worker.ProjectContext = p.pctx
 	worker.ProjectBindings = b
 	worker.flowRedaction = &redaction
+	worker.flowReviewFeedback = tool.ReviewFeedbackGrant{Units: feedback}
 	rCtx := flow.ResourceContext{ProjectDir: p.projectDir, SourceLocale: worker.SourceLang, TargetLocale: locale}
 	tools, cleanup, err := worker.buildProjectFlowTools(p.cmd, p.fl.Name, p.fl.Spec, &rCtx, nil)
 	if cleanup != nil {

@@ -18,20 +18,17 @@ import (
 
 // Where a translation is while its language is withheld.
 //
-// A ship gate can withhold a language whose file exists already. The file then
-// has most translations, and a run makes the ones that are missing or outdated.
-// Those are in the workspace home until a delivery writes them. The place of a
-// translation is determined for each block (fileTranslations.atWorkspace):
+// A ship gate can withhold a language whose file exists. What a run makes for it
+// is in the workspace home until its delivery. The place of each
+// translation (fileTranslations.atWorkspace) is:
 //
-//   - The file, when it has a current translation. A translation that no record
-//     is about counts as current, because nothing shows that it is outdated.
-//   - The workspace home, when it has a translation and the file has none, or a
-//     rejected or outdated one that the one in the workspace home replaces. A
-//     tool's draft replaces wording that somebody wrote only where a person asked
-//     for that draft (draftStamp.Replaces).
+//   - The file, when it has a translation that no record marks as outdated.
+//   - The workspace home, when the file has none, or a rejected or outdated one
+//     that the one there replaces. A tool's draft replaces somebody's wording
+//     only where a person asked for it (draftStamp.Replaces).
 //
-// Every reader joins the two places (joinWorkspace), and the change service
-// writes a change to the place where the translation is (besideFile).
+// Readers join the two places (joinWorkspace). A change goes to the translation's
+// place (besideFile).
 
 // fileTranslations is a document with the translations its file into one language
 // has, and with the project's records of them.
@@ -189,38 +186,44 @@ func (a *App) atWorkspaceOf(ctx context.Context, file TranslatedFile, blocks []*
 }
 
 // joinWorkspace puts on blocks, a document with the translations that file has,
-// each translation that the workspace home has in their place, and lists those
-// blocks. A file of a run's draft tree has the translations of the run, so nothing
+// each translation that the workspace home has in their place. It lists those
+// blocks (Overlaid.Withheld) and the translations of the file (Overlaid.InFile).
+// A file of a run's draft tree has the translations of the run, so nothing
 // is joined to it.
-func (a *App) joinWorkspace(ctx context.Context, file TranslatedFile, blocks []*model.Block) (map[*model.Block]bool, error) {
+func (a *App) joinWorkspace(ctx context.Context, file TranslatedFile, blocks []*model.Block) (withheld map[*model.Block]bool, inFile map[*model.Block]model.Edition, err error) {
 	if file.Root == "" || file.Locale == "" || a.inConvergeDraftTree(file.Path) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	h, err := a.keptEditions(file.Root).open(ctx, false)
 	if err != nil || h == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ref, err := sourceRef(file)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rows, kept, err := h.Rows(ctx, ref, model.EditionKey{Locale: file.Locale})
 	if err != nil {
-		return nil, fmt.Errorf("read the %s drafts of %s: %w", file.Locale, ref, err)
+		return nil, nil, fmt.Errorf("read the %s drafts of %s: %w", file.Locale, ref, err)
 	}
 	at, err := a.atWorkspaceOf(ctx, file, blocks, rows)
 	if err != nil || len(at) == 0 {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[*model.Block]bool{}
+	withheld, inFile = map[*model.Block]bool{}, map[*model.Block]model.Edition{}
+	edition := model.EditionKey{Locale: file.Locale}
 	for _, b := range blocks {
 		if key := change.BlockKey(b); at[key] {
-			b.SetEdition(model.EditionKey{Locale: file.Locale}, kept[key])
+			if was, ok := b.Edition(edition); ok && model.RunsHaveContent(was.Runs) {
+				was.Runs = model.CloneRuns(was.Runs)
+				inFile[b] = was
+			}
+			b.SetEdition(edition, kept[key])
 			normalizeKeptStatus(b, file.Locale)
-			out[b] = true
+			withheld[b] = true
 		}
 	}
-	return out, nil
+	return withheld, inFile, nil
 }
 
 // besideFile is the rule of the change service for an edition that is in its file

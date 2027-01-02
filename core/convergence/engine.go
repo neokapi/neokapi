@@ -112,9 +112,6 @@ type PassProduction struct {
 	ViaMemory int
 	ViaAI     int
 	ViaDraft  int
-	// Approved is how many of these units still have the translation that a
-	// person approved in their file, so they do not wait for review.
-	Approved int
 }
 
 // LoopOptions are the loop's knobs.

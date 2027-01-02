@@ -320,3 +320,101 @@ func TestPlanUnder_TranslatesHeldTranslationsAgain(t *testing.T) {
 	assert.Equal(t, 40, plan.Totals.TokenEstimate)
 	assert.Contains(t, formatPlanLine(plan), "2 block(s) missing")
 }
+
+// The original of an approved translation changes, and a run drafts it again. The
+// new draft waits for a person, in the workspace home or in the language file, so
+// the runs after that one have nothing to translate.
+func TestUpPlan_ANewDraftOfAChangedOriginalIsNotWork(t *testing.T) {
+	for _, tc := range []struct {
+		name, materialize, line string
+		count                   func(UpPlanScope) int
+	}{
+		{"kept in the workspace", project.MaterializeOnConverge,
+			"plan: nothing to translate · 1 translation(s) ready, not written: nb waits for a person", func(s UpPlanScope) int { return s.Held }},
+		{"written to the file", "",
+			"plan: nothing to translate · 1 translation(s) in the language files: nb waits for a person", func(s UpPlanScope) int { return s.InFiles }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, recipe, dir := heldProject(t, gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}, "")
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+			proj.Defaults.Materialize = tc.materialize
+			require.NoError(t, project.Save(recipe, proj))
+			up(t, a, recipe)
+			approveWaiting(t, a, recipe)
+			up(t, a, recipe)
+			editOriginal(t, dir, "Plan a crossing", "Plan your crossing")
+
+			plan := upPlan(t, a, recipe)
+			assert.Equal(t, 1, plan.Totals.ToTranslate)
+			assert.Equal(t, 1, plan.Totals.Stale)
+			_, viaAI := up(t, a, recipe)
+			assert.Equal(t, 1, viaAI)
+			for run := range 2 {
+				plan := upPlan(t, a, recipe)
+				assert.Zero(t, plan.Totals.ToTranslate, "run %d", run+2)
+				assert.Equal(t, 1, tc.count(plan.Totals))
+				assert.Equal(t, tc.line, formatPlanLine(plan))
+				_, viaAI := up(t, a, recipe)
+				assert.Zero(t, viaAI)
+			}
+			assert.Len(t, waitingTexts(t, a, recipe), 1, "the review list has it")
+		})
+	}
+}
+
+// After a rejection the plan counts one call to the AI model for the run that makes
+// the new draft, and none for the runs after it, as the runs do.
+func TestUpPlan_CountsTheCallsAfterARejection(t *testing.T) {
+	a, recipe, _ := heldProject(t, gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}, "")
+	up(t, a, recipe)
+	rejected := false
+	for _, it := range waitingTexts(t, a, recipe) {
+		if it.Key == "cta" {
+			var err error
+			rejected, err = decideUnit(t.Context(), a, recipe, ReviewUnitRef{File: it.File, Locale: it.Locale, Key: it.Key}, ReviewDecisionRejected, "Too long.")
+			require.NoError(t, err)
+		}
+	}
+	require.True(t, rejected)
+	for run, calls := range []int{1, 0, 0} {
+		plan := upPlan(t, a, recipe)
+		assert.Equal(t, calls, plan.Totals.AIRemaining, "the plan of run %d", run+1)
+		assert.Equal(t, calls, plan.Totals.ToTranslate, "the plan of run %d", run+1)
+		assert.Equal(t, 4-calls, plan.Totals.Held, "the plan of run %d", run+1)
+		_, viaAI := up(t, a, recipe)
+		assert.Equal(t, calls, viaAI, "run %d", run+1)
+	}
+}
+
+// In a string catalog the original and the translations are in one file. Each run
+// counts the same texts as waiting for review as the review list has.
+func TestUp_CountsWhatWaitsInAStringCatalog(t *testing.T) {
+	a, recipe, dir := heldProject(t, gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}, "")
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	proj.Collections = []project.Collection{{Name: "app", Path: "src/App.xcstrings", Target: "src/App.xcstrings"}}
+	require.NoError(t, project.Save(recipe, proj))
+	unit := func(text string) string { return `{"stringUnit":{"state":"translated","value":"` + text + `"}}` }
+	catalog := filepath.Join(dir, "src", "App.xcstrings")
+	require.NoError(t, os.WriteFile(catalog, []byte(`{"sourceLanguage":"en","version":"1.0","strings":{
+  "fleet":{"localizations":{"en":`+unit("Fleet")+`,"nb":`+unit("Flåte")+`}},
+  "port":{"localizations":{"en":`+unit("Port")+`}},
+  "save":{"localizations":{"en":`+unit("Save")+`}}}}`), 0o644))
+	up(t, a, recipe)
+	approveWaiting(t, a, recipe)
+	up(t, a, recipe)
+
+	// Somebody wrote the translation of the first text, and a run made the one of
+	// the second.
+	for _, edit := range [][2]string{{"Fleet", "Our fleet"}, {"Port", "Our port"}} {
+		data, err := os.ReadFile(catalog)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(catalog, bytes.Replace(data, []byte(`"`+edit[0]+`"`), []byte(`"`+edit[1]+`"`), 1), 0o644))
+	}
+	for run := range 3 {
+		out, _ := up(t, a, recipe)
+		assert.Len(t, waitingTexts(t, a, recipe), 2)
+		assert.Equal(t, 2, out.WaitingForReview, "run %d", run+1)
+	}
+}

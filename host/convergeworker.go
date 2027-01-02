@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/blockstore"
-	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -237,11 +236,6 @@ type convergeTap struct {
 	done      atomic.Int64
 	viaMemory atomic.Int64
 	viaAI     atomic.Int64
-	approved  atomic.Int64
-
-	// decisions has the approved translations of the binding group that runs
-	// now. The caller sets it before each group.
-	decisions tool.ReviewFeedbackGrant
 
 	// reuse holds the pass's translate tools, which count the blocks they
 	// served from the block store instead of sending to a provider. The tap
@@ -315,12 +309,6 @@ func newConvergeTap(locale string) *convergeTap {
 			t.viaMemory.Add(1)
 		case model.OriginAI, model.OriginMT:
 			t.viaAI.Add(1)
-		default:
-			return nil
-		}
-		approved := t.decisions.ApprovedFor(v.Context(), v.UnitKey())
-		if len(approved) > 0 && change.SameFileContent(tgt.Runs, approved) {
-			t.approved.Add(1)
 		}
 		return nil
 	}
@@ -346,7 +334,6 @@ func (t *convergeTap) snapshot() convergence.PassProduction {
 		ViaMemory: int(t.viaMemory.Load()),
 		ViaAI:     int(t.viaAI.Load()),
 		ViaDraft:  t.reusedDrafts(),
-		Approved:  int(t.approved.Load()),
 	}
 	if p.ViaDraft > p.ViaAI {
 		p.ViaDraft = p.ViaAI

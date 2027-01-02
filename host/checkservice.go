@@ -100,6 +100,9 @@ type Overlaid struct {
 	// Withheld holds the source blocks whose translation is in the workspace
 	// home and not in the file yet (joinWorkspace).
 	Withheld map[*model.Block]bool
+	// InFile holds the translation that the file has of a block in Withheld. A
+	// block that the file has no translation of is left out.
+	InFile map[*model.Block]model.Edition
 }
 
 // OverlayRecordedTargets is OverlayTargets for the translated file of a
@@ -108,20 +111,18 @@ type Overlaid struct {
 // (joinWorkspace). It fails when the workspace home or the records of the project
 // cannot be read.
 //
-// In most formats the names count the texts. A file kapi wrote keeps the shape
-// its source had then, and a paragraph added to the source since takes the name
-// of the one below it, so by name each text would meet the translation of its
-// neighbor. There the text a translation was made from decides, which the file
-// holds or the project recorded (state.PairTranslations). Where neither says it,
-// as in a file translated by hand, the file pairs as OverlayTargets pairs it.
+// In most formats a text is named by its place, so a paragraph added to the
+// source moves the names of the ones below it. There a text pairs with the
+// translation that was made from it, which the file holds or the project recorded
+// (state.PairTranslations). A file without such a record, such as one translated
+// by hand, pairs as in OverlayTargets.
 //
-// A file whose format names its texts by key, as a JSON catalog does, pairs by
-// those keys and never by place. The items of a list in it are counted, and pair
-// as the texts of any other format do.
+// A file with a key for each text, such as a JSON catalog, pairs by key. The items
+// of a list in it pair as the texts of other formats do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) (Overlaid, error) {
 	over := a.overlayRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
 	var err error
-	if over.Withheld, err = a.joinWorkspace(ctx, tf, sourceBlocks); err != nil {
+	if over.Withheld, over.InFile, err = a.joinWorkspace(ctx, tf, sourceBlocks); err != nil {
 		return over, err
 	}
 	for b := range over.Withheld {

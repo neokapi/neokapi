@@ -391,13 +391,13 @@ func TestPlanReuse_BuildsEachUnitsChainUnderItsFilesPolicy(t *testing.T) {
 		projectDir: root,
 		fl:         upPlanFlow{Name: "secure", Spec: spec, Drafts: true},
 		bindings:   a.newLocaleBindings(cmd, proj, recipe),
-		producers:  map[[5]string][]tool.StoredTargetReuser{},
+		producers:  map[[6]string][]tool.StoredTargetReuser{},
 	}
 	defer p.close()
 
-	assert.NotEmpty(t, p.producersFor(VerifyUnit{SourcePath: filepath.Join(root, "docs", "page.json"), Locale: "fr"}),
+	assert.NotEmpty(t, p.producersFor(VerifyUnit{SourcePath: filepath.Join(root, "docs", "page.json"), Locale: "fr"}, nil),
 		"the docs file's chain builds under the defaults")
-	assert.Empty(t, p.producersFor(VerifyUnit{SourcePath: filepath.Join(root, "legal", "memo.json"), Locale: "fr"}),
+	assert.Empty(t, p.producersFor(VerifyUnit{SourcePath: filepath.Join(root, "legal", "memo.json"), Locale: "fr"}, nil),
 		"the legal file's chain takes its collection's policy, which a run refuses")
 }
 
