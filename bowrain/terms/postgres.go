@@ -1440,6 +1440,7 @@ func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (termtype
 	rows, err := tb.run().QueryContext(ctx, `
 		SELECT text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact
 		FROM tb_terms WHERE workspace_id = $1 AND concept_id = $2
+		ORDER BY id
 	`, tb.workspaceID, id)
 	if err != nil {
 		return c, "", fmt.Errorf("query terms for concept %s: %w", id, err)
