@@ -19,18 +19,20 @@ replica of what xgettext+msgmerge gives gettext users for free.
 
 ## Go: T2 (caution)
 
-Tell the user up front: Go i18n is still comparatively painful in 2026:
+Tell the user up front: Go i18n is still comparatively painful:
 everything works, nothing is automatic.
 
 - **Idiom:** `nicksnyder/go-i18n` v2 is the de-facto standard
-  (`golang.org/x/text`'s `gotext` extractor is still experimental, so
+  (`golang.org/x/text`'s `gotext` extractor has had no functional change
+  since May 2024 and its pipeline package is marked as under development, so
   don't build on it). Messages are `i18n.Message`/`LocalizeConfig` structs,
   the most verbose marking of any ecosystem here (W3 stock).
 - **Recommended config (what earns T2):**
   - **Source-English-as-ID convention** (`ID: "Save changes"`, where the
     English *is* the ID): gettext-ish fallback for free, and it takes
     W3 → W2.
-  - **`goi18n extract && goi18n merge` enforced in CI.** merge hashes the
+  - **`goi18n extract && goi18n merge` enforced in CI** (go-i18n 2.7 needs
+    Go 1.26). merge hashes the
     source text, so a changed message drops its translations into the
     `translate.<lang>` file for re-work, a crude fuzzy analog. The loop is
     multi-step and easy to skip; CI is what makes it real.
@@ -61,7 +63,9 @@ improved its workflow.
 - **Recommended config (the buys):**
   - **ICU4J MessageFormat from day one, never `ChoiceFormat`.** Most Java
     apps ship wrong plurals because ChoiceFormat was the default path; ICU4J
-    gives real CLDR plurals/select and named args (spring-icu for Spring).
+    gives real CLDR plurals/select and named args. In Spring, wrap it in a
+    small `MessageSource` of your own: the `spring-icu` library has had no
+    release since 2020.
   - UTF-8 properties (fine since Java 9; kill any ISO-8859-1 escaping).
   - A **typed `Messages` facade** (generated constants) so keys can't dangle
     into a runtime `MissingResourceException`.
@@ -89,7 +93,8 @@ mode of a stock .NET app.
 - **Recommended config (the buys):**
   - **String-as-key `IStringLocalizer`** (`_localizer["Welcome, {0}"]`): when
     no resource exists the key itself is returned, so English fallback is
-    free: informal source-as-key, W2 → W1.
+    free: informal source-as-key, W2 → W1. From ASP.NET Core 11 on, validation
+    messages can go through `IStringLocalizer` too.
   - **ResXManager** (or a TMS) for cross-locale consistency views, the sync
     layer resx doesn't have.
   - **A real ICU MessageFormat library** (Messageformat.NET, SmartFormat) for
@@ -112,21 +117,23 @@ the source (Fluent's own "asymmetric localization" model), terms, attributes
 and per-locale variants, with runtime correctness at the top of the field
 (R=0). **But warn the user: ecosystem risk is the headline (E=3).**
 Maintainer energy has moved to Unicode MessageFormat 2 (whose design Fluent
-heavily informed); outside Mozilla, bindings are community-grade and PRs
+heavily informed); `fluent-rs` had its last release in May 2025 and gets
+maintenance commits only. Outside Mozilla, bindings are community-grade and PRs
 stall. **Existing users should not panic-migrate**: Fluent is close enough
 to MF2 that eventual conversion is plausible. **New projects should not start
 on it.** Also: **kapi has no `.ftl` reader (known gap), and translations
 of Fluent files are not kapi-mediated yet**, so pseudo-translate/translate-qa
 don't apply to them.
 
-## MessageFormat 2 status (verified 2026-07)
+## MessageFormat 2 status (verified 2027-01)
 
-The spec is stable (approved into CLDR), but ICU4J/ICU4C ship it as a
-**technical preview only**, `Intl.MessageFormat` is stuck at TC39 Stage 2,
-and no major framework or TMS defaults to it. Don't bet the default path on
-it yet. Keep message content simple enough that MF1 ↔ MF2 conversion stays
-mechanical, and reassess when ICU de-previews it or a top-tier framework/TMS
-adopts it.
+The spec is stable (approved into CLDR), but the implementations are not: in
+ICU4J the main API has draft status since ICU 78 and parts of it are still a
+technical preview, in ICU4C all of it is a **technical preview**, and
+`Intl.MessageFormat` is at TC39 Stage 1. No major framework or TMS defaults to
+it. Don't bet the default path on it yet. Keep message content simple enough
+that MF1 ↔ MF2 conversion stays mechanical, and reassess when ICU4J makes the
+API stable or a top-tier framework/TMS adopts it.
 
 ## Verify (all paths)
 

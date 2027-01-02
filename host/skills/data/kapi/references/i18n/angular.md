@@ -14,10 +14,13 @@ toggle language mid-session → **@angular/localize** (best runtime perf,
 compile-checked ICU). Apps needing **instant runtime language switching**,
 API-loaded translations, or per-feature lazy catalogs → **Transloco**.
 **ngx-translate only when it is already installed**; greenfield goes to one of
-the other two. Angular ships no runtime-switch path in the built-in system:
-[angular/angular#38953](https://github.com/angular/angular/issues/38953) has
-been open since 2020 and the i18n subsystem is stable-and-frozen (Angular 22's
-headline work didn't touch it). Pick by that constraint first.
+the other two. The built-in system has no switch of language in a running app:
+the request for it,
+[angular/angular#38953](https://github.com/angular/angular/issues/38953), was
+closed in 2024 in favour of a documentation issue
+([#46851](https://github.com/angular/angular/issues/46851)), and the i18n
+subsystem gets fixes rather than features (Angular 22 included). Pick by that
+constraint first.
 
 ## @angular/localize: T1 (recommended for public/SEO sites)
 
@@ -55,9 +58,10 @@ headline work didn't touch it). Pick by that constraint first.
   ```
 - **Footguns:** **no runtime language switching**. Each locale is a separate
   compiled app; changing language is a full reload/redirect to another bundle
-  (`/fr/`, `/de/`), and #38953 says this is architectural, not a missing
-  feature. One build per locale: CI time and artifact count scale with
-  locales. Strings fetched at runtime can't be translated by this system.
+  (`/fr/`, `/de/`). One build per locale: CI time and artifact count scale with
+  locales. To ship one build instead, call `loadTranslations()` at startup,
+  before the first message is used; a change of language still needs a reload.
+  Strings fetched at runtime can't be translated by this system.
   Translations are unavailable in unit tests unless explicitly loaded.
 
 ## Transloco: T1 (recommended for runtime switching)
@@ -71,10 +75,13 @@ headline work didn't touch it). Pick by that constraint first.
   reorganization and `@ngneat/transloco` is frozen; if you find the old
   package installed, migrate the import as part of adoption.
 - **Recommended config (what earns T1):**
-  - **transloco-keys-manager in CI with `--emit-errors`** plus its typed-keys
-    generation (registry `buys`). It scans templates/code, builds/updates
-    catalogs, and fails CI on missing/extra keys: the best extraction story
-    among Angular runtime libs and the reason this grades T1.
+  - **`@jsverse/transloco-keys-manager` in CI** plus typed keys (registry
+    `buys`). `transloco-keys-manager extract` scans templates and code and
+    updates the catalogs; `transloco-keys-manager find` lists missing and extra
+    keys, and `--emit-error-on-extra-keys` makes it exit with an error on the
+    extra ones. Run `extract` in CI and fail on a changed catalog to catch the
+    missing ones. It is the best extraction story among Angular runtime libs
+    and the reason this grades T1.
   - **Scopes matching lazy routes**, so each feature lazy-loads only its own
     catalog.
   - **`@jsverse/transloco-messageformat` from day one** (registry `buys`) for
@@ -89,8 +96,12 @@ headline work didn't touch it). Pick by that constraint first.
   Repeat per scope directory.
 - **Footguns:** the ngneat→jsverse rename left stale docs/tutorials pointing
   at the frozen package; small maintainer team (bus factor); like all runtime
-  libs, missing keys are a runtime problem (that's what `--emit-errors` in CI
-  is for) and per-locale JSON adds client payload.
+  libs, missing keys are a runtime problem (that's what keys-manager in CI
+  is for) and per-locale JSON adds client payload. Use 8.4.2 or later: earlier
+  versions loop without end when a parameter value contains interpolation
+  syntax (GHSA-5p4x-6vg9-h3r3). Version 9 is in alpha and needs Angular 20 or
+  later; its `transloco` command (`transloco extract`, `transloco find`)
+  replaces keys-manager, which keeps working until version 10.
 
 ## ngx-translate: T2 (caution, existing codebases only)
 
@@ -120,9 +131,11 @@ switching) or @angular/localize (public sites) as the lower-toil picks.
   ```
 - **Footguns:** missing keys render the raw key (or fallback-language text)
   at runtime and nothing flags stale translations; SSR needs a server-side
-  loader + TransferState to avoid double-fetch/flicker; v16 changed the
-  standalone providers/loader API, so budget that migration when upgrading old
-  apps.
+  loader + TransferState to avoid double-fetch/flicker. Budget two migrations
+  when upgrading old apps: v16 changed the standalone providers/loader API, and
+  v18 removed `TranslateModule` (use `provideTranslateService()` and
+  `provideChildTranslateService()`) and renamed the `default*` language options
+  to `fallback*`.
 
 ## Verify (all stacks)
 

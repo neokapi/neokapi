@@ -28,12 +28,14 @@ Legacy (Options) API in new code: it is deprecated in v11 and removed in v12.
   - **`@intlify/unplugin-vue-i18n` is mandatory, not optional** (registry
     `buys`): it precompiles catalogs at build time so the message compiler
     stays out of the client bundle (perf) and the app is CSP-safe, because the
-    full build's runtime compiler historically required `unsafe-eval`. Alias
+    runtime compiler of the full build can require `unsafe-eval`. Alias
     to the runtime-only build; the plugin's `include` glob defines the catalog
     layout.
-  - **`eslint-plugin-vue-i18n` in CI with `no-raw-text` + `no-missing-keys`**
+  - **`@intlify/eslint-plugin-vue-i18n` in CI with
+    `@intlify/vue-i18n/no-raw-text` + `@intlify/vue-i18n/no-missing-keys`**
     (registry `buys`): with no extractor, lint is the only thing that catches
-    unmarked strings and dangling keys before runtime.
+    unmarked strings and dangling keys before runtime. Install the scoped
+    package: the unscoped `eslint-plugin-vue-i18n` is deprecated.
   - **Schema-typed `useI18n`:** type the resource schema so keys get
     completion and checking. It is off by default, so turn it on.
 - **kapi:** preset `vue-i18n`
@@ -71,7 +73,7 @@ Legacy (Options) API in new code: it is deprecated in v11 and removed in v12.
     currently gives autocomplete without strict errors (a nonexistent key
     still type-checks) and requires Nuxt's `experimental.typedPages`.
   - **Same lint stack as vue-i18n** (registry `buys`):
-    `eslint-plugin-vue-i18n` `no-raw-text` + `no-missing-keys` in CI.
+    `@intlify/eslint-plugin-vue-i18n` `no-raw-text` + `no-missing-keys` in CI.
 - **kapi:** **no preset**; translate the per-locale files directly:
   ```bash
   kapi pseudo-translate i18n/locales/en.json --target-lang qps
@@ -84,8 +86,10 @@ Legacy (Options) API in new code: it is deprecated in v11 and removed in v12.
 - **Footguns:** every major migration has broken something: v8→v9 moved the
   directory layout under `i18n/`, v9→v10 changed redirect behavior
   (`prefix` + `redirectOn: 'root'` no longer redirects non-root paths) and
-  deprecated Legacy API mode. The module version sets your vue-i18n
-  major. Plurals are Intlify format, not ICU (inherited).
+  deprecated Legacy API mode. The module brings its own vue-i18n v11; from
+  10.7 on it uses the project's copy when `vue-i18n` is installed there, so
+  keep that copy on v11. Version 10.8 logs a warning for each option that the
+  next major removes. Plurals are Intlify format, not ICU (inherited).
 
 ## Verify (both stacks)
 

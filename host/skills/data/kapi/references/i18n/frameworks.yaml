@@ -6,7 +6,7 @@
 # Toil axes 0-3: w=marking, x=extraction, s=sync, r=runtime-correctness,
 # e=ecosystem risk. grade is derived from `recommended` per the rubric.
 # status: recommended | supported | caution | avoid.
-# All `watch` claims verified 2026-07-10.
+# All `watch` claims verified 2027-01-02.
 
 version: 1
 rubric: docs/internals/i18n-toil.md
@@ -19,9 +19,9 @@ frameworks:
     status: recommended
     detect:
       deps: ["@neokapi/i18n-react"]
-      files: ["i18n/*.kbf.json"]
-    catalog: { format: kbf, layout: "i18n/{lang}.kbf.json" }
-    kapi: { preset: neokapi-i18n, flags: null }   # preset is detection-only; adoption is the bundler workflow (Path A)
+      files: ["i18n/src/**/*.kbf.json"]
+    catalog: { format: kbf, layout: "i18n/src/** (source), i18n/{lang}/** (targets), one .kbf.json per source file" }
+    kapi: { preset: neokapi-i18n, flags: null }   # adoption is the bundler workflow (Path A); the preset adds a project for `kapi up`
     toil:
       stock:       { w: 1, x: 0, s: 1, r: 1, e: 1 }
       recommended: { w: 0, x: 0, s: 0, r: 0, e: 1 }
@@ -30,7 +30,7 @@ frameworks:
         - "w: @neokapi/i18n-react-lint strict preset (finds the t() escape hatches)"
         - "s: neokapi-i18n extract in CI + `kapi up`"
         - "r: kapi pseudo-translate qps gate + translate-qa"
-    watch: { repo: https://github.com/neokapi/neokapi, latest_verified: "1.0.1", verified: 2026-07-10 }
+    watch: { repo: https://github.com/neokapi/neokapi, latest_verified: "3.0.1", verified: 2027-01-02 }
     notes: "Zero-wrapper: plain JSX is extracted at build time; source text is the key."
 
   - id: react-i18next
@@ -49,7 +49,7 @@ frameworks:
       buys:
         - "x: official i18next-cli extract --ci (i18next-parser is deprecated)"
         - "s: i18next-cli sync/status + `kapi up` in a project"
-    watch: { repo: https://github.com/i18next/i18next, latest_verified: "i18next 26.x / react-i18next 17.x / i18next-cli 1.x", verified: 2026-07-10 }
+    watch: { repo: https://github.com/i18next/i18next, latest_verified: "i18next 27.x / react-i18next 18.x / i18next-cli 1.x", verified: 2027-01-02 }
     notes: "Stable feature-scoped IDs + defaultValue is the maintainers' idiom; suffix plurals (key_one/key_other)."
 
   - id: next-intl
@@ -68,7 +68,7 @@ frameworks:
       buys:
         - "s: lingualdev/i18n-check in CI (no first-party extractor; useExtracted still experimental)"
         - "r: kapi pseudo-translate + translate-qa placeholder validation"
-    watch: { repo: https://github.com/amannn/next-intl, latest_verified: "4.13", verified: 2026-07-10 }
+    watch: { repo: https://github.com/amannn/next-intl, latest_verified: "4.17", verified: 2027-01-02 }
     notes: "De-facto Next.js App Router standard; IDs are its idiom; do not convert it to source-as-key."
 
   - id: lingui
@@ -86,8 +86,8 @@ frameworks:
       grade: T2
       buys:
         - "r: kapi pseudo-translate + translate-qa on the .po catalogs"
-    watch: { repo: https://github.com/lingui/js-lingui, latest_verified: "6.5", verified: 2026-07-10 }
-    notes: "Source-as-key macros, PO catalogs, obsolete-marking. SWC plugin pins to exact Next.js versions."
+    watch: { repo: https://github.com/lingui/js-lingui, latest_verified: "6.13", verified: 2027-01-02 }
+    notes: "Source-as-key macros, PO catalogs, obsolete-marking. SWC plugin must match the @swc/core range of the Next.js version."
 
   - id: react-intl
     ecosystem: react
@@ -103,8 +103,8 @@ frameworks:
       recommended: { w: 3, x: 1, s: 1, r: 1, e: 2 }
       grade: T3
       buys:
-        - "s: TMS/content memory pipeline absorbing hash-ID churn + formatjs CI extract"
-    watch: { repo: https://github.com/formatjs/formatjs, latest_verified: "10.x", verified: 2026-07-10 }
+        - "s: TMS/content memory pipeline absorbing hash-ID churn + formatjs CI extract (upgrade @formatjs/cli and the transformer together)"
+    watch: { repo: https://github.com/formatjs/formatjs, latest_verified: "13.x / @formatjs/cli 7.x", verified: 2027-01-02 }
     notes: "Maximum per-string boilerplate; hash IDs churn on copy edits. Right only for ICU-standardized enterprises with a TMS."
 
   - id: next-i18next
@@ -122,7 +122,7 @@ frameworks:
       grade: T2
       buys:
         - "x/s: i18next-cli extract --ci + sync/status"
-    watch: { repo: https://github.com/i18next/next-i18next, latest_verified: "16.x (App Router support since 2026-03)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/i18next/next-i18next, latest_verified: "16.6 (App Router support since 2026-03)", verified: 2027-01-02 }
     notes: "For existing i18next investments on Next.js; v16 revived it. Greenfield Next.js → next-intl."
 
   # ── Vue / Nuxt ─────────────────────────────────────────────────────────
@@ -140,9 +140,9 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 1 }
       grade: T2
       buys:
-        - "s: eslint-plugin-vue-i18n (no-missing-keys, no-raw-text) in CI + `kapi up`"
+        - "s: @intlify/eslint-plugin-vue-i18n (no-missing-keys, no-raw-text) in CI + `kapi up`"
         - "perf/CSP: @intlify/unplugin-vue-i18n is mandatory, not optional"
-    watch: { repo: https://github.com/intlify/vue-i18n, latest_verified: "11.x (v9/v10 EOL 2025-07)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/intlify/vue-i18n, latest_verified: "11.7 (v12 in alpha; v9/v10 EOL 2025-07)", verified: 2027-01-02 }
     notes: "Composition API only; Legacy API and v-t die in v12. Intlify format, not ICU."
 
   - id: nuxtjs-i18n
@@ -160,7 +160,7 @@ frameworks:
       grade: T2
       buys:
         - "s: same lint stack as vue-i18n + `kapi up`"
-    watch: { repo: https://github.com/nuxt-modules/i18n, latest_verified: "10.x", verified: 2026-07-10 }
+    watch: { repo: https://github.com/nuxt-modules/i18n, latest_verified: "10.8", verified: 2027-01-02 }
     notes: "The only sane default on Nuxt; owns routing/SEO/detection. Inherits vue-i18n's message toil."
 
   # ── Angular ────────────────────────────────────────────────────────────
@@ -179,7 +179,7 @@ frameworks:
       grade: T1
       buys:
         - "s: ng-extract-i18n-merge as the extract builder (mandatory: stock has no target merge and hash IDs churn)"
-    watch: { repo: https://github.com/angular/angular, latest_verified: "Angular 22; i18n subsystem frozen (#38953 open since 2020)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/angular/angular, latest_verified: "Angular 22.3; i18n gets fixes only (runtime switching: #38953 closed 2024 in favour of docs issue #46851)", verified: 2027-01-02 }
     notes: "Source-as-key templates, compile-checked ICU, zero i18n runtime. No runtime language switch; reload per locale."
 
   - id: transloco
@@ -196,9 +196,9 @@ frameworks:
       recommended: { w: 2, x: 1, s: 1, r: 0, e: 1 }
       grade: T1
       buys:
-        - "s: transloco-keys-manager --emit-errors in CI + typed keys"
+        - "s: @jsverse/transloco-keys-manager find --emit-error-on-extra-keys in CI + typed keys"
         - "r: transloco-messageformat (ICU) + kapi pseudo-translate/translate-qa"
-    watch: { repo: https://github.com/jsverse/transloco, latest_verified: "8.x (@jsverse; @ngneat frozen)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/jsverse/transloco, latest_verified: "8.4 (v9 in alpha, with a `transloco` CLI that replaces keys-manager; @ngneat frozen)", verified: 2027-01-02 }
     notes: "The runtime-switching pick; scopes match lazy routes."
 
   - id: ngx-translate
@@ -217,7 +217,7 @@ frameworks:
       buys:
         - "x: @vendure/ngx-translate-extract (the maintained fork)"
         - "r: ngx-translate-messageformat-compiler + kapi exec qa"
-    watch: { repo: https://github.com/ngx-translate/core, latest_verified: "18.x (revived by CodeAndWeb 2024; single-major support window)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/ngx-translate/core, latest_verified: "18.2 (maintained by CodeAndWeb since 2024; only the current major is supported)", verified: 2027-01-02 }
     notes: "Stay-if-you're-on-it (upgrade to v18); greenfield goes to Transloco or built-in."
 
   # ── Svelte / Astro / Solid ─────────────────────────────────────────────
@@ -235,9 +235,10 @@ frameworks:
       recommended: { w: 2, x: 0, s: 0, r: 1, e: 2 }
       grade: T1
       buys:
+        - "s: @inlang/cli check in CI (a missing translation falls back to the base locale without an error)"
         - "r: kapi pseudo-translate + translate-qa on messages/*.json"
-    watch: { repo: https://github.com/opral/paraglide-js, latest_verified: "2.21 (official `sv add paraglide`)", verified: 2026-07-10 }
-    notes: "Compiled typed message functions; missing message = compile error. Static keys only; bootstrapped steward. Also the pick for Astro and Solid(Start)."
+    watch: { repo: https://github.com/generaltranslation/paraglide-js, latest_verified: "3.5 (maintained by General Translation since 2026-11; official `sv add paraglide`)", verified: 2027-01-02 }
+    notes: "Compiled typed message functions; an unknown key is a compile error. Static keys only; new steward since 2026-11. Also the pick for Astro and Solid(Start)."
 
   - id: svelte-i18n
     ecosystem: svelte
@@ -253,8 +254,8 @@ frameworks:
       recommended: { w: 2, x: 2, s: 2, r: 2, e: 3 }
       grade: T3
       buys: []
-    watch: { repo: https://github.com/kaisermann/svelte-i18n, latest_verified: "4.0.1 (dormant since early 2024)", verified: 2026-07-10 }
-    notes: "Dormant. New work → Paraglide; migration path in svelte.md."
+    watch: { repo: https://github.com/kaisermann/svelte-i18n, latest_verified: "4.0.1 (2024-10; no commits since)", verified: 2027-01-02 }
+    notes: "No release or commit since October 2024. New work → Paraglide; migration path in svelte.md."
 
   - id: astro-i18next
     ecosystem: astro
@@ -270,7 +271,7 @@ frameworks:
       recommended: { w: 2, x: 2, s: 3, r: 2, e: 3 }
       grade: T4
       buys: []
-    watch: { repo: https://github.com/yassinedoghri/astro-i18next, latest_verified: "1.0.0-beta.21 (dead since 2023)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/yassinedoghri/astro-i18next, latest_verified: "1.0.0-beta.21 (last release 2023-03)", verified: 2027-01-02 }
     notes: "Dead. Astro = built-in i18n routing + Paraglide (or the docs-recipe ui.ts for tiny sites)."
 
   - id: solid-primitives-i18n
@@ -288,8 +289,8 @@ frameworks:
       grade: T3
       buys:
         - "s: `kapi up` over the JSON dictionaries"
-    watch: { repo: https://github.com/solidjs-community/solid-primitives, latest_verified: "maintained (solidjs-community)", verified: 2026-07-10 }
-    notes: "Minimalist by design, with no extractor/ICU/routing. SolidStart SSR or >2 locales → Paraglide."
+    watch: { repo: https://github.com/solidjs-community/solid-primitives, latest_verified: "3.0 (requires Solid 2; Solid 1 apps stay on 2.x)", verified: 2027-01-02 }
+    notes: "Minimalist by design, with no extractor/ICU/routing; can use source text as the key. SolidStart SSR or >2 locales → Paraglide."
 
   # ── Mobile ─────────────────────────────────────────────────────────────
   - id: ios-xcstrings
@@ -308,7 +309,7 @@ frameworks:
       buys:
         - "s: .gitattributes union merge driver + CI stale-count check"
         - "r: kapi pseudo-translate/translate-qa directly on .xcstrings"
-    watch: { repo: https://developer.apple.com/xcode/, latest_verified: "Xcode 27 (agent-driven translation); xcstrings v1.1 since Xcode 26", verified: 2026-07-10 }
+    watch: { repo: https://developer.apple.com/xcode/, latest_verified: "Xcode 27 (agent-driven translation in String Catalogs); xcstrings v1.1 since Xcode 26", verified: 2027-01-02 }
     notes: "The add-and-forget reference point: compiler extraction on every build, stale-marking sync, typed symbols. Legacy .strings → migrate via Xcode."
 
   - id: android
@@ -325,8 +326,8 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 0 }
       grade: T2
       buys:
-        - "s/r: HardcodedText + MissingTranslation lint as CI errors; `kapi up` + qa"
-    watch: { repo: https://developer.android.com/guide/topics/resources/localization, latest_verified: "AGP 8.8 localeFilters; per-app language API 33+", verified: 2026-07-10 }
+        - "s/r: HardcodedText (layout XML only) + MissingTranslation lint as CI errors; `kapi up` + qa"
+    watch: { repo: https://developer.android.com/guide/topics/resources/localization, latest_verified: "AGP 9.5; localeFilters (resourceConfigurations deprecated since 8.8); per-app language API 33+", verified: 2027-01-02 }
     notes: "IDs mandatory; no alternative exists. English quantity=\"zero\" is silently ignored, a known plural trap."
 
   - id: flutter
@@ -344,7 +345,7 @@ frameworks:
       grade: T2
       buys:
         - "s: untranslated-messages-file report in CI + `kapi up` over ARB"
-    watch: { repo: https://github.com/flutter/flutter, latest_verified: "gen_l10n; synthetic package:flutter_gen removed (~3.29–3.32 churn)", verified: 2026-07-10 }
+    watch: { repo: https://github.com/flutter/flutter, latest_verified: "Flutter 3.50; gen_l10n writes into the source tree (package:flutter_gen removed)", verified: 2027-01-02 }
     notes: "gen_l10n is the default (ICU-complete, typed). slang is the DX alternative; easy_localization is avoid-for-production."
 
   - id: flutter-slang
@@ -362,7 +363,7 @@ frameworks:
       grade: T2
       buys:
         - "s: dart run slang analyze (best drift tooling in Flutter)"
-    watch: { repo: https://github.com/slang-i18n/slang, latest_verified: "4.18 (2026-06)", verified: 2026-07-10 }
+    watch: { repo: https://codeberg.org/Tienisto/slang, latest_verified: "4.19 (2026-12; moved from GitHub to Codeberg)", verified: 2027-01-02 }
     notes: "Terse t.checkout.title access, no context needed; third-party dependency for the whole string layer."
 
   - id: react-native
@@ -380,8 +381,8 @@ frameworks:
       grade: T2
       buys:
         - "x/s: i18next-cli extract --ci + sync"
-        - "r: FormatJS Intl polyfills on iOS (Hermes lacks full ECMA-402 there) + kapi exec qa"
-    watch: { repo: https://github.com/i18next/react-i18next, latest_verified: "react-i18next 17.x; Lingui has first-party RN tutorial", verified: 2026-07-10 }
+        - "r: FormatJS Intl.PluralRules polyfill on iOS and Android (Hermes has none) + kapi exec qa"
+    watch: { repo: https://github.com/i18next/react-i18next, latest_verified: "react-i18next 18.x; Lingui has first-party RN tutorial; Hermes has no Intl.PluralRules", verified: 2027-01-02 }
     notes: "Default react-i18next + expo-localization/react-native-localize; Lingui for extraction hygiene + ICU."
 
   # ── Backend / classic ──────────────────────────────────────────────────
@@ -400,7 +401,7 @@ frameworks:
       grade: T1
       buys:
         - "r: msgfmt -c in CI + kapi pseudo-translate on .po"
-    watch: { repo: https://www.gnu.org/software/gettext/, latest_verified: "1.0 (2026-01; po-fetch, msgpre LLM pre-translation)", verified: 2026-07-10 }
+    watch: { repo: https://www.gnu.org/software/gettext/, latest_verified: "1.0 (2026-01; po-fetch, msgpre LLM pre-translation, builds no longer update PO files against the POT)", verified: 2027-01-02 }
     notes: "The reference workflow: source-as-key, xgettext total extraction, msgmerge fuzzy. Covers C/C++, Python (Babel), PHP/WordPress, Ruby fast_gettext."
 
   - id: django
@@ -418,7 +419,7 @@ frameworks:
       grade: T1
       buys:
         - "r: msgfmt -c + kapi exec qa; know that compilemessages silently skips fuzzy entries"
-    watch: { repo: https://github.com/django/django, latest_verified: "makemessages/compilemessages stable; needs gettext >= 0.15 binaries", verified: 2026-07-10 }
+    watch: { repo: https://github.com/django/django, latest_verified: "Django 6.1; makemessages/compilemessages stable; needs gettext >= 0.19 binaries", verified: 2027-01-02 }
     notes: "Best-integrated web-framework i18n anywhere. Footguns: lazy-vs-eager, fuzzy-skipping."
 
   - id: rails
@@ -435,8 +436,8 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 0 }
       grade: T2
       buys:
-        - "s: i18n-tasks health as a CI gate from day one (missing/unused/normalize) + `kapi up`"
-    watch: { repo: https://github.com/glebm/i18n-tasks, latest_verified: "i18n-tasks active 2026", verified: 2026-07-10 }
+        - "s: i18n-tasks health as a CI gate from day one (missing/unused/normalize), with search.mode: rails + `kapi up`"
+    watch: { repo: https://github.com/glebm/i18n-tasks, latest_verified: "i18n-tasks 1.4 (2.0 in preparation, Prism scanner only); Rails 8.1", verified: 2027-01-02 }
     notes: "Key-based YAML is the paved road; without i18n-tasks it is T3. gettext_i18n_rails is the niche source-as-key alternative (hybrid toil)."
 
   - id: go
@@ -455,7 +456,7 @@ frameworks:
       buys:
         - "w: source-English-as-ID message convention"
         - "s: goi18n extract && merge enforced in CI (hash-based change detection)"
-    watch: { repo: https://github.com/nicksnyder/go-i18n, latest_verified: "v2 active; x/text gotext still experimental", verified: 2026-07-10 }
+    watch: { repo: https://github.com/nicksnyder/go-i18n, latest_verified: "go-i18n 2.7; x/text gotext command without functional changes since 2024-05", verified: 2027-01-02 }
     notes: "Still comparatively painful. Prefer minimizing the translatable surface (emit codes; translate at the UI edge)."
 
   - id: jvm
@@ -474,7 +475,7 @@ frameworks:
       buys:
         - "s: `kapi up` + CI locale-parity check (the platform ships no merge/fuzzy/unused tooling)"
         - "r: ICU4J MessageFormat from day one (never ChoiceFormat)"
-    watch: { repo: https://unicode-org.github.io/icu/, latest_verified: "ResourceBundle frozen; ICU4J healthy (MF2 still tech preview)", verified: 2026-07-10 }
+    watch: { repo: https://unicode-org.github.io/icu/, latest_verified: "ResourceBundle unchanged (Java 25 LTS); ICU4J 79 (MessageFormat 2 API is draft, parts still in preview)", verified: 2027-01-02 }
     notes: "No extraction exists (X=3), so the T3 warning applies even with tooling. Typed Messages facade recommended."
 
   - id: dotnet
@@ -494,7 +495,7 @@ frameworks:
         - "w: string-as-key IStringLocalizer (English fallback for free)"
         - "s: ResXManager/TMS + `kapi up` over .resx"
         - "r: an ICU MessageFormat library, because string.Format has no plural engine"
-    watch: { repo: https://learn.microsoft.com/dotnet/core/extensions/localization, latest_verified: ".NET 10; resx unchanged", verified: 2026-07-10 }
+    watch: { repo: https://learn.microsoft.com/dotnet/core/extensions/localization, latest_verified: ".NET 11 (10 is LTS); resx unchanged", verified: 2027-01-02 }
     notes: "No extraction (X=3), so the T3 warning applies. Typed resx only for desktop (WPF/WinForms/MAUI)."
 
   - id: fluent
@@ -511,7 +512,7 @@ frameworks:
       recommended: { w: 2, x: 3, s: 2, r: 0, e: 3 }
       grade: T3
       buys: []
-    watch: { repo: https://github.com/projectfluent/fluent-rs, latest_verified: "maintainer energy moved to MessageFormat 2; MF2 still ICU tech preview", verified: 2026-07-10 }
+    watch: { repo: https://github.com/projectfluent/fluent-rs, latest_verified: "fluent-rs 0.17 (2025-05), maintenance commits only; maintainer energy moved to MessageFormat 2", verified: 2027-01-02 }
     notes: "Best message syntax, orphan risk outside Mozilla. kapi has no ftl reader (known gap). Don't panic-migrate existing users; don't start new."
 
   # ── Docs sites ─────────────────────────────────────────────────────────
@@ -530,7 +531,7 @@ frameworks:
       grade: T1
       buys:
         - "s: `kapi up` in a project over docs content (this repo dogfoods exactly this: web/docs → i18n/nb)"
-    watch: { repo: https://github.com/facebook/docusaurus, latest_verified: "write-translations JSON + file-copy content model", verified: 2026-07-10 }
+    watch: { repo: https://github.com/meta/docusaurus, latest_verified: "3.10; write-translations JSON + file-copy content model", verified: 2027-01-02 }
     notes: "Content model is whole-file copies with no native drift detection; `kapi up` is the fix. Source locale strict, target locales warn."
 
   - id: sphinx
@@ -547,7 +548,7 @@ frameworks:
       recommended: { w: 0, x: 0, s: 1, r: 1, e: 0 }
       grade: T1
       buys: []
-    watch: { repo: https://www.sphinx-doc.org, latest_verified: "sphinx-intl gettext pipeline", verified: 2026-07-10 }
+    watch: { repo: https://www.sphinx-doc.org, latest_verified: "Sphinx 9.2; sphinx-intl 2.4 (stat exits 1 on fuzzy or untranslated messages)", verified: 2027-01-02 }
     notes: "Full gettext pipeline; paragraph-level msgids mean edits fuzzy whole paragraphs, automated but churn-heavy."
 
   - id: hugo
@@ -565,5 +566,5 @@ frameworks:
       grade: T3
       buys:
         - "s: `kapi up` over i18n/*.yaml and content copies"
-    watch: { repo: https://gohugo.io, latest_verified: "manual key-based UI strings; per-language content files", verified: 2026-07-10 }
+    watch: { repo: https://gohugo.io, latest_verified: "0.174; manual key-based UI strings; per-language content files", verified: 2027-01-02 }
     notes: "Fully manual beyond small sites; the T3 warning applies."

@@ -22,22 +22,25 @@ discovery); the recommended config below buys it down to T2's best case.
   default. The workflow is Android Studio's "Extract string resource"
   quick-fix (Alt+Enter) per literal, policed by lint (below).
 - **Recommended config (what earns the grade):**
-  1. **`HardcodedText` + `MissingTranslation` lint as CI ERRORS.** Both are
-     warning-level and commonly suppressed by default, which is exactly how
-     hardcoded strings and 40-key locale gaps reach production. In
+  1. **`HardcodedText` + `MissingTranslation` lint as CI ERRORS.**
+     `HardcodedText` is a warning by default. `MissingTranslation` is an error
+     by default, but projects often disable it or put it in a lint baseline.
+     That is how hardcoded strings and 40-key locale gaps reach production. In
      `build.gradle.kts`:
      ```kotlin
      android { lint { error += listOf("HardcodedText", "MissingTranslation") } }
      ```
-     Caveat: `HardcodedText` coverage of Compose string literals is weaker
-     than XML layouts, so pseudo-translation (below) is the backstop.
+     Caveat: `HardcodedText` checks resource files (XML layouts) only. It does
+     not report a literal in Compose code, so pseudo-translation (below) is the
+     check for those.
   2. **Per-app language (API 33+):** AGP auto-generates the locale config with
      `android { androidResources { generateLocaleConfig = true } }`, and
      `AppCompatDelegate.setApplicationLocales(...)` gives a backward-
      compatible in-app switcher; the system settings page lists your locales.
   3. **Packaging:** `androidResources.localeFilters` controls which locales
      ship. Warn if the project still uses `resourceConfigurations`/
-     `resConfigs`, deprecated as of AGP 8.8; migrate to `localeFilters`.
+     `resConfigs`, deprecated since AGP 8.8 and due to be removed; migrate to
+     `localeFilters`.
   4. **the kapi loop + qa** (the s/r buy): route all catalog fills through
      kapi and gate with `translate-qa`; the platform ships no sync tooling.
 - **Plural traps (all real, all shipped by someone):**
@@ -89,7 +92,7 @@ apps. **moko-resources** fits when shared Kotlin logic must serve *native*
 SwiftUI/UIKit screens. Everything above applies, including
 `--format androidxml` for kapi. Warn about the rough edges: historical plural
 placeholder bugs, resources not exported in xcframeworks before ~1.8.1, and
-locale switching on iOS being less seamless than Android.
+locale switching on iOS, which needs more work than on Android.
 
 ## Verify
 

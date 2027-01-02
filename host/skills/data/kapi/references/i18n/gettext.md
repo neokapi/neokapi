@@ -30,8 +30,11 @@ extraction/merge tooling there is and rebuild its guarantees by hand.
   failure of every key-based stack.
 - **PO is the lingua franca**: plain text, diffable, understood by every TMS
   and editor since 1995 (and by kapi natively).
-- Actively modernizing: **gettext 1.0 shipped January 2026**, adding
-  `po-fetch` and `msgpre` local-LLM pre-translation of PO files.
+- Actively maintained: **gettext 1.0 (January 2026)** adds `po-fetch` and
+  `msgpre`, which pre-translates PO files with a local LLM. It also changes the
+  build: in a `po/` directory made with `gettextize`, `make` no longer updates
+  the PO files against the POT. Run `msgmerge --update po/fr.po po/<domain>.pot`
+  yourself, or in CI, after each extraction.
 
 **Recommended config (what earns R0 → T1):** `msgfmt -c` on every locale in CI
 (validates printf-style placeholders across translations) + `kapi
@@ -65,7 +68,8 @@ in templates, `pgettext` for context.
 
 **Footguns, tell the user all three:**
 
-- **GNU gettext binaries (≥ 0.15) are a real CI/deploy dependency.** Install
+- **GNU gettext binaries (≥ 0.19) are a real CI/deploy dependency**
+  (≥ 0.21 for JavaScript template strings). Install
   them in the container/CI image or makemessages/compilemessages fail, which
   is especially painful on Windows and slim containers.
 - **`gettext_lazy` vs `gettext`:** module-level strings (model fields, form
