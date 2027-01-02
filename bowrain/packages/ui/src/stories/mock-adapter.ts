@@ -1599,10 +1599,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       created_at: "",
       created_by: "",
     }),
-    listStreamTags: async () => [],
-    createStreamTag: notImpl,
-    getStreamTag: notImpl,
-    deleteStreamTag: noop,
     listProjectTags: async () => [],
 
     // --- Voice -------------------------------------------------------

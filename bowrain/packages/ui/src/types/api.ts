@@ -405,13 +405,6 @@ export interface StreamTag {
   created_at: string;
 }
 
-/** Create stream tag request */
-export interface CreateStreamTagRequest {
-  name: string;
-  kind?: StreamTagKind;
-  metadata?: Record<string, string>;
-}
-
 /** Collection kind */
 export type CollectionKind = "uploaded" | "connected";
 

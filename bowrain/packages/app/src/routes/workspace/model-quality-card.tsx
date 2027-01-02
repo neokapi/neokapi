@@ -96,7 +96,7 @@ export function ModelQualityCard({ ws, projectId }: { ws: string; projectId: str
             {!isPending &&
               (enabled
                 ? "Sweeps run on the platform provider and never use your credits."
-                : "Model sweeps are disabled on this instance.")}
+                : "New measurements are turned off on this server.")}
             {refreshState === "queued" && " Sweep queued. Results appear once it completes."}
             {refreshState === "failed" && " Refresh failed. Try again."}
           </p>

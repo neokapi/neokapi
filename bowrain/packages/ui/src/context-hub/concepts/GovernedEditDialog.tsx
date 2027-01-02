@@ -50,7 +50,7 @@ export function GovernedEditDialog({ error, onClose, onProposed }: GovernedEditD
               ? t(
                   "It takes effect once another member approves it, or at once if nobody else here can.",
                 )
-              : t("It takes effect once a reviewer approves it and it merges.")}
+              : t("It takes effect once a reviewer approves it.")}
           </DialogDescription>
         </DialogHeader>
         {proposal && (
