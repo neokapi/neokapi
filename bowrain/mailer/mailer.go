@@ -319,17 +319,20 @@ type TrialEndingData struct {
 	Plan string
 	// Price is the price of that plan for a month without VAT, with the currency.
 	Price string
+	// NoMemberLimit is whether that plan is for any number of members.
+	NoMemberLimit bool
 	// BillingURL is the full URL of the workspace's Billing page.
 	BillingURL string
 }
 
 // SendTrialEnding renders and sends a trial-ending email to the given address.
 func (m *Mailer) SendTrialEnding(ctx context.Context, to, locale string, data TrialEndingData) error {
-	return m.sendAboutPlan(ctx, to, locale, "trial-ending", data, map[string]string{
+	return m.sendAboutPlan(ctx, to, locale, "trial-ending", data, map[string]any{
 		"WorkspaceName": html.EscapeString(data.WorkspaceName),
 		"EndDate":       html.EscapeString(data.EndDate),
 		"Plan":          html.EscapeString(data.Plan),
 		"Price":         html.EscapeString(data.Price),
+		"NoMemberLimit": data.NoMemberLimit,
 		"BillingURL":    escapeURL(data.BillingURL),
 	})
 }

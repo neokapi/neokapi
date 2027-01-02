@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { lazy, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
+import type { PaymentForm } from "@neokapi/bowrain-client";
 import {
   Button,
   Dialog,
@@ -12,7 +13,10 @@ import {
 } from "@neokapi/ui-primitives";
 import { PaymentSteps, usePayment, type PaymentCalls, type PaymentFormProps } from "./PaymentSteps";
 
-export interface CardDialogProps extends PaymentCalls {
+const StripeCardForm = lazy(() => import("./StripeCardForm"));
+
+export interface CardDialogProps extends Omit<PaymentCalls, "open"> {
+  open: () => Promise<PaymentForm>;
   /** When the new card pays for the first time. */
   summary: string;
   publishableKey: string;
@@ -30,11 +34,16 @@ export interface CardDialogProps extends PaymentCalls {
  * one is not modal: the page behind it is inert instead. A click beside the dialog does
  * not close it, because the details entered so far would be lost.
  */
-export function CardDialog({ summary, publishableKey, onClose, Form, ...calls }: CardDialogProps) {
+export function CardDialog({
+  summary,
+  publishableKey,
+  onClose,
+  open,
+  Form = StripeCardForm,
+  ...calls
+}: CardDialogProps) {
   const inPage = useRef<HTMLSpanElement>(null);
-  // The form opens when the dialog is in the document, because it takes the color behind it.
-  const [dialog, setDialog] = useState<HTMLElement | null>(null);
-  const payment = usePayment(dialog !== null, calls);
+  const payment = usePayment(true, { ...calls, open: () => open() });
 
   useLayoutEffect(() => inertPage(inPage.current), []);
 
@@ -49,7 +58,6 @@ export function CardDialog({ summary, publishableKey, onClose, Form, ...calls }:
           />
         </DialogPortal>
         <DialogContent
-          ref={setDialog}
           showCloseButton={false}
           data-testid="card-dialog"
           // The height of the form changes while the person fills it in, so the top stays in place.

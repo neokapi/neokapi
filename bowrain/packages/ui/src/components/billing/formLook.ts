@@ -19,7 +19,7 @@ function colorBehind(place: Element): string | undefined {
  * A color of the page as "#rrggbb", and undefined for a transparent one. The browser
  * converts it, because the theme has colors in OKLCH and Stripe takes only this form.
  */
-function hexOf(color: string): string | undefined {
+export function hexOf(color: string): string | undefined {
   const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (!color || !context) return undefined;
   context.fillStyle = color;

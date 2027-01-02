@@ -285,7 +285,7 @@ describe("a change that has not started", () => {
   it("shows what a waiting one costs and until when, and pays it", async () => {
     const { user, actions } = show(waiting(false));
     const row = screen.getByText("Change to Team").nextElementSibling;
-    expect(row).toHaveTextContent(/^\$55\.63 to pay until Jan 17, /);
+    expect(row).toHaveTextContent(/^\$55\.63 to pay until January 17, 2027 at /);
     expect(screen.queryByTestId("payment-failed")).toBeNull();
     expect(screen.queryByRole("button", { name: "Change plan" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Pay $55.63" }));

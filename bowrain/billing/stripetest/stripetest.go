@@ -488,7 +488,7 @@ func (s *Server) post(kind string, form Object) (Object, *Failure) {
 		o["payment_status"] = "unpaid"
 		o["object"] = "checkout.session"
 		o = s.create(kind, o)
-		if form["ui_mode"] == "embedded_page" {
+		if ui := form["ui_mode"]; ui == "embedded_page" || ui == "elements" {
 			o["client_secret"] = o["id"].(string) + "_secret_test"
 		} else {
 			o["url"] = "https://checkout.stripe.com/c/pay/" + o["id"].(string)

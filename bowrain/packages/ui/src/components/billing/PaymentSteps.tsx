@@ -11,6 +11,8 @@ export interface PaymentFormProps {
   clientSecret: string;
   /** The form is on the page. */
   onReady: () => void;
+  /** Whether the form waits for Stripe or for a bank, and has to stay open. */
+  onBusy?: (busy: boolean) => void;
   /** The person has paid, or has entered the card. */
   onPaid: () => void;
   onLoadFailed: (error: unknown) => void;
@@ -20,7 +22,7 @@ const StripePaymentForm = lazy(() => import("./StripePaymentForm"));
 
 type Step =
   | { step: "opening" }
-  | { step: "form"; form: PaymentForm; ready: boolean }
+  | { step: "form"; form: PaymentForm; ready: boolean; busy: boolean }
   | { step: "failed"; error: unknown }
   | { step: "finishing"; form: PaymentForm }
   | { step: "unfinished"; form: PaymentForm; error: unknown };
@@ -37,7 +39,7 @@ export interface PaymentCalls {
 export interface Payment {
   /** Whether the form is open, or was completed. */
   wanted: boolean;
-  /** The completed form is on its way to the server. */
+  /** The form waits for Stripe or a bank, or is on its way to the server. */
   busy: boolean;
   /** The person has completed the form. */
   paid: boolean;
@@ -47,6 +49,7 @@ export interface Payment {
   again: () => void;
   complete: (form: PaymentForm) => void;
   ready: () => void;
+  waits: (busy: boolean) => void;
   failed: (error: unknown) => void;
 }
 
@@ -71,7 +74,7 @@ export function usePayment(wanted: boolean, calls: PaymentCalls): Payment {
     let current = true;
     setState({ step: "opening" });
     latest.current.open(formLook(place.current)).then(
-      (form) => current && setState({ step: "form", form, ready: false }),
+      (form) => current && setState({ step: "form", form, ready: false, busy: false }),
       (error: unknown) => current && setState({ step: "failed", error }),
     );
     return () => {
@@ -93,10 +96,14 @@ export function usePayment(wanted: boolean, calls: PaymentCalls): Payment {
     () => setState((s) => (s.step === "form" && !s.ready ? { ...s, ready: true } : s)),
     [],
   );
+  const waits = useCallback(
+    (busy: boolean) => setState((s) => (s.step === "form" ? { ...s, busy } : s)),
+    [],
+  );
   const again = useCallback(() => setAttempt((n) => n + 1), []);
-  const busy = state.step === "finishing";
-  const paid = busy || state.step === "unfinished";
-  return { wanted, busy, paid, state, place, again, complete, ready, failed };
+  const busy = state.step === "finishing" || (state.step === "form" && state.busy);
+  const paid = state.step === "finishing" || state.step === "unfinished";
+  return { wanted, busy, paid, state, place, again, complete, ready, waits, failed };
 }
 
 /** The form of a payment, and in its place what happens before and after it. */
@@ -152,6 +159,7 @@ export function PaymentSteps({
             publishableKey={publishableKey}
             clientSecret={state.form.clientSecret}
             onReady={payment.ready}
+            onBusy={payment.waits}
             onPaid={() => payment.complete(state.form)}
             onLoadFailed={payment.failed}
           />

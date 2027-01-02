@@ -60,6 +60,15 @@ var fixedInSession = []struct {
 	{"adaptive_pricing[enabled]", "must be", true},
 }
 
+// refusedInFields has the parameters of a Checkout session that Stripe does not allow
+// with ui_mode elements, from
+// https://docs.stripe.com/api/checkout/sessions/create. The text for them follows the one
+// for embedded_page, and is not read from the sandbox.
+var refusedInFields = []string{
+	"after_expiration", "branding_settings", "cancel_url", "custom_fields", "custom_text",
+	"optional_items", "origin_context", "submit_type", "success_url",
+}
+
 // SetVAT sets the VAT in percent for the address that the next payment forms get.
 // Without it the person is in a country without VAT.
 func (s *Server) SetVAT(percent int64) {
@@ -107,7 +116,16 @@ func (s *Server) checkSession(form Object) *Failure {
 	case form["currency"] == nil && form["allowed_payment_method_types"] == nil:
 		return &Failure{Status: http.StatusBadRequest, Type: "invalid_request_error", Code: "parameter_missing", Param: "currency", Message: "Missing required param: currency."}
 	}
-	if form["ui_mode"] != "embedded_page" {
+	switch form["ui_mode"] {
+	case "embedded_page":
+	case "elements":
+		for _, param := range refusedInFields {
+			if form[param] != nil {
+				return invalid("`" + param + "` is not supported with `ui_mode: elements`.")
+			}
+		}
+		return nil
+	default:
 		return nil
 	}
 	for _, param := range []string{"success_url", "cancel_url"} {

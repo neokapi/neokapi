@@ -65,7 +65,7 @@ export function PlanChangeDialog({ open, onClose, ...props }: PlanChangeDialogPr
       <DialogContent
         aria-describedby={undefined}
         // The facts come after the choice, so the top stays in place.
-        className="top-4 max-h-[calc(100dvh-2rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] sm:top-[8dvh] sm:max-h-[84dvh] sm:max-w-md"
+        className="top-4 max-h-[calc(100dvh-2rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] sm:top-[4dvh] sm:max-h-[92dvh] sm:max-w-md"
       >
         <PlanChange busy={busy} setBusy={setBusy} {...props} />
       </DialogContent>

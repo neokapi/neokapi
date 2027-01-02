@@ -70,6 +70,7 @@ func (s *Server) sendTrialEnding(ctx context.Context, t billing.EndingTrial) err
 		EndDate:       mailDate(to.locale, t.EndsAt),
 		Plan:          plan.Name,
 		Price:         dollars(plan.PriceCents),
+		NoMemberLimit: plan.MaxMembers == billing.Unlimited,
 		BillingURL:    to.billingURL,
 	})
 }

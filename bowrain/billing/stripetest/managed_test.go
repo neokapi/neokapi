@@ -66,6 +66,7 @@ func TestSession_WithStripeAsTheSeller(t *testing.T) {
 		"a credit pack with an invoice": {"mode": {"payment"}, "invoice_creation[enabled]": {"true"}},
 		"the values of Stripe":          {"wallet_options[link][display]": {"auto"}, "adaptive_pricing[enabled]": {"true"}},
 		"a card without a seller":       {"managed_payments[enabled]": {""}, "mode": {"setup"}, "allowed_payment_method_types[0]": {"card"}},
+		"a card in the page's own form": {"managed_payments[enabled]": {""}, "mode": {"setup"}, "allowed_payment_method_types[0]": {"card"}, "ui_mode": {"elements"}},
 	} {
 		status, message := session(t, s, change)
 		assert.Equal(t, http.StatusOK, status, "%s: %s", name, message)
@@ -106,6 +107,18 @@ func TestSession_RejectsWhatTheSellerSets(t *testing.T) {
 		status, message := session(t, s, tc.change)
 		assert.Equal(t, http.StatusBadRequest, status, name)
 		assert.Contains(t, message, tc.want, name)
+	}
+}
+
+func TestSession_RejectsAnotherLookForFields(t *testing.T) {
+	s := newAccount(t)
+	for _, param := range refusedInFields {
+		status, message := session(t, s, url.Values{
+			"managed_payments[enabled]": {""}, "mode": {"setup"}, "allowed_payment_method_types[0]": {"card"}, "ui_mode": {"elements"},
+			param: {"x"},
+		})
+		assert.Equal(t, http.StatusBadRequest, status, param)
+		assert.Contains(t, message, "`"+param+"` is not supported", param)
 	}
 }
 

@@ -9,6 +9,7 @@ import {
   type PaymentPageProps,
 } from "../components/billing/PaymentPage";
 import type { PaymentFormProps } from "../components/billing/PaymentSteps";
+import { cardAppearance } from "../components/billing/cardLook";
 import { formLook } from "../components/billing/formLook";
 import {
   planPreview,
@@ -206,6 +207,43 @@ describe("the look of the form", () => {
       </div>,
     );
     expect(formLook(screen.getByText("Place"))).toEqual({ background: "#0f1117", language: "en" });
+  });
+
+  it("has the colors, the radius and the theme of the page in the fields for a card", () => {
+    colors({
+      "oklch(1 0 0)": [255, 255, 255, 255],
+      "oklch(0.5 0.1 250)": [0, 99, 177, 255],
+    });
+    render(
+      <div className="dark">
+        <p
+          style={
+            {
+              "--background": "oklch(1 0 0)",
+              "--primary": "oklch(0.5 0.1 250)",
+              "--ring": "oklch(0.5 0.1 250)",
+              "--radius": "0.5rem",
+              fontFamily: "Inter, sans-serif",
+            } as React.CSSProperties
+          }
+        >
+          Place
+        </p>
+      </div>,
+    );
+    expect(cardAppearance(screen.getByText("Place"))).toEqual({
+      theme: "night",
+      variables: {
+        fontFamily: "Inter, sans-serif",
+        fontSizeBase: "14px",
+        borderRadius: "8px",
+        colorPrimary: "#0063b1",
+        colorBackground: "#ffffff",
+        inputBoxShadow: "none",
+        inputFocusColorBorder: "#0063b1",
+        inputFocusBoxShadow: "0 0 0 3px #0063b180",
+      },
+    });
   });
 
   it("has no color when the page has none", () => {

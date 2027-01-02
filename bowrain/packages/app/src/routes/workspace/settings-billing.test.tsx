@@ -371,7 +371,6 @@ describe("the card", () => {
       { kind: "card" },
       `${window.location.origin}/acme/settings/billing?card={CHECKOUT_SESSION_ID}`,
       false,
-      expect.objectContaining({ language: "en" }),
     );
     expect((await screen.findByRole("alert")).textContent).toContain("Stripe is not available");
   });

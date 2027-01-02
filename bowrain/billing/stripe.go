@@ -141,7 +141,7 @@ func onStripePage(successURL, cancelURL string) sessionPlace {
 	}
 }
 
-// inForm is the payment form in Bowrain's own page. The person returns to
+// inForm is Stripe's payment form in Bowrain's own page. The person returns to
 // returnURL only from a payment method that has a page of its own, such as a bank.
 func inForm(returnURL string, look FormLook) sessionPlace {
 	return func(params *stripe.CheckoutSessionCreateParams) {
@@ -149,6 +149,16 @@ func inForm(returnURL string, look FormLook) sessionPlace {
 		params.RedirectOnCompletion = stripe.String(string(stripe.CheckoutSessionRedirectOnCompletionIfRequired))
 		params.ReturnURL = stripe.String(returnURL)
 		look.apply(params)
+	}
+}
+
+// inFields is the form for a new card, which Bowrain's own page builds from Stripe's
+// fields. The page sets their look and their language (StripeCardForm.tsx), and Stripe
+// allows no branding in such a session.
+func inFields(returnURL string) sessionPlace {
+	return func(params *stripe.CheckoutSessionCreateParams) {
+		params.UIMode = stripe.String(string(stripe.CheckoutSessionUIModeElements))
+		params.ReturnURL = stripe.String(returnURL)
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 	"golang.org/x/text/language"
 )
 
-// FormLook makes the payment form match the page around it. A value that Stripe does
+// FormLook makes the form of a payment match the page around it. A value that Stripe does
 // not accept is left out, so that it never prevents a payment.
 //
 // In a form with Link as the seller, the part with the card details stays white, and its
