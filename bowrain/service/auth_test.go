@@ -535,3 +535,56 @@ func TestGetOrCreateUser(t *testing.T) {
 	})
 	assert.Equal(t, []string{"ada@fernwell.test ada@new.test"}, told, "one sign-in here changes the address of an account")
 }
+
+// AccountOf finds the account that GetOrCreateUser returns, and changes nothing.
+func TestAccountOf(t *testing.T) {
+	const issuer, elsewhere = "https://id.test", "https://other.test"
+	store := newTestAuthStore(t)
+	svc, ctx := NewAuthService(store, "test-secret"), t.Context()
+	for _, u := range []*platauth.User{
+		{ID: "ada", Email: "ada@fernwell.test", OIDCIssuer: issuer, OIDCSub: "sub-ada"},
+		{ID: "vera", Email: "vera@fernwell.test", OIDCSub: "sub-vera"}, // from before the provider was stored
+		{ID: "otto", Email: "otto@fernwell.test"},                      // from before the id was stored
+		{ID: "mia", Email: "Mia@Fernwell.test", OIDCIssuer: issuer, OIDCSub: "sub-mia"},
+		{ID: "nils", Email: "nils@fernwell.test", OIDCIssuer: issuer, OIDCSub: "sub-nils"},
+		{ID: "nils-2", Email: "Nils@fernwell.test", OIDCIssuer: issuer, OIDCSub: "sub-nils-2"},
+	} {
+		require.NoError(t, store.CreateUser(ctx, u))
+	}
+	for _, tt := range []struct {
+		name, email, issuer, subject string
+		account                      string
+		linked                       bool
+	}{
+		{"the sign-in it had last", "ada@fernwell.test", issuer, "sub-ada", "ada", true},
+		{"another id for the address", "ada@fernwell.test", issuer, "sub-eve", "ada", false},
+		{"the same id at another provider", "ada@fernwell.test", elsewhere, "sub-ada", "ada", false},
+		{"no id", "otto@fernwell.test", issuer, "", "otto", false},
+		{"an account without a provider", "vera@fernwell.test", issuer, "sub-vera", "vera", true},
+		{"a changed address", "ada@new.test", issuer, "sub-ada", "ada", true},
+		{"other capitals", "mia@fernwell.test", issuer, "sub-mia", "mia", true},
+		{"the address as it is written, of two", "Nils@fernwell.test", issuer, "sub-nils-2", "nils-2", true},
+		{"neither of two", "NILS@fernwell.test", issuer, "sub-new", "", false},
+		{"nobody", "eve@fernwell.test", issuer, "sub-eve", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			u, linked, err := svc.AccountOf(ctx, SignIn{Email: tt.email, Issuer: tt.issuer, Subject: tt.subject})
+			require.NoError(t, err)
+			assert.Equal(t, tt.linked, linked)
+			if tt.account == "" {
+				assert.Nil(t, u)
+				return
+			}
+			require.NotNil(t, u)
+			assert.Equal(t, tt.account, u.ID)
+		})
+	}
+	ada, err := store.GetUser(ctx, "ada")
+	require.NoError(t, err)
+	assert.Equal(t, "ada@fernwell.test", ada.Email)
+
+	for _, fails := range []noAnswer{{store, true, false}, {store, false, true}} {
+		_, _, err := NewAuthService(fails, "test-secret").AccountOf(ctx, SignIn{Email: "ada@third.test", Issuer: issuer, Subject: "sub-ada"})
+		require.ErrorIs(t, err, errNoAnswer, "an unknown account is not a new one")
+	}
+}

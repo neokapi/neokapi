@@ -263,6 +263,17 @@ func run() error {
 	if v := os.Getenv("BOWRAIN_COGNITO_EMAIL_CHANGE"); v != "" {
 		cfg.CognitoEmailChange, _ = strconv.ParseBool(v)
 	}
+	// Our own sign-in page (default: off). The web app has to have the page first.
+	if v := os.Getenv("BOWRAIN_SIGNIN_PAGE"); v != "" {
+		cfg.SignInPage, _ = strconv.ParseBool(v)
+	}
+	if v := os.Getenv("BOWRAIN_SIGNIN_CODE_MINUTES"); v != "" {
+		minutes, err := strconv.Atoi(v)
+		if err != nil || minutes < 1 || minutes > 15 {
+			return fmt.Errorf("invalid BOWRAIN_SIGNIN_CODE_MINUTES %q (expected 1 to 15, as the app client's session)", v)
+		}
+		cfg.SignInCodeValidity = time.Duration(minutes) * time.Minute
+	}
 	// BOWRAIN_FORCE_SECURE_COOKIES is read after the dev/prod signal is
 	// resolved, further down, because its default depends on it.
 	if v := os.Getenv("BOWRAIN_KEYCLOAK_ADMIN_URL"); v != "" {

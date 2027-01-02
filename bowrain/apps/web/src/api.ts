@@ -5,10 +5,12 @@ export const api = new RestApiAdapter();
 
 // When both access and refresh tokens are invalid, redirect to OIDC.
 // Skip redirect for /claim/, /join/, /device/, /github/setup — those pages
-// handle auth themselves (and preserve their context across the round-trip).
+// handle auth themselves (and preserve their context across the round-trip) —
+// and for the sign-in page itself.
 api.onSessionExpired = () => {
   const path = window.location.pathname;
   if (
+    path === "/signin" ||
     path.startsWith("/claim/") ||
     path.startsWith("/join/") ||
     path.startsWith("/device/") ||

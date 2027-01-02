@@ -103,17 +103,15 @@ func (s *AuthService) GetOrCreateUser(ctx context.Context, in SignIn) (*platauth
 	if in.Email == "" {
 		return nil, errors.New("email is required")
 	}
-	u, err := s.store.GetUserByEmail(ctx, in.Email)
-	if errors.Is(err, sql.ErrNoRows) {
-		if u, err = s.store.GetUserBySignIn(ctx, in.Issuer, in.Subject); err == nil {
-			former := u.Email
-			u.Email = in.Email
-			if err := s.store.UpdateUser(ctx, u); err != nil {
-				return nil, fmt.Errorf("take over the new email address: %w", err)
-			}
-			if s.emailChanged != nil {
-				s.emailChanged(ctx, u, former)
-			}
+	u, moved, err := s.find(ctx, in)
+	if err == nil && moved {
+		former := u.Email
+		u.Email = in.Email
+		if err := s.store.UpdateUser(ctx, u); err != nil {
+			return nil, fmt.Errorf("take over the new email address: %w", err)
+		}
+		if s.emailChanged != nil {
+			s.emailChanged(ctx, u, former)
 		}
 	}
 	if err == nil {
@@ -148,6 +146,32 @@ func (s *AuthService) GetOrCreateUser(ctx context.Context, in SignIn) (*platauth
 		return nil, fmt.Errorf("create user: %w", err)
 	}
 	return u, nil
+}
+
+// find returns the account of a sign-in, or sql.ErrNoRows. moved is set when the account
+// has another address, and was found by the person's id at the provider.
+func (s *AuthService) find(ctx context.Context, in SignIn) (u *platauth.User, moved bool, err error) {
+	u, err = s.store.GetUserByEmail(ctx, in.Email)
+	if errors.Is(err, sql.ErrNoRows) {
+		u, err = s.store.GetUserBySignIn(ctx, in.Issuer, in.Subject)
+		moved = err == nil
+	}
+	return u, moved, err
+}
+
+// AccountOf returns the account that GetOrCreateUser gives to a sign-in, or nil when it
+// would create one. linked reports whether the last sign-in to that account had the same
+// id at the same provider. It changes nothing.
+func (s *AuthService) AccountOf(ctx context.Context, in SignIn) (u *platauth.User, linked bool, err error) {
+	u, _, err = s.find(ctx, in)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("find the user of a sign-in: %w", err)
+	}
+	sameProvider := u.OIDCIssuer == "" || u.OIDCIssuer == in.Issuer
+	return u, in.Subject != "" && u.OIDCSub == in.Subject && sameProvider, nil
 }
 
 // NeedsOnboarding reports whether the user has yet to choose a handle and get

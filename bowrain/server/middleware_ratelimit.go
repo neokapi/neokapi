@@ -161,6 +161,8 @@ type rateLimitDefaults struct {
 	ClaimEmailPerHour int
 	AuthPerMin        int
 	AuthBurst         int
+	SignInPerMin      int
+	SignInBurst       int
 	InvitePerMin      int
 	InviteBurst       int
 	AIPerMin          int
@@ -178,6 +180,8 @@ func loadRateLimitDefaults() rateLimitDefaults {
 		ClaimEmailPerHour: rlEnvInt("BOWRAIN_RL_CLAIM_EMAIL_PER_HOUR", 5),
 		AuthPerMin:        rlEnvInt("BOWRAIN_RL_AUTH_PER_MIN", 30),
 		AuthBurst:         rlEnvInt("BOWRAIN_RL_AUTH_BURST", 15),
+		SignInPerMin:      rlEnvInt("BOWRAIN_RL_SIGNIN_PER_MIN", 120),
+		SignInBurst:       rlEnvInt("BOWRAIN_RL_SIGNIN_BURST", 60),
 		InvitePerMin:      rlEnvInt("BOWRAIN_RL_INVITE_PER_MIN", 20),
 		InviteBurst:       rlEnvInt("BOWRAIN_RL_INVITE_BURST", 10),
 		AIPerMin:          rlEnvInt("BOWRAIN_RL_AI_PER_MIN", 20),

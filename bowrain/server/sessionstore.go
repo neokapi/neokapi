@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -33,6 +35,11 @@ type SessionStateStore interface {
 	// concurrent takes of one key at most one gets the value. Returns
 	// ErrSessionNotFound if the key does not exist or has expired.
 	Take(ctx context.Context, key string) ([]byte, error)
+
+	// Count adds one to a counter and returns its new value, in one atomic step,
+	// with the time until it starts again. The window begins at the first count.
+	// Delete ends a counter early.
+	Count(ctx context.Context, key string, window time.Duration) (n int64, resets time.Duration, err error)
 }
 
 // memoryEntry is a value with an expiry time in the in-memory store.
@@ -102,6 +109,24 @@ func (s *MemorySessionStore) Take(_ context.Context, key string) ([]byte, error)
 	return e.Value, nil
 }
 
+func (s *MemorySessionStore) Count(_ context.Context, key string, window time.Duration) (int64, time.Duration, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	e, ok := s.entries[key]
+	if !ok || now.After(e.ExpiresAt) {
+		e = &memoryEntry{Value: []byte("0"), ExpiresAt: now.Add(window)}
+		s.entries[key] = e
+	}
+	n, err := strconv.ParseInt(string(e.Value), 10, 64)
+	if err != nil {
+		return 0, 0, fmt.Errorf("the key holds no counter: %w", err)
+	}
+	n++
+	e.Value = strconv.AppendInt(nil, n, 10)
+	return n, e.ExpiresAt.Sub(now), nil
+}
+
 func (s *MemorySessionStore) Delete(_ context.Context, key string) error {
 	s.mu.Lock()
 	delete(s.entries, key)
@@ -144,7 +169,7 @@ func (s *MemorySessionStore) cleanup() {
 	s.mu.Unlock()
 }
 
-// Key prefixes for the four auth state stores.
+// Key prefixes of the auth states.
 const (
 	prefixDeviceCode    = "device:"
 	prefixWebAuth       = "webauth:"
@@ -157,6 +182,10 @@ const (
 	prefixElevateState  = "elevst:"   // pending passkey step-up state (keyed by OIDC state)
 	prefixElevatedToken = "elevtok:"  // short-lived elevated Cognito access token (keyed by user ID), sealed
 	prefixEmailAccess   = "emailacc:" // a changed address that waits for its code (keyed by user ID), with sealed access
+	prefixSignIn        = "signin:"   // pending sign-in on our own page (keyed by the browser's id and the state)
+	prefixSignInCode    = "signcode:" // what became of a code that was asked for, with its sealed session
+	prefixSignInTries   = "signtry:"  // counter of the codes tried against one code that was sent
+	prefixSignInLimit   = "signlim:"  // counters of the sign-in page's limits
 )
 
 // Typed helper functions for storing/retrieving auth states via the SessionStateStore.

@@ -56,7 +56,9 @@ that the server and the worker need the same value.
 | `BOWRAIN_OIDC_CLIENT_SECRET` | _(empty)_ | Its secret |
 | `BOWRAIN_ALLOW_UNVERIFIED_EMAIL` | `false` | Accepts a sign-in with an email address the provider has not verified. Leave it off: Bowrain finds accounts by email address, so somebody could sign in to another person's account |
 | `BOWRAIN_AUTH_PROVIDER` | `keycloak` | Set it to `cognito` for Amazon Cognito. Keep the default for every other provider |
-| `BOWRAIN_PASSKEYS_ENABLED` | `false` | With Cognito, lets people manage their passkeys in Bowrain |
+| `BOWRAIN_PASSKEYS_ENABLED` | `false` | With Cognito, lets people manage their passkeys in Bowrain, and sign in with one on Bowrain's own page |
+| `BOWRAIN_SIGNIN_PAGE` | `false` | With Cognito, [people sign up and sign in on a page of Bowrain](#sign-in-page), with a code by email. Also needs `BOWRAIN_SECRETS_KEY` |
+| `BOWRAIN_SIGNIN_CODE_MINUTES` | `3` | How long such a code works, from 1 to 15. Set the app client's `AuthSessionValidity` to the same number |
 | `BOWRAIN_COGNITO_EMAIL_CHANGE` | `false` | With Cognito, lets people [change their email address](/server/security-and-privacy#change-your-email-address). First set the user pool to keep the old address active until the new one is verified (`AttributesRequireVerificationBeforeUpdate`), because otherwise a person can sign in with neither until they enter the code. Also needs `BOWRAIN_SECRETS_KEY` |
 
 With Keycloak, these let people change their email address in Bowrain, and delete their sign-in with
@@ -90,6 +92,21 @@ creates the realms. Change them later in Keycloak's admin console.
 | `KC_SMTP_FROM` | an address at `bowrain.cloud` | The sender. Set your own |
 | `KC_SMTP_SSL`, `KC_SMTP_STARTTLS` | `false` | How it connects to the mail server |
 | `KC_SMTP_AUTH`, `KC_SMTP_USERNAME`, `KC_SMTP_PASSWORD` | `false`, empty | The account there. Set `KC_SMTP_AUTH=true` with the other two |
+
+### A sign-in page with Cognito {#sign-in-page}
+
+With `BOWRAIN_SIGNIN_PAGE`, people need no password. Without it, and with every other
+provider, they sign in on the provider's own page. Set up Cognito first:
+
+| Where | What it needs |
+| --- | --- |
+| User pool | The email address as the username, and self-service sign-up |
+| User pool | `EMAIL_OTP` as an allowed first factor, and `WEB_AUTHN` for passkeys |
+| App client | A client secret, and the flow `ALLOW_USER_AUTH` |
+
+If a proxy outside your private network is in front of the server, also set
+`BOWRAIN_TRUSTED_PROXIES`. Otherwise everybody behind it counts as one client in the
+[limits](#rate-limiting).
 
 ## Addresses and cookies {#origins-and-cookies}
 
@@ -230,8 +247,21 @@ zero gives the default. "Burst" is how many may come at once.
 | Create a project without an account | 10 a minute, burst 5 | `BOWRAIN_RL_ANON_PER_MIN`, `BOWRAIN_RL_ANON_BURST` |
 | Send a claim email | 5 an hour | `BOWRAIN_RL_CLAIM_EMAIL_PER_HOUR` |
 | Sign in | 30 a minute, burst 15 | `BOWRAIN_RL_AUTH_PER_MIN`, `BOWRAIN_RL_AUTH_BURST` |
+| Use [Bowrain's own sign-in page](#sign-in-page) | 120 a minute, burst 60 | `BOWRAIN_RL_SIGNIN_PER_MIN`, `BOWRAIN_RL_SIGNIN_BURST` |
 | Invite people | 20 a minute, burst 10 | `BOWRAIN_RL_INVITE_PER_MIN`, `BOWRAIN_RL_INVITE_BURST` |
 | Draft, check the voice, scan with AI, or change and pay for a plan | 20 a minute, burst 10 | `BOWRAIN_RL_AI_PER_MIN`, `BOWRAIN_RL_AI_BURST` |
+
+The codes of Bowrain's own sign-in page have limits that all servers share:
+
+| What | In an hour | Variable |
+| --- | --- | --- |
+| Codes to one mailbox | 10 | `BOWRAIN_RL_SIGNIN_CODES_PER_ADDRESS` |
+| Codes that one client asks for | 30 | `BOWRAIN_RL_SIGNIN_CODES_PER_IP` |
+| Tries for one mailbox | 20 | `BOWRAIN_RL_SIGNIN_TRIES_PER_ADDRESS` |
+| Tries of one client, passkeys included | 60 | `BOWRAIN_RL_SIGNIN_TRIES_PER_IP` |
+
+One client can use half of what a mailbox has. In a day, a mailbox has two and a half times
+as much as in an hour. A sign-in starts the count of its mailbox again.
 
 ## Flags {#command-line-flags}
 

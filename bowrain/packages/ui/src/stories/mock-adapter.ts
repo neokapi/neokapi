@@ -6,6 +6,7 @@
  * feels interactive without needing a real server.
  */
 
+import type { SignInStatus } from "../api/sign-in";
 import type { ChangeFinding, ChangeOp } from "@neokapi/contract-types";
 import { otherBranch, projectRuns, type ModelRunSpec, type Run } from "@neokapi/kapi-format";
 import {
@@ -611,6 +612,13 @@ function mockImpact(): ChangeSetImpact {
     samples: [],
   };
 }
+
+const signInAt = (step: SignInStatus["step"]): SignInStatus => ({
+  step,
+  flow: "web",
+  resend_in_seconds: 0,
+  passkeys: true,
+});
 
 export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
   // Mutable copy so updates are reflected in subsequent reads
@@ -1849,6 +1857,18 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     passkeyRegisterStart: async () => ({ options: {}, nonce: "mock-nonce" }),
     passkeyRegisterFinish: async () => {},
     deletePasskey: async () => {},
+
+    // --- Sign-in ------------------------------------------------------------
+    getSignIn: async () => signInAt("email"),
+    signInWithEmail: async (email) => ({ ...signInAt("code"), email }),
+    signInWithCode: async () => ({ next: "/", flow: "web" }),
+    startPasskeySignIn: async () => ({
+      challenge: "AAAA",
+      rpId: "example.com",
+      userVerification: "required",
+      timeout: 180_000,
+    }),
+    finishPasskeySignIn: async () => ({ next: "/", flow: "web" }),
 
     // --- Connectors ---------------------------------------------------------
     listConnectors: async () => [],

@@ -203,6 +203,18 @@ var messages = map[string]string{
 	"insufficient project permissions":   lacksPermission,
 	"insufficient workspace permissions": lacksPermission,
 
+	// Our own sign-in page.
+	"sign_in_page_off":      "People sign in on another page here. Start the sign-in again.",
+	"sign_in_ended":         "This sign-in has ended. Start it again.",
+	"wrong_code":            "That code is not right. Check the newest email from us, or get a new code.",
+	"code_expired":          "That code has expired. Get a new one.",
+	"too_many_wrong_codes":  "There were too many wrong codes. Start the sign-in again.",
+	"too_many_codes":        "There were too many codes for this address. Try again later.",
+	"too_many_tries":        "There were too many tries. Try again later.",
+	"code_not_sent":         "The code could not be sent. Try again.",
+	"passkey_rejected":      "The passkey did not work. Get a code by email instead.",
+	"invalid email address": "Enter an email address, such as ada@example.com.",
+
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",
 	"wrong_email_code":                     "That code is not the one from the email. Enter it again.",

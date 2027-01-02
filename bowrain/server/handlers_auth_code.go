@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -26,7 +27,7 @@ import (
 // with its PKCE verifier, and the tokens travel only in that response body.
 //
 //	GET  /api/v1/auth/desktop/login?redirect_uri&code_challenge&code_challenge_method=S256&state&response_mode=code
-//	→ identity provider → GET /api/v1/auth/desktop/callback
+//	→ our sign-in page, or identity provider → GET /api/v1/auth/desktop/callback
 //	→ 302 <redirect_uri>?code=<one-time code>&state=<client state>
 //	POST /api/v1/auth/desktop/token {code, code_verifier, redirect_uri}
 //	→ 200 {access_token, refresh_token, token_type, expires_in}
@@ -45,16 +46,19 @@ type desktopCodeEntry struct {
 	RedirectURI   string `json:"redirect_uri"`
 }
 
-// checkDesktopRedirect accepts a loopback HTTP redirect (the desktop app) or a
-// bowrain:// redirect (the native apps), and nothing else.
+// checkDesktopRedirect accepts a loopback http redirect (the kapi CLI) or a bowrain://
+// redirect (the desktop and phone apps), and nothing else. Our sign-in page opens the
+// redirect itself, so the scheme matters as much as the host: a javascript: address with a
+// loopback host would run with the person's session. The page has the same rule, in
+// packages/app/src/routes/safe-return.ts.
 func checkDesktopRedirect(redirectURI string) error {
 	parsed, err := url.Parse(redirectURI)
 	if err != nil || redirectURI == "" {
 		return errors.New("invalid redirect_uri")
 	}
-	isLocalhost := parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost"
-	isCustomScheme := parsed.Scheme == "bowrain"
-	if !isLocalhost && !isCustomScheme {
+	isLoopback := parsed.Scheme == "http" && (parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost")
+	isOurApp := parsed.Scheme == "bowrain"
+	if parsed.User != nil || (!isLoopback && !isOurApp) {
 		return errors.New("redirect_uri must be a loopback http URL or a bowrain:// URL")
 	}
 	return nil
@@ -67,24 +71,15 @@ func validS256Challenge(s string) bool {
 	return err == nil && len(b) == sha256.Size
 }
 
-// redirectWithLoginCode ends a code-mode sign-in: it stores a one-time code for
-// the signed-in user, bound to the client's PKCE challenge and redirect, and
-// sends the browser to the client with the code and the client's state.
-func (s *Server) redirectWithLoginCode(c *echo.Context, entry *desktopAuthEntry, userID string) error {
+// newLoginCode stores a one-time code for the signed-in user, bound to the client's PKCE
+// challenge and redirect.
+func (s *Server) newLoginCode(ctx context.Context, entry *desktopAuthEntry, userID string) (string, error) {
 	code := randomHex(32)
 	rec := &desktopCodeEntry{UserID: userID, CodeChallenge: entry.CodeChallenge, RedirectURI: entry.RedirectURI}
-	if err := sessionSet(c.Request().Context(), s.SessionStore, prefixDesktopCode, code, rec, desktopCodeTTL); err != nil {
-		return serverErr(c, fmt.Errorf("store sign-in code: %w", err))
+	if err := sessionSet(ctx, s.SessionStore, prefixDesktopCode, code, rec, desktopCodeTTL); err != nil {
+		return "", fmt.Errorf("store sign-in code: %w", err)
 	}
-	target, err := url.Parse(entry.RedirectURI)
-	if err != nil {
-		return apiErr(c, http.StatusBadRequest, "invalid redirect_uri")
-	}
-	q := target.Query()
-	q.Set("code", code)
-	q.Set("state", entry.ClientState)
-	target.RawQuery = q.Encode()
-	return c.Redirect(http.StatusFound, target.String())
+	return code, nil
 }
 
 // desktopTokenRequest is the body of POST /api/v1/auth/desktop/token.

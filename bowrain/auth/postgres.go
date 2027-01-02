@@ -97,9 +97,20 @@ func (s *PostgresAuthStore) GetUser(ctx context.Context, id string) (*platauth.U
 	return scanUserPg(row)
 }
 
+// GetUserByEmail prefers the account with the address exactly as it is written. Without
+// one, it returns the account whose address differs only in its capitals, unless two do:
+// then neither can be preferred.
 func (s *PostgresAuthStore) GetUserByEmail(ctx context.Context, email string) (*platauth.User, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, email, name, avatar_url, oidc_issuer, oidc_sub, onboarded_at, locale, created_at FROM users WHERE email = $1`, email)
+	u, err := scanUserPg(row)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return u, err
+	}
+	row = s.db.QueryRowContext(ctx,
+		`SELECT id, email, name, avatar_url, oidc_issuer, oidc_sub, onboarded_at, locale, created_at FROM users
+		 WHERE lower(email) = lower($1)
+		   AND (SELECT count(*) FROM users WHERE lower(email) = lower($1)) = 1`, email)
 	return scanUserPg(row)
 }
 

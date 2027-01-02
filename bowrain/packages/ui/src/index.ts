@@ -523,6 +523,13 @@ export { countBucket, creditBucket, percentBucket, sharePercentBucket } from "./
 
 // API
 export type { ApiAdapter } from "./api/adapter";
+export type {
+  PasskeyRequest,
+  SignInApi,
+  SignInDone,
+  SignInFlow,
+  SignInStatus,
+} from "./api/sign-in";
 export { fetchConnectorStatuses, CONNECTOR_STATUS_BATCH_SIZE } from "./api/connector-status";
 export { RestApiAdapter, type ApiTransport } from "./api/rest-adapter";
 export { newEntityId } from "./api/entityId";

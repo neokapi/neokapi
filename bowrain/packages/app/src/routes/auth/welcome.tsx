@@ -1,14 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { WelcomePage } from "../../auth/WelcomePage";
 import { readIntendedPlan, clearIntendedPlan } from "../intended-plan";
-
-/** A safe internal return path, or null. */
-function safeReturnTo(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  // Internal, absolute-path only: no protocol-relative or authority tricks.
-  if (!raw.startsWith("/") || raw.startsWith("//") || /[\\@]/.test(raw)) return null;
-  return raw;
-}
+import { safeReturnTo } from "../safe-return";
 
 export function WelcomeRoute() {
   const navigate = useNavigate();

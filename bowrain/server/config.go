@@ -2,6 +2,8 @@
 package server
 
 import (
+	"time"
+
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 )
@@ -112,6 +114,18 @@ type Config struct {
 	// setting, so the default is false, and the account page then shows the address
 	// only. Set via BOWRAIN_COGNITO_EMAIL_CHANGE.
 	CognitoEmailChange bool
+
+	// SignInPage lets people sign up and sign in on Bowrain's own page, with a code by
+	// email or a passkey. Only Cognito supports it. The user pool needs EMAIL_OTP as a
+	// first factor, and the app client the flow ALLOW_USER_AUTH. Default (false) keeps the
+	// provider's page. The web app has to have the page before this is set, and the
+	// SecretsKey is required. Set via BOWRAIN_SIGNIN_PAGE.
+	SignInPage bool
+
+	// SignInCodeValidity is how long a code of that page is taken. It must not be longer
+	// than the app client's AuthSessionValidity, which the server cannot read. Zero is
+	// Cognito's default of three minutes. Set via BOWRAIN_SIGNIN_CODE_MINUTES.
+	SignInCodeValidity time.Duration
 
 	// AllowUnverifiedEmail opts OUT of requiring a verified email at login.
 	// Default (false) is fail-safe: the OIDC callback rejects an ID token whose
